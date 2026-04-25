@@ -1,10 +1,14 @@
 import PIChat
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SessionListView: View {
     @Environment(AppState.self) private var appState
     @State private var editingSession: AgentSession?
     @State private var editingTitle: String = ""
+    @State private var showImporter = false
+    @State private var exportURL: URL?
+    @State private var showExporter = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -20,6 +24,13 @@ struct SessionListView: View {
                 }
                 .buttonStyle(.plain)
                 .help("New Session")
+                Button {
+                    showImporter = true
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                }
+                .buttonStyle(.plain)
+                .help("Import Session")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -46,6 +57,17 @@ struct SessionListView: View {
             }
             .listStyle(.inset)
         }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.json]) { result in
+            if case let .success(url) = result, let session = appState.importSession(from: url) {
+                appState.selectedSession = session
+            }
+        }
+        .fileExporter(
+            isPresented: $showExporter,
+            document: exportURL.flatMap { SessionExportDocument(url: $0) },
+            contentType: .json,
+            defaultFilename: "session.pichat"
+        ) { _ in }
     }
 
     private func inlineEditRow(_ session: AgentSession) -> some View {
@@ -89,6 +111,12 @@ struct SessionListView: View {
             } label: {
                 Label("Rename", systemImage: "pencil")
             }
+            Button {
+                exportURL = appState.exportSession(session)
+                showExporter = true
+            } label: {
+                Label("Export", systemImage: "square.and.arrow.up")
+            }
             Divider()
             Button(role: .destructive) {
                 if let index = appState.sessions.firstIndex(where: { $0.id == session.id }) {
@@ -98,5 +126,26 @@ struct SessionListView: View {
                 Label("Delete", systemImage: "trash")
             }
         }
+    }
+}
+
+struct SessionExportDocument: FileDocument {
+    let url: URL
+
+    static var readableContentTypes: [UTType] {
+        [.json]
+    }
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        url = URL(fileURLWithPath: "/tmp/empty")
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let data = try Data(contentsOf: url)
+        return FileWrapper(regularFileWithContents: data)
     }
 }

@@ -91,4 +91,26 @@ public final class AppState {
             return session
         }
     }
+
+    public func exportSession(_ session: AgentSession) -> URL? {
+        let data = session.snapshot()
+        guard let json = try? JSONEncoder().encode(data) else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(
+                "\(session.title.replacingOccurrences(of: " ", with: "_"))_\(Date().timeIntervalSince1970).pichat"
+            )
+        try? json.write(to: url)
+        return url
+    }
+
+    public func importSession(from url: URL) -> AgentSession? {
+        guard
+            let data = try? Data(contentsOf: url),
+            let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
+        let session = AgentSession(id: UUID(), title: sessionData.title)
+        session.restore(from: sessionData)
+        sessions.append(session)
+        SessionStore.save(session.snapshot())
+        return session
+    }
 }

@@ -14,19 +14,19 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - [ ] Basic CLI target (`PIChatCLI`) for quick testing
 
 ## Phase 1 – Core Agent Engine
-- [ ] Finish `AgentService.swift` (orchestration, streaming, error handling)
-- [ ] Implement `AgentSession.swift` (persistent sessions, branching, history, context window management)
-- [ ] Tool calling pipeline with proper parsing and execution
+- [x] Finish `AgentService.swift` (orchestration, streaming, error handling)
+- [x] Implement `AgentSession.swift` (persistent sessions, branching, history, context window management)
+- [x] Tool calling pipeline with proper parsing and execution
 - [ ] Sub-agent support via Markdown (AGENTS.md style)
-- [ ] Context compaction / summarization when approaching token limits
-- [ ] Session save/load (JSON or .pichat format)
+- [x] Context compaction / summarization when approaching token limits
+- [x] Session save/load (JSON or .pichat format)
 
 ## Phase 2 – User Interface (SwiftUI)
-- [ ] `ChatView.swift` – Modern chat interface with message bubbles, streaming text, expandable tool calls
-- [ ] `SessionListView.swift` – Sidebar with sessions, branching tree view
-- [ ] `AgentTraceView.swift` – Detailed thought process / tool call visualization (like Claude Artifacts or Cursor)
+- [x] `ChatView.swift` – Modern chat interface with message bubbles, streaming text, expandable tool calls
+- [x] `SessionListView.swift` – Sidebar with sessions, branching tree view
+- [x] `AgentTraceView.swift` – Detailed thought process / tool call visualization (like Claude Artifacts or Cursor)
 - [ ] Project folder picker + automatic context injection
-- [ ] Settings screen (MLX server URL, model name, temperature, max tokens, theme, etc.)
+- [x] Settings screen (MLX server URL, model name, temperature, max tokens, theme, etc.)
 - [ ] Keyboard shortcuts and macOS menu bar integration
 
 ## Phase 3 – Polish & Production Features

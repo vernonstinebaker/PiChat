@@ -19,6 +19,7 @@ public final class ChatViewModel {
     public var streamingToolCalls: [ToolCall] = []
     public var streamingToolResults: [String: String] = [:]
     public var isUsingTools: Bool = false
+    private(set) var lastInputText: String = ""
 
     public var estimatedTokens: Int {
         var total = 0
@@ -82,6 +83,7 @@ public final class ChatViewModel {
 
         let userMessage = ChatMessage(role: "user", content: inputText)
         messages.append(userMessage)
+        lastInputText = inputText
         inputText = ""
         isStreaming = true
         streamingContent = ""
@@ -415,6 +417,15 @@ public final class ChatViewModel {
             content: summary.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         messages.insert(compactMessage, at: 0)
+    }
+
+    public func retry() {
+        guard !lastInputText.isEmpty else { return }
+        if let last = messages.last, last.role == "assistant", last.content.hasPrefix("Error:") {
+            messages.removeLast()
+            lastError = nil
+        }
+        inputText = lastInputText
     }
 
     public func clearConversation() {
