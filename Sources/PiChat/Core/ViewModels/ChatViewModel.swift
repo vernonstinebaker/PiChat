@@ -20,6 +20,26 @@ public final class ChatViewModel {
     public var streamingToolResults: [String: String] = [:]
     public var isUsingTools: Bool = false
 
+    public var estimatedTokens: Int {
+        var total = 0
+        for message in messages {
+            total += message.content.count / 4
+            if let reasoning = message.reasoningContent {
+                total += reasoning.count / 4
+            }
+        }
+        total += systemPrompt.count / 4
+        return total
+    }
+
+    public var tokensRemaining: Int {
+        maxTokens - estimatedTokens
+    }
+
+    public var needsCompaction: Bool {
+        estimatedTokens > maxTokens * 7 / 10
+    }
+
     private var streamingTask: Task<Void, Never>?
     private var activeStreamID = UUID()
 
@@ -374,6 +394,27 @@ public final class ChatViewModel {
             ))
             lastError = "Empty stream"
         }
+    }
+
+    public func compact() {
+        guard messages.count > 4 else { return }
+
+        let keepCount = max(2, messages.count / 3)
+        let firstMessages = Array(messages.prefix(keepCount))
+
+        var summary = "Previous conversation summary:\n"
+        for msg in firstMessages {
+            let roleName = msg.role == "user" ? "User" : "Assistant"
+            let preview = String(msg.content.prefix(200))
+            summary += "- \(roleName): \(preview)\n"
+        }
+
+        messages = messages.suffix(messages.count - keepCount)
+        let compactMessage = ChatMessage(
+            role: "system",
+            content: summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        messages.insert(compactMessage, at: 0)
     }
 
     public func clearConversation() {

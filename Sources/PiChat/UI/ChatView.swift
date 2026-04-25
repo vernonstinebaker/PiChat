@@ -273,10 +273,32 @@ struct ChatView: View {
 
                 Spacer()
 
+                if viewModel.needsCompaction {
+                    Button {
+                        viewModel.compact()
+                    } label: {
+                        Text("Compact")
+                            .font(.caption2)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.orange)
+                }
+
+                HStack(spacing: 2) {
+                    Text("\(viewModel.estimatedTokens)")
+                        .foregroundColor(viewModel.needsCompaction ? .orange : .secondary)
+                    Text("/")
+                        .foregroundStyle(.secondary)
+                    Text("\(viewModel.maxTokens)")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption2)
+                .monospacedDigit()
+
                 if viewModel.tokenPrompt + viewModel.tokenCompletion > 0 {
-                    Text("\(viewModel.tokenPrompt + viewModel.tokenCompletion) tok")
+                    Text("last: \(viewModel.tokenPrompt + viewModel.tokenCompletion) tok")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
             }
