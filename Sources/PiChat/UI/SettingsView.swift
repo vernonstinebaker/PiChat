@@ -32,30 +32,28 @@ struct SettingsView: View {
                 }
 
                 Section("Generation") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Temperature: \(temperature, specifier: "%.1f")")
-                            .font(.caption)
+                    HStack(spacing: 12) {
+                        Text("Temperature")
+                            .frame(width: 100, alignment: .leading)
                         Slider(value: $temperature, in: 0 ... 2.0, step: 0.1)
+                        Text(String(format: "%.1f", temperature))
+                            .font(.body.bold().monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 36, alignment: .trailing)
                     }
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Max Tokens: \(Int(maxTokens))")
-                            .font(.caption)
+                    HStack(spacing: 12) {
+                        Text("Max Tokens")
+                            .frame(width: 100, alignment: .leading)
                         Slider(value: $maxTokens, in: 256 ... 32768, step: 256)
                             .onChange(of: maxTokens) { _, new in
                                 appState.maxTokens = Int(new)
                                 appState.saveSettings()
                             }
-                    }
-                }
-
-                Section("Sessions") {
-                    HStack {
-                        Text("\(appState.sessions.count) session\(appState.sessions.count == 1 ? "" : "s")")
-                        Spacer()
-                        Button("New Session") {
-                            appState.newSession()
-                        }
+                        Text("\(Int(maxTokens))")
+                            .font(.body.bold().monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(width: 48, alignment: .trailing)
                     }
                 }
             }

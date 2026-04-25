@@ -4,15 +4,15 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var appState
     @State private var showSettings = false
-    @State private var columnVisibility = NavigationSplitViewVisibility.detailOnly
+    @State private var showTrace = false
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: column) {
             SessionListView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } content: {
             if let session = appState.selectedSession {
-                ChatView(viewModel: session.viewModel)
+                ChatView(viewModel: session.viewModel, showTrace: $showTrace)
                     .navigationSplitViewColumnWidth(min: 400, ideal: 600)
             }
         } detail: {
@@ -26,18 +26,8 @@ struct ContentView: View {
             }
         }
         .navigationSplitViewStyle(.prominentDetail)
-        .toolbar(id: "main") {
-            ToolbarItem(id: "trace", placement: .automatic) {
-                Button {
-                    withAnimation {
-                        columnVisibility = columnVisibility == .all ? .detailOnly : .all
-                    }
-                } label: {
-                    Image(systemName: "sidebar.trailing")
-                }
-                .help("Toggle Trace")
-            }
-            ToolbarItem(id: "settings", placement: .primaryAction) {
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
                 Button {
                     showSettings = true
                 } label: {
@@ -47,7 +37,14 @@ struct ContentView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsView()
-                .frame(minWidth: 400, minHeight: 350)
+                .frame(minWidth: 420, minHeight: 320)
         }
+    }
+
+    private var column: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { showTrace ? .all : .doubleColumn },
+            set: { _ in }
+        )
     }
 }
