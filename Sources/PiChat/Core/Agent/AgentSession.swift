@@ -9,17 +9,12 @@ public final class AgentSession {
     public var updatedAt: Date
     public var viewModel: ChatViewModel
 
-    public init(
-        id: UUID = UUID(),
-        title: String = "New Session",
-        defaultModel: String = "mlx-community/Qwen3.6-27B-8bit"
-    ) {
+    public init(id: UUID = UUID(), title: String = "New Session") {
         self.id = id
         self.title = title
         createdAt = Date()
         updatedAt = Date()
         viewModel = ChatViewModel()
-        viewModel.selectedModel = defaultModel
     }
 
     public var messages: [ChatMessage] {

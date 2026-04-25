@@ -15,7 +15,7 @@ public final class AppState {
     public init() {
         loadSettings()
         if sessions.isEmpty {
-            let defaultSession = AgentSession(title: "Default", defaultModel: modelName)
+            let defaultSession = AgentSession(title: "Default")
             sessions = [defaultSession]
             selectedSession = defaultSession
         } else {
@@ -44,7 +44,7 @@ public final class AppState {
     }
 
     public func newSession() {
-        let session = AgentSession(defaultModel: modelName)
+        let session = AgentSession()
         sessions.append(session)
         selectedSession = session
         saveSessions()
@@ -84,6 +84,6 @@ public final class AppState {
     private func loadSessions() {
         let titles = UserDefaults.standard.stringArray(forKey: "sessionTitles") ?? []
         if titles.isEmpty { return }
-        sessions = titles.map { AgentSession(title: $0, defaultModel: modelName) }
+        sessions = titles.map { AgentSession(title: $0) }
     }
 }

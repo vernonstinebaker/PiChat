@@ -54,7 +54,10 @@ struct ChatView: View {
             .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
-        .background(.bar)
+        .background(viewModel.selectedModel.isEmpty
+            ? Color.yellow.opacity(0.15)
+            : Color.clear
+        )
     }
 
     private func shortModelName(_ id: String) -> String {
@@ -165,6 +168,10 @@ struct ChatView: View {
             viewModel.stop()
         } else {
             guard canSend else { return }
+            guard !viewModel.selectedModel.isEmpty else {
+                showModelPicker = true
+                return
+            }
             viewModel.send(provider: appState.makeProvider())
         }
     }

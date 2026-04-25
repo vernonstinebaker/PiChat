@@ -28,7 +28,8 @@ struct ModelPickerView: View {
     let serverURL: String
     let modelPreferences: ModelPreferences
     @State private var customModel: String = ""
-    @State private var availableModels: [String] = []
+    @State private var localModels: [String] = []
+    @State private var remoteModels: [String] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var searchText: String = ""
@@ -88,50 +89,51 @@ struct ModelPickerView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                    let sorted = modelPreferences.sorted(availableModels)
-                    let favorites = sorted.filter { modelPreferences.isFavorite($0) }
-                    let filtered = searchText.isEmpty
-                        ? sorted
-                        : sorted.filter { $0.localizedCaseInsensitiveContains(searchText) }
-                    let filteredFavorites = searchText.isEmpty
-                        ? favorites
-                        : favorites.filter { $0.localizedCaseInsensitiveContains(searchText) }
+                    let sortedLocal = modelPreferences.sorted(localModels)
+                    let sortedRemote = modelPreferences.sorted(remoteModels)
+                    let localFavorites = sortedLocal.filter { modelPreferences.isFavorite($0) }
+                    let remoteFavorites = sortedRemote.filter { modelPreferences.isFavorite($0) }
 
                     List(selection: $modelName) {
-                        if searchText.isEmpty, !filteredFavorites.isEmpty {
-                            Section("Favorites") {
-                                ForEach(filteredFavorites, id: \.self) { model in
-                                    modelRow(model)
-                                        .contextMenu {
-                                            Button {
-                                                modelPreferences.toggleFavorite(modelID: model)
-                                            } label: {
-                                                Label("Remove Favorite", systemImage: "star.slash")
-                                            }
-                                        }
+                        if searchText.isEmpty {
+                            if !localFavorites.isEmpty || !remoteFavorites.isEmpty {
+                                Section("Favorites") {
+                                    ForEach(localFavorites, id: \.self) { model in
+                                        favoriteRow(model)
+                                    }
+                                    ForEach(remoteFavorites, id: \.self) { model in
+                                        favoriteRow(model)
+                                    }
                                 }
                             }
-                        }
 
-                        let allModels = searchText.isEmpty
-                            ? sorted.filter { !favorites.contains($0) }
-                            : filtered
-                        if !allModels.isEmpty {
-                            Section(searchText.isEmpty ? "All Models" : "Matches") {
-                                ForEach(allModels, id: \.self) { model in
-                                    modelRow(model)
-                                        .contextMenu {
-                                            Button {
-                                                modelPreferences.toggleFavorite(modelID: model)
-                                            } label: {
-                                                Label(
-                                                    modelPreferences.isFavorite(model)
-                                                        ? "Remove Favorite" : "Add Favorite",
-                                                    systemImage: modelPreferences.isFavorite(model)
-                                                        ? "star.slash" : "star"
-                                                )
-                                            }
-                                        }
+                            if !sortedLocal.isEmpty {
+                                Section("Local") {
+                                    ForEach(sortedLocal, id: \.self) { model in
+                                        modelRow(model, isLocal: true)
+                                            .contextMenu { favoriteMenu(model) }
+                                    }
+                                }
+                            }
+
+                            if !sortedRemote.isEmpty {
+                                Section("Remote") {
+                                    ForEach(sortedRemote, id: \.self) { model in
+                                        modelRow(model, isLocal: false)
+                                            .contextMenu { favoriteMenu(model) }
+                                    }
+                                }
+                            }
+                        } else {
+                            let filtered = (sortedLocal + sortedRemote).filter {
+                                $0.localizedCaseInsensitiveContains(searchText)
+                            }
+                            if !filtered.isEmpty {
+                                Section("Matches") {
+                                    ForEach(filtered, id: \.self) { model in
+                                        modelRow(model, isLocal: false)
+                                            .contextMenu { favoriteMenu(model) }
+                                    }
                                 }
                             }
                         }
@@ -159,8 +161,35 @@ struct ModelPickerView: View {
         }
     }
 
-    private func modelRow(_ model: String) -> some View {
+    private func favoriteRow(_ model: String) -> some View {
+        modelRow(model, isLocal: false)
+            .contextMenu {
+                Button {
+                    modelPreferences.toggleFavorite(modelID: model)
+                } label: {
+                    Label("Remove Favorite", systemImage: "star.slash")
+                }
+            }
+    }
+
+    private func favoriteMenu(_ model: String) -> some View {
+        Button {
+            modelPreferences.toggleFavorite(modelID: model)
+        } label: {
+            Label(
+                modelPreferences.isFavorite(model) ? "Remove Favorite" : "Add Favorite",
+                systemImage: modelPreferences.isFavorite(model) ? "star.slash" : "star"
+            )
+        }
+    }
+
+    private func modelRow(_ model: String, isLocal: Bool) -> some View {
         HStack {
+            if isLocal {
+                Image(systemName: "desktopcomputer")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(shortModelName(model))
                     .font(.subheadline)
@@ -189,30 +218,51 @@ struct ModelPickerView: View {
     }
 
     private func loadModels() async {
-        guard let url = URL(string: "\(serverURL)/v1/models") else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
+
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
-            struct ModelResponse: Decodable {
-                var data: [ModelItem]?
-                var models: [ModelItem]?
-            }
-            struct ModelItem: Decodable {
-                var id: String
-                var display_name: String?
-                var object: String?
-            }
-            let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
-            let items = decoded.data ?? decoded.models ?? []
-            availableModels = items.map(\.id)
-            if modelName.isEmpty, let first = availableModels.first {
-                modelName = first
+            async let localFetch = fetchModels(path: "/models/local")
+            async let remoteFetch = fetchModels(path: "/models/remote")
+
+            localModels = try await localFetch
+            remoteModels = try await remoteFetch
+
+            if modelName.isEmpty, !localModels.isEmpty {
+                modelName = localModels[0]
             }
         } catch {
-            errorMessage = error.localizedDescription
+            let combined = try? await fetchModels(path: "/v1/models")
+            if let combined, !combined.isEmpty {
+                localModels = combined
+                remoteModels = []
+                if modelName.isEmpty, let first = combined.first {
+                    modelName = first
+                }
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
+    }
+
+    private func fetchModels(path: String) async throws -> [String] {
+        guard let url = URL(string: "\(serverURL)\(path)") else {
+            throw URLError(.badURL)
+        }
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        struct ModelResponse: Decodable {
+            var data: [ModelItem]?
+            var models: [ModelItem]?
+        }
+        struct ModelItem: Decodable {
+            var id: String
+        }
+        let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
+        return (decoded.data ?? decoded.models ?? []).map(\.id)
     }
 }
 
