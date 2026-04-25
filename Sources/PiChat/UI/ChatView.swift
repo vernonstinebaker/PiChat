@@ -205,15 +205,16 @@ struct ChatView: View {
                 } label: {
                     Image(systemName: viewModel.isStreaming ? "stop.fill" : "arrow.up")
                         .font(.body.bold())
-                        .frame(width: 36, height: 36)
+                        .frame(width: 28, height: 28)
                         .background(
                             viewModel.isStreaming
-                                ? Color.white
-                                : (canSend ? Color.accentColor : Color.secondary.opacity(0.18)),
+                                ? Color.red
+                                : (canSend ? Color.accentColor : Color.secondary.opacity(0.15)),
                             in: Circle()
                         )
-                        .foregroundStyle(viewModel.isStreaming ? .black : (canSend ? .white : .secondary))
+                        .foregroundStyle(viewModel.isStreaming ? .white : (canSend ? .white : .secondary))
                 }
+                .buttonStyle(.plain)
                 .disabled(!canSend && !viewModel.isStreaming)
                 .keyboardShortcut(.return, modifiers: [.command])
             }
