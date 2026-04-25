@@ -407,9 +407,7 @@ struct FinalMessageBubble: View {
 
                     if !display.response.isEmpty {
                         HStack(alignment: .top, spacing: 8) {
-                            Text(display.response)
-                                .font(.subheadline)
-                                .textSelection(.enabled)
+                            CodeBlockView(content: display.response)
                             CopyButton(text: display.response)
                         }
                         .padding(.horizontal, 14)
