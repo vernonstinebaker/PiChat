@@ -19,12 +19,13 @@ Trust the model — narrow tool surface, no hand-holding validation.
 - Minimal comments — code should be self-documenting
 
 ## Architecture rules
-1. **PiChatKit has zero SwiftUI/UIKit imports** — pure Foundation + Swift Concurrency
-2. **LLMProvider protocol is the central seam** — never pass concrete providers into views
-3. **Provider implementations** (`MLXProvider`, `OpenAICompatibleProvider`) conform to `LLMProvider`
-4. **Tools** are small, single-purpose functions conforming to `Tool` protocol
-5. **AgentService** orchestrates the tool-call loop; `AgentSession` manages state/persistence
-6. **Test targets include PiChatApp sources** (minus `@main`) so `@testable import PiChat` works
+1. **PIChat framework has zero SwiftUI/UIKit imports** — pure Foundation + Swift Concurrency
+2. **PIChatApp target** wraps the framework with SwiftUI views; depends on PIChat framework
+3. **LLMProvider protocol is the central seam** — never pass concrete providers into views
+4. **Provider implementations** (`MLXProvider`, `OpenAICompatibleProvider`) conform to `LLMProvider`
+5. **Tools** are small, single-purpose functions conforming to `Tool` protocol
+6. **AgentService** orchestrates the tool-call loop; `AgentSession` manages state/persistence
+7. **Test targets depend on PIChat framework** — `import PIChat` in tests
 
 ## TDD workflow
 1. Write failing test (red) — compile must fail or assertion must fail
@@ -36,9 +37,14 @@ Trust the model — narrow tool surface, no hand-holding validation.
 swiftlint --strict
 swiftformat --lint Sources
 xcodebuild test \
-  -project PiChat.xcodeproj \
-  -scheme PiChat \
+  -project PIChat.xcodeproj \
+  -scheme PIChat \
   -destination 'platform=macOS'
+```
+
+## Project regeneration
+```bash
+xcodegen generate
 ```
 
 ## Commit conventions
@@ -57,10 +63,11 @@ xcodebuild test \
 - `../llmservercontrol/project.yml` — XcodeGen pattern to mirror
 
 ## Phase 0 — Foundation
-- [ ] Create project folder structure
-- [ ] Set up `Package.swift` with PiSwift dependency
-- [ ] Implement `LLMProvider` protocol
-- [ ] Complete `MLXProvider.swift` (full streaming + tool call support for mlx-lm OpenAI-compatible endpoint)
-- [ ] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ZshTool`)
-- [ ] Create `AGENTS.md` with system prompt and sub-agent definitions
-- [ ] Basic CLI target (`PiChatCLI`) for quick testing
+- [x] Create project folder structure
+- [x] Set up `Package.swift` with PiSwift dependency
+- [x] Implement `LLMProvider` protocol
+- [x] Complete `MLXProvider.swift` (full streaming + tool call support for mlx-lm OpenAI-compatible endpoint)
+- [x] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ZshTool`)
+- [x] Create `AGENTS.md` with system prompt and sub-agent definitions
+- [x] Basic CLI target (`PIChatCLI`) for quick testing
+- [x] Xcode project (PIChat framework + PIChatApp + test targets) via XcodeGen

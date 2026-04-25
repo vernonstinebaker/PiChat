@@ -1,5 +1,7 @@
+import PIChat
 import SwiftUI
 
+@main
 public struct PiChatApp: App {
     @State private var appState = AppState()
 

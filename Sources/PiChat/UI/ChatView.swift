@@ -1,3 +1,4 @@
+import PIChat
 import SwiftUI
 
 struct ChatView: View {

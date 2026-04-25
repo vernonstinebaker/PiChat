@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import PIChat
+import PIChat
 
 struct LLMProviderTests {
     @Test
