@@ -19,7 +19,8 @@ struct ChatView: View {
         .popover(isPresented: $showModelPicker) {
             ModelPickerView(
                 modelName: $viewModel.selectedModel,
-                serverURL: appState.providerBaseURL
+                serverURL: appState.providerBaseURL,
+                modelPreferences: appState.modelPreferences
             )
             .frame(width: 340, height: 440)
         }

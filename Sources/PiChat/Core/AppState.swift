@@ -10,6 +10,7 @@ public final class AppState {
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
     public var projectFolderURL: URL?
+    public let modelPreferences = ModelPreferences()
 
     public init() {
         loadSettings()

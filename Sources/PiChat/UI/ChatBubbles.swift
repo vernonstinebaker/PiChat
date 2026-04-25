@@ -26,6 +26,7 @@ struct TypingIndicatorView: View {
 struct ModelPickerView: View {
     @Binding var modelName: String
     let serverURL: String
+    let modelPreferences: ModelPreferences
     @State private var customModel: String = ""
     @State private var availableModels: [String] = []
     @State private var isLoading = false
@@ -87,15 +88,50 @@ struct ModelPickerView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                    List(selection: $modelName) {
-                        let filtered = searchText.isEmpty
-                            ? availableModels
-                            : availableModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
+                    let sorted = modelPreferences.sorted(availableModels)
+                    let favorites = sorted.filter { modelPreferences.isFavorite($0) }
+                    let filtered = searchText.isEmpty
+                        ? sorted
+                        : sorted.filter { $0.localizedCaseInsensitiveContains(searchText) }
+                    let filteredFavorites = searchText.isEmpty
+                        ? favorites
+                        : favorites.filter { $0.localizedCaseInsensitiveContains(searchText) }
 
-                        if !filtered.isEmpty {
-                            Section("Available on Server") {
-                                ForEach(filtered, id: \.self) { model in
+                    List(selection: $modelName) {
+                        if searchText.isEmpty, !filteredFavorites.isEmpty {
+                            Section("Favorites") {
+                                ForEach(filteredFavorites, id: \.self) { model in
                                     modelRow(model)
+                                        .contextMenu {
+                                            Button {
+                                                modelPreferences.toggleFavorite(modelID: model)
+                                            } label: {
+                                                Label("Remove Favorite", systemImage: "star.slash")
+                                            }
+                                        }
+                                }
+                            }
+                        }
+
+                        let allModels = searchText.isEmpty
+                            ? sorted.filter { !favorites.contains($0) }
+                            : filtered
+                        if !allModels.isEmpty {
+                            Section(searchText.isEmpty ? "All Models" : "Matches") {
+                                ForEach(allModels, id: \.self) { model in
+                                    modelRow(model)
+                                        .contextMenu {
+                                            Button {
+                                                modelPreferences.toggleFavorite(modelID: model)
+                                            } label: {
+                                                Label(
+                                                    modelPreferences.isFavorite(model)
+                                                        ? "Remove Favorite" : "Add Favorite",
+                                                    systemImage: modelPreferences.isFavorite(model)
+                                                        ? "star.slash" : "star"
+                                                )
+                                            }
+                                        }
                                 }
                             }
                         }
@@ -134,6 +170,11 @@ struct ModelPickerView: View {
                     .lineLimit(1)
             }
             Spacer()
+            if modelPreferences.isFavorite(model) {
+                Image(systemName: "star.fill")
+                    .font(.caption)
+                    .foregroundStyle(.yellow)
+            }
             if model == modelName {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.accentColor)
