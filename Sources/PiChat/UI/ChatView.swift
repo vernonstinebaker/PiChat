@@ -267,12 +267,19 @@ struct ChatView: View {
                 Button {
                     showFolderPicker = true
                 } label: {
-                    Image(systemName: viewModel.projectPath != nil ? "folder.fill" : "folder")
-                        .font(.caption)
-                        .frame(width: 20, height: 20)
+                    Label("Project", systemImage: viewModel.projectPath != nil ? "folder.fill" : "folder")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            viewModel.projectPath != nil
+                                ? Color.accentColor.opacity(0.16)
+                                : Color.secondary.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(viewModel.projectPath != nil ? Color.accentColor : .secondary)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(viewModel.projectPath != nil ? Color.accentColor : .secondary)
                 .help(viewModel.projectPath ?? "Select project folder")
 
                 Button {
