@@ -4,7 +4,6 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var serverURL: String = ""
-    @State private var modelName: String = ""
     @State private var temperature: Double = 0.7
     @State private var maxTokens: Double = 8192
     @Environment(\.dismiss) private var dismiss
@@ -26,8 +25,6 @@ struct SettingsView: View {
             Form {
                 Section("Server") {
                     TextField("Server URL", text: $serverURL)
-                        .textFieldStyle(.roundedBorder)
-                    TextField("Model Name", text: $modelName)
                         .textFieldStyle(.roundedBorder)
                 }
 
@@ -61,16 +58,11 @@ struct SettingsView: View {
         }
         .onAppear {
             serverURL = appState.providerBaseURL
-            modelName = appState.modelName
             temperature = appState.temperature
             maxTokens = Double(appState.maxTokens)
         }
         .onChange(of: serverURL) { _, new in
             appState.providerBaseURL = new
-            appState.saveSettings()
-        }
-        .onChange(of: modelName) { _, new in
-            appState.modelName = new
             appState.saveSettings()
         }
         .onChange(of: temperature) { _, new in
