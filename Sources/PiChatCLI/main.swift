@@ -3,8 +3,7 @@ import PIChat
 
 let provider = MLXProvider(
     baseURL: URL(string: CommandLine.arguments.count > 1
-        ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!,
-    modelName: "mlx-community/Qwen3.6-27B-8bit"
+        ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
 )
 
 let tools: [any Tool] = [ReadTool(), WriteTool(), EditTool(), ZshTool()]
@@ -15,10 +14,10 @@ let service = AgentService(
 
 print("PIChatCLI — Type your message (Ctrl+D to exit)")
 print("Server: \(provider.baseURL.absoluteString)")
-print("Model: \(provider.modelName)")
 print()
 
 var messages: [ChatMessage] = []
+let cliModel = "mlx-community/Qwen3.6-27B-8bit"
 
 while let line = readLine(strippingNewline: true) {
     guard !line.isEmpty else { continue }
@@ -26,7 +25,7 @@ while let line = readLine(strippingNewline: true) {
     messages.append(ChatMessage(role: "user", content: line))
 
     let request = ChatCompletionRequest(
-        model: provider.modelName,
+        model: cliModel,
         messages: messages,
         maxTokens: 8192,
         temperature: 0.7

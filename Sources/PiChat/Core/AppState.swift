@@ -24,10 +24,7 @@ public final class AppState {
     }
 
     public func makeProvider() -> any LLMProvider {
-        MLXProvider(
-            baseURL: URL(string: providerBaseURL)!,
-            modelName: modelName
-        )
+        MLXProvider(baseURL: URL(string: providerBaseURL)!)
     }
 
     public func makeAgentService() -> AgentService {

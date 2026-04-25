@@ -3,18 +3,15 @@ import Foundation
 public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
     public let baseURL: URL
     public let authToken: String?
-    public let modelName: String
 
     private let session: URLSession
 
     public init(
         baseURL: URL,
-        modelName: String,
         authToken: String? = nil,
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.baseURL = baseURL
-        self.modelName = modelName
         self.authToken = authToken
 
         let config = sessionConfiguration ?? {
@@ -32,7 +29,6 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
                 do {
                     var streamRequest = request
                     streamRequest.stream = true
-                    streamRequest.model = modelName
 
                     let urlRequest = try makeRequest(for: streamRequest)
                     let (bytes, response) = try await session.bytes(for: urlRequest)

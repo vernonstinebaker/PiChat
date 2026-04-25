@@ -2,13 +2,11 @@ import Foundation
 
 public final class MLXProvider: LLMProvider, @unchecked Sendable {
     public let baseURL: URL
-    public let modelName: String
 
     private let session: URLSession
 
-    public init(baseURL: URL, modelName: String, sessionConfiguration: URLSessionConfiguration? = nil) {
+    public init(baseURL: URL, sessionConfiguration: URLSessionConfiguration? = nil) {
         self.baseURL = baseURL
-        self.modelName = modelName
 
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
@@ -25,7 +23,6 @@ public final class MLXProvider: LLMProvider, @unchecked Sendable {
                 do {
                     var streamRequest = request
                     streamRequest.stream = true
-                    streamRequest.model = modelName
 
                     let urlRequest = try makeRequest(for: streamRequest)
                     let (bytes, response) = try await session.bytes(for: urlRequest)
