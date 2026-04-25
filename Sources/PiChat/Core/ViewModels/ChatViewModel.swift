@@ -19,6 +19,7 @@ public final class ChatViewModel {
     public var streamingToolCalls: [ToolCall] = []
     public var streamingToolResults: [String: String] = [:]
     public var isUsingTools: Bool = false
+    public var projectPath: String?
     private(set) var lastInputText: String = ""
 
     public var estimatedTokens: Int {
@@ -96,8 +97,12 @@ public final class ChatViewModel {
         streamState.reset()
 
         var requestMessages: [ChatMessage] = []
-        if !systemPrompt.isEmpty {
-            requestMessages.append(ChatMessage(role: "system", content: systemPrompt))
+        let effectivePrompt = ProjectContext.buildSystemPrompt(
+            base: systemPrompt,
+            projectPath: projectPath
+        )
+        if !effectivePrompt.isEmpty {
+            requestMessages.append(ChatMessage(role: "system", content: effectivePrompt))
         }
         requestMessages.append(contentsOf: messages)
 
