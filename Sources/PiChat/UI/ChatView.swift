@@ -7,6 +7,7 @@ struct ChatView: View {
     @Bindable var viewModel: ChatViewModel
     @State private var showModelPicker = false
     @State private var toolsEnabled = false
+    @State private var showFolderPicker = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,6 +24,15 @@ struct ChatView: View {
                 modelPreferences: appState.modelPreferences
             )
             .frame(width: 340, height: 440)
+        }
+        .fileDialogCustomizationID("projectFolder")
+        .fileImporter(
+            isPresented: $showFolderPicker,
+            allowedContentTypes: [.folder]
+        ) { result in
+            if case let .success(url) = result {
+                viewModel.projectPath = url.path
+            }
         }
     }
 
@@ -253,6 +263,17 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Enable tool calling")
+
+                Button {
+                    showFolderPicker = true
+                } label: {
+                    Image(systemName: viewModel.projectPath != nil ? "folder.fill" : "folder")
+                        .font(.caption)
+                        .frame(width: 20, height: 20)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(viewModel.projectPath != nil ? Color.accentColor : .secondary)
+                .help(viewModel.projectPath ?? "Select project folder")
 
                 Button {
                     viewModel.includeReasoning.toggle()

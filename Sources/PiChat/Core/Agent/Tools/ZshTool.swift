@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ZshTool: Tool {
-    public static let definition = ToolDefinition(
+    public let definition = ToolDefinition(
         name: "zsh",
         description: "Execute a shell command using zsh. Returns stdout and stderr.",
         inputSchema: [

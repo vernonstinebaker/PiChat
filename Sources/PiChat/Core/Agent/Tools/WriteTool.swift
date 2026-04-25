@@ -1,7 +1,7 @@
 import Foundation
 
 public struct WriteTool: Tool {
-    public static let definition = ToolDefinition(
+    public let definition = ToolDefinition(
         name: "write",
         description: "Write content to a file, creating or overwriting it.",
         inputSchema: [

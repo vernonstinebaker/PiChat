@@ -1,23 +1,23 @@
 import Foundation
 
 public protocol Tool: Sendable {
-    static var definition: ToolDefinition { get }
+    var definition: ToolDefinition { get }
     func execute(_ toolCall: ToolCall) async throws -> String
 }
 
 public struct ToolRegistry: Sendable {
-    private let tools: [String: any Tool]
+    private var tools: [String: any Tool]
 
     public init(tools: [any Tool]) {
         var dict: [String: any Tool] = [:]
         for tool in tools {
-            dict[type(of: tool).definition.name] = tool
+            dict[tool.definition.name] = tool
         }
         self.tools = dict
     }
 
     public func definitions() -> [ToolDefinition] {
-        tools.values.map { type(of: $0).definition }
+        tools.values.map(\.definition)
     }
 
     public func execute(toolCall: ToolCall) async throws -> String {
@@ -25,6 +25,39 @@ public struct ToolRegistry: Sendable {
             throw ToolError.unknownTool(toolCall.name)
         }
         return try await tool.execute(toolCall)
+    }
+
+    public mutating func register(_ tool: any Tool) {
+        tools[tool.definition.name] = tool
+    }
+
+    public mutating func register(_ tools: [any Tool]) {
+        for tool in tools {
+            register(tool)
+        }
+    }
+
+    public static func defaultTools() -> ToolRegistry {
+        ToolRegistry(tools: [
+            ReadTool(),
+            WriteTool(),
+            EditTool(),
+            ZshTool()
+        ])
+    }
+}
+
+public struct CustomTool: Tool {
+    public let definition: ToolDefinition
+    private let handler: @Sendable (ToolCall) async throws -> String
+
+    public init(definition: ToolDefinition, handler: @escaping @Sendable (ToolCall) async throws -> String) {
+        self.definition = definition
+        self.handler = handler
+    }
+
+    public func execute(_ toolCall: ToolCall) async throws -> String {
+        try await handler(toolCall)
     }
 }
 

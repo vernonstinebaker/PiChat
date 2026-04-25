@@ -1,11 +1,15 @@
 import PIChat
 import SwiftUI
+#if os(macOS)
+    import AppKit
+#endif
 
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var serverURL: String = ""
     @State private var temperature: Double = 0.7
     @State private var maxTokens: Double = 8192
+    @State private var colorScheme: String = "system"
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -54,6 +58,19 @@ struct SettingsView: View {
                             .frame(width: 48, alignment: .trailing)
                     }
                 }
+
+                Section("Appearance") {
+                    Picker("Color Scheme", selection: $colorScheme) {
+                        Text("System").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    .pickerStyle(.segmented)
+                    .onChange(of: colorScheme) { _, new in
+                        UserDefaults.standard.set(new, forKey: "colorScheme")
+                        applyColorScheme(new)
+                    }
+                }
             }
             .formStyle(.grouped)
         }
@@ -61,6 +78,7 @@ struct SettingsView: View {
             serverURL = appState.providerBaseURL
             temperature = appState.temperature
             maxTokens = Double(appState.maxTokens)
+            colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
         }
         .onChange(of: serverURL) { _, new in
             appState.providerBaseURL = new
@@ -70,5 +88,19 @@ struct SettingsView: View {
             appState.temperature = new
             appState.saveSettings()
         }
+    }
+}
+
+private func applyColorScheme(_ scheme: String) {
+    guard let window = NSApp.windows.first else { return }
+    switch scheme {
+    case "light":
+        window.appearance = NSAppearance(named: .aqua)
+        window.invalidateShadow()
+    case "dark":
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.invalidateShadow()
+    default:
+        window.appearance = nil
     }
 }

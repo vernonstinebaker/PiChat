@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ReadTool: Tool {
-    public static let definition = ToolDefinition(
+    public let definition = ToolDefinition(
         name: "read",
         description: "Read the contents of a file at the given path.",
         inputSchema: [

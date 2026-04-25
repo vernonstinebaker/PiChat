@@ -1,7 +1,7 @@
 import Foundation
 
 public struct EditTool: Tool {
-    public static let definition = ToolDefinition(
+    public let definition = ToolDefinition(
         name: "edit",
         description: "Perform exact string replacements in a file.",
         inputSchema: [
