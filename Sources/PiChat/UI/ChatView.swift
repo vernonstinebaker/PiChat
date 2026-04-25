@@ -6,6 +6,7 @@ struct ChatView: View {
     @Environment(AppState.self) private var appState
     @Bindable var viewModel: ChatViewModel
     @State private var showModelPicker = false
+    @State private var toolsEnabled = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -172,7 +173,15 @@ struct ChatView: View {
                 showModelPicker = true
                 return
             }
-            viewModel.send(provider: appState.makeProvider())
+            if toolsEnabled {
+                viewModel.sendAgent(provider: appState.makeProvider(), tools: appState.makeAgentService().toolRegistry)
+            } else {
+                viewModel.send(provider: appState.makeProvider())
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(500))
+                appState.saveCurrentSession()
+            }
         }
     }
 
@@ -227,6 +236,24 @@ struct ChatView: View {
             }
 
             HStack {
+                Button {
+                    toolsEnabled.toggle()
+                } label: {
+                    Label("Tools", systemImage: toolsEnabled ? "hammer.fill" : "hammer")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            toolsEnabled
+                                ? Color.accentColor.opacity(0.16)
+                                : Color.secondary.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(toolsEnabled ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Enable tool calling")
+
                 Button {
                     viewModel.includeReasoning.toggle()
                 } label: {

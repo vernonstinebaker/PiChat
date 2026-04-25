@@ -6,7 +6,7 @@ public final class AppState {
     public var sessions: [AgentSession] = []
     public var selectedSession: AgentSession?
     public var providerBaseURL: String = "http://127.0.0.1:5801"
-    public var modelName: String = "mlx-community/Qwen3.6-27B-8bit"
+    public var modelName: String = ""
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
     public var projectFolderURL: URL?
@@ -44,16 +44,26 @@ public final class AppState {
         let session = AgentSession()
         sessions.append(session)
         selectedSession = session
-        saveSessions()
+        saveSession(session)
     }
 
     public func deleteSession(at index: Int) {
         guard sessions.indices.contains(index) else { return }
         let removed = sessions.remove(at: index)
+        SessionStore.delete(removed.id)
         if selectedSession?.id == removed.id {
             selectedSession = sessions.first
         }
-        saveSessions()
+    }
+
+    public func saveCurrentSession() {
+        guard let session = selectedSession else { return }
+        saveSession(session)
+    }
+
+    private func saveSession(_ session: AgentSession) {
+        session.updatedAt = Date()
+        SessionStore.save(session.snapshot())
     }
 
     public func saveSettings() {
@@ -65,7 +75,6 @@ public final class AppState {
 
     private func loadSettings() {
         providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
-        modelName = UserDefaults.standard.string(forKey: "modelName") ?? "mlx-community/Qwen3.6-27B-8bit"
         temperature = UserDefaults.standard.double(forKey: "temperature")
         if temperature == 0 { temperature = 0.7 }
         maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
@@ -73,14 +82,13 @@ public final class AppState {
         loadSessions()
     }
 
-    private func saveSessions() {
-        let titles = sessions.map(\.title)
-        UserDefaults.standard.set(titles, forKey: "sessionTitles")
-    }
-
     private func loadSessions() {
-        let titles = UserDefaults.standard.stringArray(forKey: "sessionTitles") ?? []
-        if titles.isEmpty { return }
-        sessions = titles.map { AgentSession(title: $0) }
+        let manifests = SessionStore.listSessions()
+        sessions = manifests.compactMap { manifest in
+            guard let data = manifest.load() else { return nil }
+            let session = AgentSession(id: manifest.id, title: data.title)
+            session.restore(from: data)
+            return session
+        }
     }
 }

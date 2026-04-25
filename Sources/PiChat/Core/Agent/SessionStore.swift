@@ -1,0 +1,168 @@
+import Foundation
+
+public enum SessionStore {
+    private static var sessionDir: URL {
+        let appSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first!
+        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    public static func save(_ data: SessionData) {
+        guard let json = try? JSONEncoder().encode(data) else { return }
+        let url = sessionDir.appendingPathComponent("\(data.id).json")
+        try? json.write(to: url)
+    }
+
+    public static func load(_ id: UUID) -> SessionData? {
+        let url = sessionDir.appendingPathComponent("\(id.uuidString).json")
+        guard
+            let data = try? Data(contentsOf: url),
+            let session = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
+        return session
+    }
+
+    public static func delete(_ id: UUID) {
+        let url = sessionDir.appendingPathComponent("\(id.uuidString).json")
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    public static func listSessions() -> [SessionManifest] {
+        guard
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: sessionDir,
+                includingPropertiesForKeys: [.contentModificationDateKey]
+            ) else { return [] }
+
+        return files.compactMap { url in
+            guard url.pathExtension == "json" else { return nil }
+            let idString = url.deletingPathExtension().lastPathComponent
+            guard let id = UUID(uuidString: idString) else { return nil }
+            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+            return SessionManifest(
+                id: id,
+                fileURL: url,
+                modifiedAt: attrs?.contentModificationDate ?? Date()
+            )
+        }.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+}
+
+public struct SessionManifest: Identifiable, Sendable {
+    public let id: UUID
+    public let fileURL: URL
+    public let modifiedAt: Date
+
+    public func load() -> SessionData? {
+        SessionStore.load(id)
+    }
+}
+
+public struct SessionData: Codable, Sendable {
+    public var id: String
+    public var title: String
+    public var createdAt: Double
+    public var updatedAt: Double
+    public var messages: [MessageData]
+    public var selectedModel: String
+    public var includeReasoning: Bool
+    public var temperature: Double
+    public var maxTokens: Int
+
+    public init(
+        id: String,
+        title: String,
+        createdAt: Double,
+        updatedAt: Double,
+        messages: [MessageData],
+        selectedModel: String,
+        includeReasoning: Bool,
+        temperature: Double,
+        maxTokens: Int
+    ) {
+        self.id = id
+        self.title = title
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.messages = messages
+        self.selectedModel = selectedModel
+        self.includeReasoning = includeReasoning
+        self.temperature = temperature
+        self.maxTokens = maxTokens
+    }
+}
+
+public struct MessageData: Codable, Sendable {
+    public var role: String
+    public var content: String
+    public var reasoningContent: String?
+    public var toolCalls: [ToolCallData]?
+    public var toolCallId: String?
+    public var toolName: String?
+
+    public init(from message: ChatMessage) {
+        role = message.role
+        content = message.content
+        reasoningContent = message.reasoningContent
+        toolCalls = message.toolCalls?.map(ToolCallData.init)
+        toolCallId = message.toolCallId
+        toolName = message.toolName
+    }
+
+    public func toChatMessage() -> ChatMessage {
+        ChatMessage(
+            role: role,
+            content: content,
+            reasoningContent: reasoningContent,
+            toolCalls: toolCalls?.map(\.toToolCall),
+            toolCallId: toolCallId,
+            toolName: toolName
+        )
+    }
+}
+
+public struct ToolCallData: Codable, Sendable {
+    public var id: String
+    public var name: String
+    public var argumentsJSON: String
+
+    public init(from toolCall: ToolCall) {
+        id = toolCall.id
+        name = toolCall.name
+        argumentsJSON = toolCall.argumentsJSON
+    }
+
+    public var toToolCall: ToolCall {
+        ToolCall(id: id, name: name, argumentsJSON: argumentsJSON)
+    }
+}
+
+public extension AgentSession {
+    func snapshot() -> SessionData {
+        SessionData(
+            id: id.uuidString,
+            title: title,
+            createdAt: createdAt.timeIntervalSince1970,
+            updatedAt: updatedAt.timeIntervalSince1970,
+            messages: viewModel.messages.map(MessageData.init),
+            selectedModel: viewModel.selectedModel,
+            includeReasoning: viewModel.includeReasoning,
+            temperature: viewModel.temperature,
+            maxTokens: viewModel.maxTokens
+        )
+    }
+
+    func restore(from data: SessionData) {
+        createdAt = Date(timeIntervalSince1970: data.createdAt)
+        updatedAt = Date(timeIntervalSince1970: data.updatedAt)
+        viewModel.selectedModel = data.selectedModel
+        viewModel.includeReasoning = data.includeReasoning
+        viewModel.temperature = data.temperature
+        viewModel.maxTokens = data.maxTokens
+        for msg in data.messages {
+            viewModel.messages.append(msg.toChatMessage())
+        }
+    }
+}
