@@ -18,7 +18,7 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - [x] Finish `AgentService.swift` (orchestration, streaming, error handling)
 - [x] Implement `AgentSession.swift` (persistent sessions, history, context window management)
 - [x] Tool calling pipeline with proper parsing and execution
-- [ ] Sub-agent support via Markdown (AGENTS.md style)
+- [x] Sub-agent support via Markdown (AGENTS.md style)
 - [x] Context compaction / summarization when approaching token limits
 - [x] Session save/load (JSON or .pichat format)
 
@@ -26,17 +26,18 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - [x] `ChatView.swift` – Modern chat interface with message bubbles, streaming text, expandable tool calls
 - [x] `SessionListView.swift` – Sidebar with sessions, rename and delete
 - [x] `AgentTraceView.swift` – Detailed thought process / tool call visualization
-- [ ] Project folder picker + automatic context injection
+- [x] Project folder picker + automatic context injection
 - [x] Settings screen (server URL, temperature, max tokens)
 - [x] Model selector dropdown with local/remote separation and favorites
+- [x] Keyboard shortcuts (Cmd+Return to send)
 
 ## Phase 3 – Polish & Production Features
 - [ ] Multi-modal support (image input via Vision + PiSwift)
-- [ ] Custom tool registration system (users can add new Swift tools at runtime)
+- [x] Custom tool registration system (users can add new Swift tools at runtime)
 - [ ] In-app terminal pane (SwiftTerm)
 - [x] Export / import sessions
-- [ ] Syntax highlighting in code blocks
-- [ ] Dark/Light mode + accent color support
+- [x] Syntax highlighting in code blocks
+- [x] Dark/Light mode + accent color support
 - [x] Error recovery and graceful degradation
 
 ## Phase 4 – Advanced / Future
