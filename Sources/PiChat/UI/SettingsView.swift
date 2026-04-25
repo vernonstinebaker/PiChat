@@ -32,7 +32,7 @@ struct SettingsView: View {
                     HStack(spacing: 12) {
                         Text("Temperature")
                             .frame(width: 100, alignment: .leading)
-                        Slider(value: $temperature, in: 0 ... 2.0, step: 0.1)
+                        Slider(value: $temperature, in: 0 ... 2.0)
                         Text(String(format: "%.1f", temperature))
                             .font(.body.bold().monospacedDigit())
                             .foregroundStyle(.secondary)
@@ -42,12 +42,13 @@ struct SettingsView: View {
                     HStack(spacing: 12) {
                         Text("Max Tokens")
                             .frame(width: 100, alignment: .leading)
-                        Slider(value: $maxTokens, in: 256 ... 32768, step: 256)
+                        Slider(value: $maxTokens, in: 256 ... 32768)
                             .onChange(of: maxTokens) { _, new in
-                                appState.maxTokens = Int(new)
+                                let rounded = (Int(new) / 256) * 256
+                                appState.maxTokens = max(256, rounded)
                                 appState.saveSettings()
                             }
-                        Text("\(Int(maxTokens))")
+                        Text("\((Int(maxTokens) / 256) * 256)")
                             .font(.body.bold().monospacedDigit())
                             .foregroundStyle(.secondary)
                             .frame(width: 48, alignment: .trailing)

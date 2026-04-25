@@ -4,25 +4,15 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var appState
     @State private var showSettings = false
-    @State private var showTrace = false
 
     var body: some View {
         NavigationSplitView {
             SessionListView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-        } content: {
-            if let session = appState.selectedSession {
-                ChatView(viewModel: session.viewModel, showTrace: $showTrace)
-                    .navigationSplitViewColumnWidth(min: 400, ideal: 600)
-            }
         } detail: {
-            if showTrace, let session = appState.selectedSession {
-                AgentTraceView(
-                    messages: session.viewModel.messages,
-                    streamingToolCalls: session.viewModel.streamingToolCalls,
-                    streamingToolResults: session.viewModel.streamingToolResults
-                )
-                .navigationSplitViewColumnWidth(min: 220, ideal: 280)
+            if let session = appState.selectedSession {
+                ChatView(viewModel: session.viewModel)
+                    .navigationSplitViewColumnWidth(min: 400, ideal: 650)
             }
         }
         .navigationSplitViewStyle(.prominentDetail)

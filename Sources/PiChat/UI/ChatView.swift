@@ -5,7 +5,6 @@ import SwiftUI
 struct ChatView: View {
     @Environment(AppState.self) private var appState
     @Bindable var viewModel: ChatViewModel
-    @Binding var showTrace: Bool
     @State private var showModelPicker = false
 
     var body: some View {
@@ -221,16 +220,6 @@ struct ChatView: View {
             }
 
             HStack {
-                Button {
-                    withAnimation { showTrace.toggle() }
-                } label: {
-                    Image(systemName: "rectangle.split.3x1")
-                        .font(.caption2)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(showTrace ? Color.accentColor : .secondary)
-                .help("Toggle Trace")
-
                 Button {
                     viewModel.includeReasoning.toggle()
                 } label: {
