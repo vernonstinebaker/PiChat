@@ -1,0 +1,519 @@
+import PIChat
+import SwiftUI
+
+struct TypingIndicatorView: View {
+    @State private var animating = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0 ..< 3, id: \.self) { index in
+                Circle()
+                    .fill(.secondary)
+                    .frame(width: 6, height: 6)
+                    .scaleEffect(animating ? 1.0 : 0.5)
+                    .opacity(animating ? 0.8 : 0.3)
+                    .animation(
+                        .easeInOut(duration: 0.6).repeatForever().delay(Double(index) * 0.15),
+                        value: animating
+                    )
+            }
+        }
+        .onAppear { animating = true }
+        .onDisappear { animating = false }
+    }
+}
+
+struct ModelPickerView: View {
+    @Binding var modelName: String
+    let serverURL: String
+    @State private var customModel: String = ""
+    @State private var availableModels: [String] = []
+    @State private var isLoading = false
+    @State private var errorMessage: String?
+    @State private var searchText: String = ""
+    @Environment(\.dismiss) private var dismiss
+
+    private let builtInModels: [String] = [
+        "mlx-community/Qwen3.6-27B-8bit",
+        "mlx-community/Qwen3.5-14B-8bit",
+        "mlx-community/Qwen3-4B-8bit",
+        "mlx-community/Phi-4-mini-instruct-8bit",
+        "mlx-community/Mistral-Nemo-12B-8bit",
+        "mlx-community/Llama-3.1-8B-8bit"
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Select Model")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    Task { await loadModels() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            Divider()
+
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                    .font(.subheadline)
+                TextField("Search models…", text: $searchText)
+                    .textFieldStyle(.plain)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.06))
+            Divider()
+
+            List(selection: $modelName) {
+                let displayModels = searchText.isEmpty
+                    ? builtInModels
+                    : builtInModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
+
+                Section("Built-in") {
+                    ForEach(displayModels, id: \.self) { model in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(shortModelName(model))
+                                    .font(.subheadline)
+                                Text(model)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            if model == modelName {
+                                Image(systemName: "checkmark")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                    }
+                }
+
+                if let errorMessage {
+                    Text("Error: \(errorMessage)")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+
+                Section("Custom") {
+                    HStack {
+                        TextField("Enter model name…", text: $customModel)
+                            .textFieldStyle(.plain)
+                        Button("Use") {
+                            if !customModel.isEmpty {
+                                modelName = customModel
+                                dismiss()
+                            }
+                        }
+                        .disabled(customModel.isEmpty)
+                    }
+                }
+            }
+            .listStyle(.inset)
+            .onAppear {
+                if modelName.isEmpty, let first = builtInModels.first {
+                    modelName = first
+                }
+            }
+        }
+    }
+
+    private func shortModelName(_ id: String) -> String {
+        id.components(separatedBy: "/").last ?? id
+    }
+
+    private func loadModels() async {
+        guard let url = URL(string: "\(serverURL)/models") else { return }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            struct ModelResponse: Decodable {
+                var data: [ModelItem]?
+                var models: [ModelItem]?
+            }
+            struct ModelItem: Decodable {
+                var id: String
+            }
+            let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
+            let items = decoded.data ?? decoded.models ?? []
+            availableModels = items.map(\.id)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
+
+struct StreamingBubble: View {
+    let content: String
+
+    var body: some View {
+        Text(content)
+            .font(.subheadline)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .foregroundStyle(.primary)
+    }
+}
+
+struct LiveStructuredBubble: View {
+    let reasoning: String
+    let content: String
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                if !reasoning.isEmpty {
+                    LiveThinkingBubble(content: reasoning)
+                }
+                if !content.isEmpty {
+                    Text(content)
+                        .font(.subheadline)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                        .foregroundStyle(.primary)
+                }
+            }
+            Spacer(minLength: 40)
+        }
+    }
+}
+
+struct LiveThinkingBubble: View {
+    let content: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "brain")
+                    .font(.caption)
+                Text("Thinking")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                Spacer()
+            }
+            .foregroundStyle(.secondary)
+
+            Text(content)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+}
+
+struct LiveToolCallBubble: View {
+    let toolCalls: [ToolCall]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "hammer")
+                    .font(.caption)
+                Text("Executing")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                Spacer()
+                ProgressView()
+                    .scaleEffect(0.7)
+            }
+            .foregroundStyle(.secondary)
+
+            ForEach(toolCalls, id: \.id) { call in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(call.name)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text(call.argumentsJSON)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(3)
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+}
+
+struct FinalMessageBubble: View {
+    let message: ChatMessage
+
+    private var assistantDisplay: (reasoning: String?, response: String) {
+        if let reasoning = message.reasoningContent {
+            return (reasoning.isEmpty ? nil : reasoning, message.content)
+        }
+        let extracted = ThinkingContentExtractor.extract(from: message.content)
+        return (
+            extracted.hasThinking && !extracted.thinking.isEmpty ? extracted.thinking : nil,
+            extracted.hasThinking ? extracted.mainContent : message.content
+        )
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            if message.role == "user" {
+                Spacer(minLength: 60)
+            }
+
+            VStack(alignment: message.role == "user" ? .trailing : .leading, spacing: 6) {
+                if message.role == "assistant" {
+                    let display = assistantDisplay
+
+                    if let reasoningText = display.reasoning {
+                        ThinkingBubble(
+                            content: reasoningText,
+                            copyText: reasoningText,
+                            collapsible: !display.response.isEmpty
+                        )
+                    }
+
+                    if !display.response.isEmpty {
+                        HStack(alignment: .top, spacing: 8) {
+                            Text(display.response)
+                                .font(.subheadline)
+                                .textSelection(.enabled)
+                            CopyButton(text: display.response)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                        .foregroundStyle(.primary)
+                    }
+
+                    if let toolCalls = message.toolCalls, !toolCalls.isEmpty {
+                        ForEach(toolCalls, id: \.id) { call in
+                            ToolCallChip(call: call)
+                        }
+                    }
+                } else {
+                    Text(message.content)
+                        .font(.subheadline)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Color.accentColor, in: .rect(cornerRadius: 16))
+                        .foregroundStyle(.white)
+                }
+            }
+
+            if message.role != "user" {
+                Spacer(minLength: 60)
+            }
+        }
+    }
+}
+
+struct ToolCallChip: View {
+    let call: ToolCall
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.6))
+                        .frame(width: 6, height: 6)
+                    Text(call.name)
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                Text(call.argumentsJSON)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+    }
+}
+
+struct ToolResultBubble: View {
+    let toolName: String?
+    let content: String
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.merge")
+                        .font(.caption)
+                    Text(toolName ?? "tool")
+                        .font(.caption.weight(.medium))
+                    Text("result")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                Text(truncated(content, maxLines: 20))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+
+    private func truncated(_ text: String, maxLines: Int) -> String {
+        let lines = text.components(separatedBy: "\n")
+        if lines.count > maxLines {
+            return lines.prefix(maxLines).joined(separator: "\n") + "\n…\(lines.count - maxLines) more lines"
+        }
+        return text
+    }
+}
+
+struct ThinkingBubble: View {
+    let content: String
+    var copyText: String = ""
+    var collapsible: Bool = true
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                if collapsible {
+                    Button {
+                        withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "brain")
+                                .font(.caption)
+                            Text("Thinking")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.bold())
+                                .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        }
+                        .foregroundStyle(.secondary)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Image(systemName: "brain")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text("Thinking")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+
+                if !copyText.isEmpty {
+                    CopyButton(text: copyText)
+                }
+            }
+
+            if !collapsible || isExpanded {
+                Text(content)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+}
+
+struct CopyButton: View {
+    let text: String
+    var tint: Color = .secondary
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            copied = true
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                copied = false
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark.circle.fill" : "doc.on.doc")
+                .font(.caption2)
+                .foregroundStyle(copied ? .green : tint)
+                .frame(width: 24, height: 24)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(copied)
+    }
+}
