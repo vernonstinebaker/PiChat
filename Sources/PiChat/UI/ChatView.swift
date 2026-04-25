@@ -23,30 +23,20 @@ struct ChatView: View {
                     }
 
                     ForEach(viewModel.messages) { message in
-                        FinalMessageBubble(message: message)
+                        if message.role == "tool" {
+                            ToolResultBubble(
+                                toolName: message.toolName,
+                                content: message.content
+                            )
                             .id(message.id)
+                        } else {
+                            FinalMessageBubble(message: message)
+                                .id(message.id)
+                        }
                     }
 
                     if viewModel.isStreaming {
-                        if
-                            viewModel.streamState.isUsingStructuredReasoning,
-                            viewModel.streamState.hasReasoning || !viewModel.streamState.content.isEmpty
-                        {
-                            let isInverted = viewModel.streamState.content.isEmpty
-                                && !viewModel.streamState.rawMergedContent.isEmpty
-                            LiveStructuredBubble(
-                                reasoning: isInverted
-                                    ? viewModel.streamState.rawMergedContent
-                                    : viewModel.streamState.reasoning,
-                                content: isInverted
-                                    ? viewModel.streamState.reasoning
-                                    : viewModel.streamState.content
-                            )
-                            .id("streaming")
-                        } else if !viewModel.streamingContent.isEmpty {
-                            StreamingBubble(content: viewModel.streamingContent)
-                                .id("streaming")
-                        }
+                        streamingContent
                     }
                 }
                 .padding(.horizontal, 24)
@@ -61,9 +51,38 @@ struct ChatView: View {
             .onChange(of: viewModel.streamingContent) { _, _ in
                 withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
             }
+            .onChange(of: viewModel.streamingToolCalls.count) { _, _ in
+                withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
+            }
             .onChange(of: viewModel.lastError) { _, _ in
                 scrollToLast(proxy: proxy)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var streamingContent: some View {
+        if
+            viewModel.streamState.isUsingStructuredReasoning,
+            viewModel.streamState.hasReasoning || !viewModel.streamState.content.isEmpty
+        {
+            let isInverted = viewModel.streamState.content.isEmpty
+                && !viewModel.streamState.rawMergedContent.isEmpty
+            LiveStructuredBubble(
+                reasoning: isInverted
+                    ? viewModel.streamState.rawMergedContent
+                    : viewModel.streamState.reasoning,
+                content: isInverted
+                    ? viewModel.streamState.reasoning
+                    : viewModel.streamState.content
+            )
+            .id("streaming")
+        } else if !viewModel.streamingToolCalls.isEmpty {
+            LiveToolCallBubble(toolCalls: viewModel.streamingToolCalls)
+                .id("streaming")
+        } else if !viewModel.streamingContent.isEmpty {
+            StreamingBubble(content: viewModel.streamingContent)
+                .id("streaming")
         }
     }
 
@@ -260,6 +279,44 @@ private struct LiveThinkingBubble: View {
     }
 }
 
+private struct LiveToolCallBubble: View {
+    let toolCalls: [ToolCall]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "hammer")
+                    .font(.caption)
+                Text("Executing")
+                    .font(.caption)
+                    .fontWeight(.medium)
+                Spacer()
+                ProgressView()
+                    .scaleEffect(0.7)
+            }
+            .foregroundStyle(.secondary)
+
+            ForEach(toolCalls, id: \.id) { call in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(call.name)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    Text(call.argumentsJSON)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(3)
+                }
+                .padding(6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+}
+
 private struct FinalMessageBubble: View {
     let message: ChatMessage
 
@@ -280,7 +337,7 @@ private struct FinalMessageBubble: View {
                 Spacer(minLength: 60)
             }
 
-            VStack(alignment: message.role == "user" ? .trailing : .leading, spacing: 4) {
+            VStack(alignment: message.role == "user" ? .trailing : .leading, spacing: 6) {
                 if message.role == "assistant" {
                     let display = assistantDisplay
 
@@ -304,6 +361,12 @@ private struct FinalMessageBubble: View {
                         .background(.regularMaterial, in: .rect(cornerRadius: 16))
                         .foregroundStyle(.primary)
                     }
+
+                    if let toolCalls = message.toolCalls, !toolCalls.isEmpty {
+                        ForEach(toolCalls, id: \.id) { call in
+                            ToolCallChip(call: call)
+                        }
+                    }
                 } else {
                     Text(message.content)
                         .font(.subheadline)
@@ -319,6 +382,100 @@ private struct FinalMessageBubble: View {
                 Spacer(minLength: 60)
             }
         }
+    }
+}
+
+private struct ToolCallChip: View {
+    let call: ToolCall
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.6))
+                        .frame(width: 6, height: 6)
+                    Text(call.name)
+                        .font(.caption.weight(.medium))
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                Text(call.argumentsJSON)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 10))
+    }
+}
+
+private struct ToolResultBubble: View {
+    let toolName: String?
+    let content: String
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.triangle.merge")
+                        .font(.caption)
+                    Text(toolName ?? "tool")
+                        .font(.caption.weight(.medium))
+                    Text("result")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+                .foregroundStyle(.secondary)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded {
+                Text(truncated(content, maxLines: 20))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+
+    private func truncated(_ text: String, maxLines: Int) -> String {
+        let lines = text.components(separatedBy: "\n")
+        if lines.count > maxLines {
+            return lines.prefix(maxLines).joined(separator: "\n") + "\n…\(lines.count - maxLines) more lines"
+        }
+        return text
     }
 }
 

@@ -9,11 +9,17 @@ public final class AppState {
     public var modelName: String = "mlx-community/Qwen3.6-27B-8bit"
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
+    public var projectFolderURL: URL?
 
     public init() {
-        let defaultSession = AgentSession(title: "Default")
-        sessions = [defaultSession]
-        selectedSession = defaultSession
+        loadSettings()
+        if sessions.isEmpty {
+            let defaultSession = AgentSession(title: "Default")
+            sessions = [defaultSession]
+            selectedSession = defaultSession
+        } else {
+            selectedSession = sessions.first
+        }
     }
 
     public func makeProvider() -> any LLMProvider {
@@ -40,5 +46,43 @@ public final class AppState {
         let session = AgentSession()
         sessions.append(session)
         selectedSession = session
+        saveSessions()
+    }
+
+    public func deleteSession(at index: Int) {
+        guard sessions.indices.contains(index) else { return }
+        let removed = sessions.remove(at: index)
+        if selectedSession?.id == removed.id {
+            selectedSession = sessions.first
+        }
+        saveSessions()
+    }
+
+    public func saveSettings() {
+        UserDefaults.standard.set(providerBaseURL, forKey: "providerBaseURL")
+        UserDefaults.standard.set(modelName, forKey: "modelName")
+        UserDefaults.standard.set(temperature, forKey: "temperature")
+        UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
+    }
+
+    private func loadSettings() {
+        providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
+        modelName = UserDefaults.standard.string(forKey: "modelName") ?? "mlx-community/Qwen3.6-27B-8bit"
+        temperature = UserDefaults.standard.double(forKey: "temperature")
+        if temperature == 0 { temperature = 0.7 }
+        maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
+        if maxTokens == 0 { maxTokens = 8192 }
+        loadSessions()
+    }
+
+    private func saveSessions() {
+        let titles = sessions.map(\.title)
+        UserDefaults.standard.set(titles, forKey: "sessionTitles")
+    }
+
+    private func loadSessions() {
+        let titles = UserDefaults.standard.stringArray(forKey: "sessionTitles") ?? []
+        if titles.isEmpty { return }
+        sessions = titles.map { AgentSession(title: $0) }
     }
 }
