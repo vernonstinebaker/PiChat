@@ -63,6 +63,10 @@ public struct AgentService: Sendable {
 
                             if let emittedToolCalls = chunk.toolCalls {
                                 toolCalls.append(contentsOf: emittedToolCalls)
+                                continuation.yield(ChatStreamChunk(
+                                    toolCalls: emittedToolCalls,
+                                    finishReason: "tool_calls"
+                                ))
                             }
                         }
 
