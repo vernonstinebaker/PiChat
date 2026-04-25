@@ -8,7 +8,9 @@ struct ContentView: View {
         NavigationSplitView {
             SessionListView()
         } detail: {
-            ChatView()
+            if let session = appState.selectedSession {
+                ChatView(viewModel: session.viewModel)
+            }
         }
         .navigationSplitViewStyle(.balanced)
     }

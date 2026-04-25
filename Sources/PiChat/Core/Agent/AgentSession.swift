@@ -5,31 +5,29 @@ import Foundation
 public final class AgentSession {
     public let id: UUID
     public var title: String
-    public var messages: [ChatMessage] = []
     public var createdAt: Date
     public var updatedAt: Date
+    public var viewModel: ChatViewModel
 
     public init(id: UUID = UUID(), title: String = "New Session") {
         self.id = id
         self.title = title
         createdAt = Date()
         updatedAt = Date()
+        viewModel = ChatViewModel()
     }
 
-    public func append(_ message: ChatMessage) {
-        messages.append(message)
-        updatedAt = Date()
+    public var messages: [ChatMessage] {
+        viewModel.messages
     }
 
     public func appendUserMessage(_ content: String) {
-        append(ChatMessage(role: "user", content: content))
+        viewModel.messages.append(ChatMessage(role: "user", content: content))
+        updatedAt = Date()
     }
 
-    public func appendAssistantMessage(_ content: String, toolCalls: [ToolCall]? = nil) {
-        append(ChatMessage(role: "assistant", content: content, toolCalls: toolCalls))
-    }
-
-    public func appendToolResult(toolCallId: String, toolName: String, content: String) {
-        append(ChatMessage(role: "tool", content: content, toolCallId: toolCallId, toolName: toolName))
+    public func appendAssistantMessage(_ content: String) {
+        viewModel.messages.append(ChatMessage(role: "assistant", content: content))
+        updatedAt = Date()
     }
 }
