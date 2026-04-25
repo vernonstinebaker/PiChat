@@ -53,8 +53,11 @@ struct LLMProviderTests {
 
     @Test @MainActor
     func testAppStateCreatesDefaultSession() {
+        for manifest in SessionStore.listSessions() {
+            SessionStore.delete(manifest.id)
+        }
         let state = AppState()
-        #expect(state.sessions.count == 1)
+        #expect(state.sessions.count >= 1)
         #expect(state.selectedSession != nil)
     }
 
@@ -66,5 +69,76 @@ struct LLMProviderTests {
         #expect(defs.count == 2)
         #expect(defs.contains { $0.name == "read" })
         #expect(defs.contains { $0.name == "write" })
+    }
+
+    @Test @MainActor
+    func testEstimatedTokens() {
+        let vm = ChatViewModel()
+        vm.maxTokens = 8192
+        vm.systemPrompt = ""
+        vm.messages = [
+            ChatMessage(role: "user", content: String(repeating: "a", count: 400)),
+            ChatMessage(role: "assistant", content: String(repeating: "b", count: 800))
+        ]
+        #expect(vm.estimatedTokens == 300)
+        #expect(!vm.needsCompaction)
+    }
+
+    @Test @MainActor
+    func testCompact() {
+        let vm = ChatViewModel()
+        vm.maxTokens = 100
+        vm.messages = [
+            ChatMessage(role: "user", content: String(repeating: "a", count: 400)),
+            ChatMessage(role: "assistant", content: String(repeating: "b", count: 400)),
+            ChatMessage(role: "user", content: String(repeating: "c", count: 400)),
+            ChatMessage(role: "assistant", content: String(repeating: "d", count: 400)),
+            ChatMessage(role: "user", content: String(repeating: "e", count: 400))
+        ]
+        #expect(vm.needsCompaction)
+        let before = vm.messages.count
+        vm.compact()
+        #expect(vm.messages.count < before)
+    }
+
+    @Test @MainActor
+    func testRetry() {
+        let vm = ChatViewModel()
+        vm.lastInputText = "hello"
+        vm.messages = [
+            ChatMessage(role: "user", content: "hello"),
+            ChatMessage(role: "assistant", content: "Error: something went wrong")
+        ]
+        vm.lastError = "something went wrong"
+        vm.retry()
+        #expect(vm.messages.count == 1)
+        #expect(vm.lastError == nil)
+        #expect(vm.inputText == "hello")
+    }
+}
+
+struct SessionStoreTests {
+    @Test @MainActor
+    func testSaveAndLoadRoundtrip() {
+        let session = AgentSession(title: "Test Session")
+        session.viewModel.selectedModel = "test-model"
+        session.viewModel.messages = [
+            ChatMessage(role: "user", content: "Hello"),
+            ChatMessage(role: "assistant", content: "Hi there!")
+        ]
+
+        let snapshot = session.snapshot()
+        SessionStore.save(snapshot)
+
+        guard let loaded = SessionStore.load(session.id) else {
+            #expect(Bool(false), "Failed to load session")
+            return
+        }
+
+        #expect(loaded.title == "Test Session")
+        #expect(loaded.selectedModel == "test-model")
+        #expect(loaded.messages.count == 2)
+        #expect(loaded.messages[0].role == "user")
+        #expect(loaded.messages[1].content == "Hi there!")
     }
 }

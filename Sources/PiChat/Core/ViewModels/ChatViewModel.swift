@@ -20,7 +20,7 @@ public final class ChatViewModel {
     public var streamingToolResults: [String: String] = [:]
     public var isUsingTools: Bool = false
     public var projectPath: String?
-    private(set) var lastInputText: String = ""
+    public var lastInputText: String = ""
 
     public var estimatedTokens: Int {
         var total = 0
