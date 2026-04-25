@@ -7,7 +7,7 @@ struct ContentView: View {
     @State private var showTrace = false
 
     var body: some View {
-        NavigationSplitView(columnVisibility: column) {
+        NavigationSplitView {
             SessionListView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } content: {
@@ -16,7 +16,7 @@ struct ContentView: View {
                     .navigationSplitViewColumnWidth(min: 400, ideal: 600)
             }
         } detail: {
-            if let session = appState.selectedSession {
+            if showTrace, let session = appState.selectedSession {
                 AgentTraceView(
                     messages: session.viewModel.messages,
                     streamingToolCalls: session.viewModel.streamingToolCalls,
@@ -39,12 +39,5 @@ struct ContentView: View {
             SettingsView()
                 .frame(minWidth: 420, minHeight: 320)
         }
-    }
-
-    private var column: Binding<NavigationSplitViewVisibility> {
-        Binding(
-            get: { showTrace ? .all : .doubleColumn },
-            set: { _ in }
-        )
     }
 }

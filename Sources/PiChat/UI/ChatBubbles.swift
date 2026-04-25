@@ -33,15 +33,6 @@ struct ModelPickerView: View {
     @State private var searchText: String = ""
     @Environment(\.dismiss) private var dismiss
 
-    private let builtInModels: [String] = [
-        "mlx-community/Qwen3.6-27B-8bit",
-        "mlx-community/Qwen3.5-14B-8bit",
-        "mlx-community/Qwen3-4B-8bit",
-        "mlx-community/Phi-4-mini-instruct-8bit",
-        "mlx-community/Mistral-Nemo-12B-8bit",
-        "mlx-community/Llama-3.1-8B-8bit"
-    ]
-
     var body: some View {
         VStack(spacing: 0) {
             HStack {
@@ -79,60 +70,77 @@ struct ModelPickerView: View {
             .background(Color.secondary.opacity(0.06))
             Divider()
 
-            List(selection: $modelName) {
-                let displayModels = searchText.isEmpty
-                    ? builtInModels
-                    : builtInModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
+            Group {
+                if isLoading {
+                    ProgressView("Loading models…")
+                        .frame(maxWidth: .infinity, minHeight: 200)
+                } else if let errorMessage {
+                    VStack(spacing: 12) {
+                        Text("Error loading models")
+                            .font(.subheadline)
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Retry") {
+                            Task { await loadModels() }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 200)
+                } else {
+                    List(selection: $modelName) {
+                        let filtered = searchText.isEmpty
+                            ? availableModels
+                            : availableModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
 
-                Section("Built-in") {
-                    ForEach(displayModels, id: \.self) { model in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(shortModelName(model))
-                                    .font(.subheadline)
-                                Text(model)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            if model == modelName {
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
+                        if !filtered.isEmpty {
+                            Section("Available on Server") {
+                                ForEach(filtered, id: \.self) { model in
+                                    modelRow(model)
+                                }
                             }
                         }
-                        .padding(.vertical, 2)
-                        .contentShape(Rectangle())
-                    }
-                }
 
-                if let errorMessage {
-                    Text("Error: \(errorMessage)")
-                        .font(.caption)
-                        .foregroundStyle(.red)
-                }
-
-                Section("Custom") {
-                    HStack {
-                        TextField("Enter model name…", text: $customModel)
-                            .textFieldStyle(.plain)
-                        Button("Use") {
-                            if !customModel.isEmpty {
-                                modelName = customModel
-                                dismiss()
+                        Section("Custom") {
+                            HStack {
+                                TextField("Enter model id…", text: $customModel)
+                                    .textFieldStyle(.plain)
+                                Button("Use") {
+                                    if !customModel.isEmpty {
+                                        modelName = customModel
+                                        dismiss()
+                                    }
+                                }
+                                .disabled(customModel.isEmpty)
                             }
                         }
-                        .disabled(customModel.isEmpty)
                     }
-                }
-            }
-            .listStyle(.inset)
-            .onAppear {
-                if modelName.isEmpty, let first = builtInModels.first {
-                    modelName = first
+                    .listStyle(.inset)
                 }
             }
         }
+        .task {
+            await loadModels()
+        }
+    }
+
+    private func modelRow(_ model: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shortModelName(model))
+                    .font(.subheadline)
+                Text(model)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            Spacer()
+            if model == modelName {
+                Image(systemName: "checkmark")
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.vertical, 2)
+        .contentShape(Rectangle())
     }
 
     private func shortModelName(_ id: String) -> String {
@@ -140,7 +148,7 @@ struct ModelPickerView: View {
     }
 
     private func loadModels() async {
-        guard let url = URL(string: "\(serverURL)/models") else { return }
+        guard let url = URL(string: "\(serverURL)/v1/models") else { return }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -152,10 +160,15 @@ struct ModelPickerView: View {
             }
             struct ModelItem: Decodable {
                 var id: String
+                var display_name: String?
+                var object: String?
             }
             let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
             let items = decoded.data ?? decoded.models ?? []
             availableModels = items.map(\.id)
+            if modelName.isEmpty, let first = availableModels.first {
+                modelName = first
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
