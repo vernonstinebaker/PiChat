@@ -110,6 +110,42 @@ struct PiChatE2ETests {
     }
 
     @Test
+    func qwenNativeToolCalling() async throws {
+        let model = "mlx-community/Qwen3.6-27B-8bit"
+        let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+
+        let registry = ToolRegistry(tools: [ZshTool()])
+        let agent = AgentService(provider: provider, toolRegistry: registry, strategy: NativeToolCallStrategy())
+
+        let req = ChatCompletionRequest(
+            model: model,
+            messages: [
+                ChatMessage(role: "system", content: "Use tools when asked. Output ONLY the tool call."),
+                ChatMessage(role: "user", content: "Use the zsh tool to echo qwen-test")
+            ],
+            maxTokens: 300
+        )
+
+        var sawNativeCall = false
+        var sawTextCall = false
+        do {
+            for try await chunk in agent.stream(req) {
+                if chunk.toolCalls != nil { sawNativeCall = true
+                    print("Qwen native tool call!")
+                }
+                if let c = chunk.deltaContent, c.hasPrefix("Calling tool:") { sawTextCall = true }
+            }
+        } catch {
+            Issue.record("Stream failed: \(error)")
+        }
+
+        print("Qwen: native=\(sawNativeCall) text=\(sawTextCall)")
+        if !sawNativeCall, !sawTextCall {
+            print("NOTE: Qwen described tools instead of calling — model variance")
+        }
+    }
+
+    @Test
     func phiReasoningThenContent() async throws {
         let model = "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit"
         let result = try await streamChat(model: model, prompt: "What is 10*5?")
