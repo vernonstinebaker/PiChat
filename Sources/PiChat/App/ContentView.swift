@@ -29,5 +29,8 @@ struct ContentView: View {
             SettingsView()
                 .frame(minWidth: 420, minHeight: 320)
         }
+        .onChange(of: appState.selectedSession?.id) { _, _ in
+            appState.autoTitleIfNeeded()
+        }
     }
 }

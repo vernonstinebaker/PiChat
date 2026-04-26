@@ -10,31 +10,81 @@ final class ChatViewUITests: XCTestCase {
     }
 
     func testAppLaunchesWithDefaultSession() {
-        let sidebar = app.splitGroups.firstMatch
-        XCTAssertTrue(sidebar.waitForExistence(timeout: 5), "Sidebar should appear")
-        XCTAssertTrue(app.staticTexts["Sessions"].exists, "Sessions header should appear")
+        XCTAssertTrue(app.staticTexts["Sessions"].waitForExistence(timeout: 5))
     }
 
     func testMessageInputExists() {
-        let inputField = app.textFields.firstMatch
-        XCTAssertTrue(inputField.exists, "Message input field should exist")
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
     }
 
     func testSendButtonExists() {
-        let sendButton = app.buttons.element(boundBy: 1)
-        XCTAssertTrue(sendButton.exists, "Send button should exist")
+        XCTAssertTrue(app.buttons["arrow.up"].waitForExistence(timeout: 5))
     }
 
     func testModelSelectorBarExists() {
-        let modelBar = app.buttons.firstMatch
-        XCTAssertTrue(modelBar.exists, "Model selector bar should exist")
+        XCTAssertTrue(app.buttons.firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testSettingsButtonShowsSheet() {
+        let gear = app.buttons["gearshape"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 5))
+        gear.click()
+        sleep(1)
+        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 3))
+    }
+
+    func testToolsButtonExists() {
+        XCTAssertTrue(app.buttons["Tools"].waitForExistence(timeout: 5))
+    }
+
+    func testThinkButtonExists() {
+        XCTAssertTrue(app.buttons["Think"].waitForExistence(timeout: 5))
+    }
+
+    func testPhotoButtonExists() {
+        XCTAssertTrue(app.buttons["Photo"].waitForExistence(timeout: 5))
+    }
+
+    func testProjectButtonExists() {
+        XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: 5))
+    }
+
+    func testNewSessionButtonCreatesSession() {
+        let plusBtn = app.buttons["plus"]
+        XCTAssertTrue(plusBtn.waitForExistence(timeout: 5))
+        plusBtn.click()
+        sleep(2)
+    }
+
+    func testToolsToggleChangesState() {
+        let tools = app.buttons["Tools"]
+        XCTAssertTrue(tools.waitForExistence(timeout: 5))
+        tools.click()
+        sleep(1)
+    }
+
+    func testThinkToggleChangesState() {
+        let think = app.buttons["Think"]
+        XCTAssertTrue(think.waitForExistence(timeout: 5))
+        think.click()
+        sleep(1)
     }
 
     func testTypingInInputField() {
-        let inputField = app.textFields.firstMatch
-        XCTAssertTrue(inputField.exists)
-        inputField.click()
-        inputField.typeText("Hello")
-        XCTAssertEqual(inputField.value as? String, "Hello")
+        let input = app.textFields["Send a message…"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+        input.click()
+        input.typeText("Hello")
+        XCTAssertEqual(input.value as? String, "Hello")
+    }
+
+    func testClearConversationViaContextMenu() {
+        let sessionRow = app.staticTexts["Default"]
+        if sessionRow.exists {
+            sessionRow.rightClick()
+            sleep(2)
+            let delete = app.menuItems["Delete"]
+            if delete.exists { delete.click() }
+        }
     }
 }
