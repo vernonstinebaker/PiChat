@@ -32,27 +32,6 @@ struct ChatView: View {
                 UserDefaults.standard.set(new, forKey: "lastSelectedModel")
             }
         }
-        .fileDialogCustomizationID("projectFolder")
-        .fileImporter(
-            isPresented: $showFolderPicker,
-            allowedContentTypes: [.folder]
-        ) { result in
-            if case let .success(url) = result {
-                viewModel.projectPath = url.path
-            }
-        }
-        .fileImporter(
-            isPresented: $showImagePicker,
-            allowedContentTypes: [.image]
-        ) { result in
-            if
-                case let .success(url) = result,
-                let data = try? Data(contentsOf: url)
-            {
-                let ext = url.pathExtension.lowercased()
-                selectedImages.append(ImageAttachment(data: data, format: ext))
-            }
-        }
     }
 
     private var modelSelectorBar: some View {
@@ -330,6 +309,13 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .help("Attach image")
+                .fileImporter(isPresented: $showImagePicker, allowedContentTypes: [.image]) { result in
+                    if case let .success(url) = result,
+                       let data = try? Data(contentsOf: url) {
+                        let ext = url.pathExtension.lowercased()
+                        selectedImages.append(ImageAttachment(data: data, format: ext))
+                    }
+                }
 
                 Button {
                     toolsEnabled.toggle()
@@ -366,6 +352,11 @@ struct ChatView: View {
                 }
                 .buttonStyle(.plain)
                 .help(viewModel.projectPath ?? "Select project folder")
+                .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+                    if case let .success(url) = result {
+                        viewModel.projectPath = url.path
+                    }
+                }
 
                 Button {
                     viewModel.includeReasoning.toggle()
