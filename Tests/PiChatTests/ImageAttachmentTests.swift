@@ -74,7 +74,7 @@ struct ImageAttachmentTests {
         ]
         let prompt = ToolCallParser.buildToolPrompt(tools: tools)
         #expect(prompt.contains("read"))
-        #expect(prompt.contains("<tool_call>"))
+        #expect(prompt.contains("<tool>"))
         #expect(!prompt.contains("image"))
     }
 }
