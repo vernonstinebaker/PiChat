@@ -25,8 +25,16 @@ public struct AgentService: Sendable {
                         return
                     }
 
+                    let toolPrompt = ToolCallParser.buildToolPrompt(tools: tools)
                     var messages = request.messages
+                    if let idx = messages.firstIndex(where: { $0.role == "system" }) {
+                        messages[idx].content += toolPrompt
+                    } else {
+                        messages.insert(ChatMessage(role: "system", content: toolPrompt), at: 0)
+                    }
+
                     var iteration = 0
+                    var fullConversationContent = ""
 
                     outerLoop: while iteration < maxIterations {
                         if Task.isCancelled { break }
@@ -34,10 +42,10 @@ public struct AgentService: Sendable {
 
                         var updatedRequest = request
                         updatedRequest.messages = messages
-                        updatedRequest.tools = tools
+                        updatedRequest.tools = nil
+                        updatedRequest.toolChoice = nil
 
                         var assistantContent = ""
-                        var toolCalls: [ToolCall] = []
 
                         for try await chunk in provider.stream(updatedRequest) {
                             if Task.isCancelled { break outerLoop }
@@ -48,7 +56,6 @@ public struct AgentService: Sendable {
 
                             if let content = chunk.deltaContent {
                                 assistantContent += content
-                                continuation.yield(ChatStreamChunk(deltaContent: content))
                             }
 
                             if let usage = chunk.usage {
@@ -60,45 +67,50 @@ public struct AgentService: Sendable {
                                 continuation.finish()
                                 return
                             }
-
-                            if let emittedToolCalls = chunk.toolCalls {
-                                toolCalls.append(contentsOf: emittedToolCalls)
-                                continuation.yield(ChatStreamChunk(
-                                    toolCalls: emittedToolCalls,
-                                    finishReason: "tool_calls"
-                                ))
-                            }
                         }
 
                         if Task.isCancelled { break }
 
-                        if toolCalls.isEmpty { break }
+                        let extractedCalls = ToolCallParser.extract(from: assistantContent)
+                        if extractedCalls.isEmpty {
+                            continuation.yield(ChatStreamChunk(deltaContent: assistantContent))
+                            break
+                        }
+
+                        let displayContent = ToolCallParser.stripToolCalls(from: assistantContent)
+                        if !displayContent.isEmpty {
+                            continuation.yield(ChatStreamChunk(deltaContent: displayContent))
+                        }
 
                         messages.append(ChatMessage(
                             role: "assistant",
                             content: assistantContent,
-                            toolCalls: toolCalls
+                            toolCalls: extractedCalls
                         ))
 
-                        for toolCall in toolCalls {
+                        for call in extractedCalls {
                             if Task.isCancelled { break outerLoop }
 
                             continuation.yield(ChatStreamChunk(
-                                deltaContent: "Calling tool: \(toolCall.name)"
+                                deltaContent: "Calling tool: \(call.name)"
+                            ))
+                            continuation.yield(ChatStreamChunk(
+                                toolCalls: [call],
+                                finishReason: "tool_call"
                             ))
 
                             let result: String
                             do {
-                                result = try await toolRegistry.execute(toolCall: toolCall)
+                                result = try await toolRegistry.execute(toolCall: call)
                             } catch {
                                 result = "Tool error: \(error.localizedDescription)"
                             }
 
                             messages.append(ChatMessage(
-                                role: "tool",
-                                content: result,
-                                toolCallId: toolCall.id,
-                                toolName: toolCall.name
+                                role: "user",
+                                content: "<tool_result>\n\(result)\n</tool_result>",
+                                toolCallId: call.id,
+                                toolName: call.name
                             ))
                         }
                     }

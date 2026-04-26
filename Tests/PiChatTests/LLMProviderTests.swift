@@ -142,3 +142,68 @@ struct SessionStoreTests {
         #expect(loaded.messages[1].content == "Hi there!")
     }
 }
+
+struct ToolCallParserTests {
+    @Test
+    func testExtractSingleToolCall() {
+        let text = """
+        Let me read the file for you.
+        <tool_call>
+        {"name": "read", "filePath": "/tmp/test.txt"}
+        </tool_call>
+        """
+        let calls = ToolCallParser.extract(from: text)
+        #expect(calls.count == 1)
+        #expect(calls[0].name == "read")
+    }
+
+    @Test
+    func testExtractMultipleToolCalls() {
+        let text = """
+        <tool_call>
+        {"name": "read", "filePath": "/tmp/a.txt"}
+        </tool_call>
+        <tool_call>
+        {"name": "write", "arguments": {"filePath": "/tmp/b.txt", "content": "hello"}}
+        </tool_call>
+        """
+        let calls = ToolCallParser.extract(from: text)
+        #expect(calls.count == 2)
+        #expect(calls[0].name == "read")
+        #expect(calls[1].name == "write")
+    }
+
+    @Test
+    func testStripToolCalls() {
+        let text = """
+        Here is my response
+        <tool_call>
+        {"name": "read", "filePath": "/x"}
+        </tool_call>
+        That should do it.
+        """
+        let stripped = ToolCallParser.stripToolCalls(from: text)
+        #expect(!stripped.contains("<tool_call>"))
+        #expect(stripped.contains("Here is my response"))
+        #expect(stripped.contains("That should do it."))
+    }
+
+    @Test
+    func testNoToolCalls() {
+        let text = "Plain response with no tool calls at all."
+        #expect(ToolCallParser.extract(from: text).isEmpty)
+        #expect(ToolCallParser.stripToolCalls(from: text) == text)
+    }
+
+    @Test
+    func testBuildToolPrompt() {
+        let tools: [ToolDefinition] = [
+            .init(name: "read", description: "Read a file"),
+            .init(name: "write", description: "Write a file")
+        ]
+        let prompt = ToolCallParser.buildToolPrompt(tools: tools)
+        #expect(prompt.contains("read"))
+        #expect(prompt.contains("write"))
+        #expect(prompt.contains("<tool_call>"))
+    }
+}
