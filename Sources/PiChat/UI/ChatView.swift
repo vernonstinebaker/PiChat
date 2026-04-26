@@ -266,9 +266,17 @@ struct ChatView: View {
                 Button {
                     showImagePicker = true
                 } label: {
-                    Image(systemName: "photo")
-                        .font(.body)
-                        .foregroundStyle(selectedImages.isEmpty ? .secondary : Color.accentColor)
+                    Label("Photo", systemImage: !selectedImages.isEmpty ? "photo.fill" : "photo")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            !selectedImages.isEmpty
+                                ? Color.accentColor.opacity(0.16)
+                                : Color.secondary.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(!selectedImages.isEmpty ? Color.accentColor : .secondary)
                 }
                 .buttonStyle(.plain)
                 .help("Attach image")
