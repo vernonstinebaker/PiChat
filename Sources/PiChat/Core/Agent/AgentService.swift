@@ -3,11 +3,18 @@ import Foundation
 public struct AgentService: Sendable {
     public let provider: any LLMProvider
     public let toolRegistry: ToolRegistry
+    public let strategy: ToolCallParsingStrategy
     public let maxIterations: Int
 
-    public init(provider: any LLMProvider, toolRegistry: ToolRegistry, maxIterations: Int = 10) {
+    public init(
+        provider: any LLMProvider,
+        toolRegistry: ToolRegistry,
+        strategy: ToolCallParsingStrategy = XMLToolCallStrategy(),
+        maxIterations: Int = 10
+    ) {
         self.provider = provider
         self.toolRegistry = toolRegistry
+        self.strategy = strategy
         self.maxIterations = maxIterations
     }
 
@@ -16,7 +23,7 @@ public struct AgentService: Sendable {
             let task = Task {
                 do {
                     let tools = toolRegistry.definitions()
-                    if tools.isEmpty {
+                    guard !tools.isEmpty else {
                         for try await chunk in provider.stream(request) {
                             if Task.isCancelled { break }
                             continuation.yield(chunk)
@@ -25,7 +32,7 @@ public struct AgentService: Sendable {
                         return
                     }
 
-                    let toolPrompt = ToolCallParser.buildToolPrompt(tools: tools)
+                    let toolPrompt = strategy.buildToolPrompt(tools: tools)
                     var messages = request.messages
                     injectToolPrompt(into: &messages, prompt: toolPrompt)
 
@@ -38,7 +45,7 @@ public struct AgentService: Sendable {
                         var updatedRequest = request
                         updatedRequest.messages = messages
                         updatedRequest.tools = tools
-                        updatedRequest.toolChoice = toolChoice
+                        updatedRequest.toolChoice = "auto"
 
                         var assistantContent = ""
                         var nativeToolCalls: [ToolCall] = []
@@ -49,25 +56,22 @@ public struct AgentService: Sendable {
                             if let reasoning = chunk.deltaReasoning {
                                 continuation.yield(ChatStreamChunk(deltaReasoning: reasoning))
                             }
-
                             if let content = chunk.deltaContent {
                                 assistantContent += content
                             }
-
                             if let usage = chunk.usage {
                                 continuation.yield(ChatStreamChunk(usage: usage))
                             }
-
                             if let errorMessage = chunk.errorMessage {
                                 continuation.yield(ChatStreamChunk(errorMessage: errorMessage))
                                 continuation.finish()
                                 return
                             }
-
-                            if let emittedToolCalls = chunk.toolCalls {
-                                nativeToolCalls.append(contentsOf: emittedToolCalls)
+                            let calls = strategy.detectNative(from: chunk)
+                            if !calls.isEmpty {
+                                nativeToolCalls.append(contentsOf: calls)
                                 continuation.yield(ChatStreamChunk(
-                                    toolCalls: emittedToolCalls,
+                                    toolCalls: calls,
                                     finishReason: "tool_calls"
                                 ))
                             }
@@ -75,10 +79,10 @@ public struct AgentService: Sendable {
 
                         if Task.isCancelled { break }
 
-                        var toolCalls: [ToolCall] = if !nativeToolCalls.isEmpty {
+                        let toolCalls: [ToolCall] = if !nativeToolCalls.isEmpty {
                             nativeToolCalls
                         } else {
-                            ToolCallParser.extract(from: assistantContent)
+                            strategy.detectText(from: assistantContent)
                         }
 
                         if toolCalls.isEmpty {
@@ -86,7 +90,7 @@ public struct AgentService: Sendable {
                             break
                         }
 
-                        let displayContent = ToolCallParser.stripToolCalls(from: assistantContent)
+                        let displayContent = strategy.stripMarkup(from: assistantContent)
                         if !displayContent.isEmpty {
                             continuation.yield(ChatStreamChunk(deltaContent: displayContent))
                         }
@@ -113,7 +117,7 @@ public struct AgentService: Sendable {
 
                             messages.append(ChatMessage(
                                 role: "user",
-                                content: toolResultPrompt(result),
+                                content: "<tool_result>\n\(result)\n</tool_result>",
                                 toolCallId: call.id,
                                 toolName: call.name
                             ))
@@ -138,13 +142,5 @@ public struct AgentService: Sendable {
         } else {
             messages.insert(ChatMessage(role: "system", content: prompt), at: 0)
         }
-    }
-
-    private var toolChoice: String {
-        "auto"
-    }
-
-    private func toolResultPrompt(_ result: String) -> String {
-        "<tool_result>\n\(result)\n</tool_result>"
     }
 }

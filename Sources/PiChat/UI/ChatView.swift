@@ -191,7 +191,10 @@ struct ChatView: View {
                 viewModel.sendWithImages(provider: appState.makeProvider(), images: selectedImages)
                 selectedImages = []
             } else if toolsEnabled {
-                viewModel.sendAgent(provider: appState.makeProvider(), tools: appState.makeAgentService().toolRegistry)
+                viewModel.sendAgent(
+                    provider: appState.makeProvider(),
+                    tools: appState.makeAgentService(for: viewModel.selectedModel).toolRegistry
+                )
             } else {
                 viewModel.send(provider: appState.makeProvider())
             }
