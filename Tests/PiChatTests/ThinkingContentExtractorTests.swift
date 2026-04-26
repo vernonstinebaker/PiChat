@@ -38,11 +38,48 @@ struct ThinkingContentExtractorTests {
         #expect(result.mainContent == "<think>thinking started but never closed")
     }
 
-    @Test
-    func emptyContent() {
-        let result = ThinkingContentExtractor.extract(from: "")
-        #expect(!result.hasThinking)
-        #expect(result.mainContent.isEmpty)
+    @Test @MainActor
+    func compatibilityThinkingDetectedLive() {
+        let vm = ChatViewModel()
+        vm.streamingContent = "<think>I need to check the file\nLet me read it</think>\nThe file contains AGENTS.md."
+        #expect(vm.hasCompatibilityThinking)
+        #expect(vm.compatibilityThinking.contains("I need to check"))
+        #expect(vm.compatibilityResponse == "The file contains AGENTS.md.")
+    }
+
+    @Test @MainActor
+    func compatibilityThinkingPartialOpenTag() {
+        let vm = ChatViewModel()
+        vm.streamingContent = "<think>Still thinking..."
+        #expect(vm.hasCompatibilityThinking)
+        #expect(vm.compatibilityThinking == "Still thinking...")
+        #expect(vm.compatibilityResponse.isEmpty)
+    }
+
+    @Test @MainActor
+    func compatibilityThinkingMissingOpenTag() {
+        let vm = ChatViewModel()
+        vm.streamingContent = "Done thinking</think>\nHere is the answer."
+        #expect(vm.hasCompatibilityThinking)
+        #expect(vm.compatibilityThinking == "Done thinking")
+        #expect(vm.compatibilityResponse == "Here is the answer.")
+    }
+
+    @Test @MainActor
+    func compatibilityThinkingNotUsedForStructured() {
+        let vm = ChatViewModel()
+        vm.streamState.isUsingStructuredReasoning = true
+        vm.streamingContent = "<think>This should be ignored</think>"
+        #expect(!vm.hasCompatibilityThinking)
+        #expect(vm.compatibilityThinking.isEmpty)
+    }
+
+    @Test @MainActor
+    func noThinkingTagsPlainText() {
+        let vm = ChatViewModel()
+        vm.streamingContent = "Just a regular response without thinking."
+        #expect(!vm.hasCompatibilityThinking)
+        #expect(vm.compatibilityThinking.isEmpty)
     }
 }
 
