@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 @testable import PIChat
+import Testing
 
 struct CodeBlockParserTests {
     @Test
-    func testDetectsFencedCodeBlock() {
+    func detectsFencedCodeBlock() {
         let input = """
         Here is some code:
         ```
@@ -22,7 +22,7 @@ struct CodeBlockParserTests {
     }
 
     @Test
-    func testDetectsLanguageHint() {
+    func detectsLanguageHint() {
         let input = """
         ```swift
         let x = 42
@@ -34,7 +34,7 @@ struct CodeBlockParserTests {
     }
 
     @Test
-    func testMultipleCodeBlocks() {
+    func multipleCodeBlocks() {
         let input = """
         ```swift
         let a = 1
@@ -61,7 +61,7 @@ struct CodeBlockParserTests {
     }
 
     @Test
-    func testNoCodeBlocks() {
+    func noCodeBlocks() {
         let input = "Plain text without any code."
         let result = CodeBlockParser.parse(input)
         #expect(result.blocks.count == 1)
@@ -70,7 +70,7 @@ struct CodeBlockParserTests {
     }
 
     @Test
-    func testEmptyInput() {
+    func emptyInput() {
         let result = CodeBlockParser.parse("")
         #expect(result.blocks.isEmpty)
     }

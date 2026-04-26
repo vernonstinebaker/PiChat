@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 @testable import PIChat
+import Testing
 
 struct SubAgentTests {
     @Test
-    func testParseSubAgentFromMarkdown() {
+    func parseSubAgentFromMarkdown() {
         let markdown = """
         # AGENTS.md
 
@@ -45,13 +45,13 @@ struct SubAgentTests {
     }
 
     @Test
-    func testEmptyAgentsReturnsEmptyPrompt() {
+    func emptyAgentsReturnsEmptyPrompt() {
         let prompt = SubAgentLoader.buildDelegationPrompt(agents: [])
         #expect(prompt.isEmpty)
     }
 
     @Test
-    func testParseNoSubAgents() {
+    func parseNoSubAgents() {
         let markdown = "# AGENTS.md\n\nJust some notes, no sub-agents defined."
         let agents = SubAgentLoader.parse(markdown)
         #expect(agents.isEmpty)

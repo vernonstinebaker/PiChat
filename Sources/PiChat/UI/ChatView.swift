@@ -8,6 +8,8 @@ struct ChatView: View {
     @State private var showModelPicker = false
     @State private var toolsEnabled = false
     @State private var showFolderPicker = false
+    @State private var showImagePicker = false
+    @State private var selectedImages: [ImageAttachment] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,6 +34,18 @@ struct ChatView: View {
         ) { result in
             if case let .success(url) = result {
                 viewModel.projectPath = url.path
+            }
+        }
+        .fileImporter(
+            isPresented: $showImagePicker,
+            allowedContentTypes: [.image]
+        ) { result in
+            if
+                case let .success(url) = result,
+                let data = try? Data(contentsOf: url)
+            {
+                let ext = url.pathExtension.lowercased()
+                selectedImages.append(ImageAttachment(data: data, format: ext))
             }
         }
     }
@@ -183,7 +197,10 @@ struct ChatView: View {
                 showModelPicker = true
                 return
             }
-            if toolsEnabled {
+            if !selectedImages.isEmpty {
+                viewModel.sendWithImages(provider: appState.makeProvider(), images: selectedImages)
+                selectedImages = []
+            } else if toolsEnabled {
                 viewModel.sendAgent(provider: appState.makeProvider(), tools: appState.makeAgentService().toolRegistry)
             } else {
                 viewModel.send(provider: appState.makeProvider())
@@ -219,6 +236,16 @@ struct ChatView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
+                Button {
+                    showImagePicker = true
+                } label: {
+                    Image(systemName: "photo")
+                        .font(.body)
+                        .foregroundStyle(selectedImages.isEmpty ? .secondary : Color.accentColor)
+                }
+                .buttonStyle(.plain)
+                .help("Attach image")
+
                 TextField("Send a message…", text: $viewModel.inputText, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1 ... 8)

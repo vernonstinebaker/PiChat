@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 import PIChat
+import Testing
 
 struct ThinkingContentExtractorTests {
     @Test
-    func testExtractsStandardThinkTags() {
+    func extractsStandardThinkTags() {
         let text = "<think>I need to reason about this\nstep by step</think>\nThe answer is 42."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(result.hasThinking)
@@ -13,7 +13,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func testFallbackClosingTagOnly() {
+    func fallbackClosingTagOnly() {
         let text = "Raw thinking that missed the opening tag</think>\nFinal response."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(result.hasThinking)
@@ -22,7 +22,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func testNoTagsReturnsAllContent() {
+    func noTagsReturnsAllContent() {
         let text = "Plain response with no thinking."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(!result.hasThinking)
@@ -31,7 +31,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func testOnlyOpeningTagNoClosingTag() {
+    func onlyOpeningTagNoClosingTag() {
         let text = "<think>thinking started but never closed"
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(!result.hasThinking)
@@ -39,7 +39,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func testEmptyContent() {
+    func emptyContent() {
         let result = ThinkingContentExtractor.extract(from: "")
         #expect(!result.hasThinking)
         #expect(result.mainContent.isEmpty)
@@ -48,7 +48,7 @@ struct ThinkingContentExtractorTests {
 
 struct ChatViewModelTests {
     @Test @MainActor
-    func testInitialState() {
+    func initialState() {
         let vm = ChatViewModel()
         #expect(vm.messages.isEmpty)
         #expect(!vm.isStreaming)
@@ -68,7 +68,7 @@ struct ChatViewModelTests {
     }
 
     @Test
-    func testAssistantStreamStateDefault() {
+    func assistantStreamStateDefault() {
         let state = AssistantStreamState()
         #expect(!state.hasReasoning)
         #expect(!state.isUsingStructuredReasoning)
@@ -77,7 +77,7 @@ struct ChatViewModelTests {
     }
 
     @Test
-    func testAssistantStreamStateReset() {
+    func assistantStreamStateReset() {
         var state = AssistantStreamState()
         state.reasoning = "thinking"
         state.content = "response"
