@@ -157,6 +157,12 @@ struct ChatView: View {
                     : viewModel.streamState.content
             )
             .id("streaming")
+        } else if viewModel.hasCompatibilityThinking {
+            LiveStructuredBubble(
+                reasoning: viewModel.compatibilityThinking,
+                content: viewModel.compatibilityResponse
+            )
+            .id("streaming")
         } else if !viewModel.streamingToolCalls.isEmpty {
             LiveToolCallBubble(toolCalls: viewModel.streamingToolCalls)
                 .id("streaming")
