@@ -92,7 +92,7 @@ public struct AgentService: Sendable {
 
                         let displayContent = strategy.stripMarkup(from: assistantContent)
                         if !displayContent.isEmpty {
-                            continuation.yield(ChatStreamChunk(deltaContent: displayContent))
+                            continuation.yield(ChatStreamChunk(deltaReasoning: displayContent))
                         }
 
                         messages.append(ChatMessage(
