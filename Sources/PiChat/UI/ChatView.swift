@@ -27,6 +27,11 @@ struct ChatView: View {
             )
             .frame(width: 340, height: 440)
         }
+        .onChange(of: viewModel.selectedModel) { _, new in
+            if !new.isEmpty {
+                UserDefaults.standard.set(new, forKey: "lastSelectedModel")
+            }
+        }
         .fileDialogCustomizationID("projectFolder")
         .fileImporter(
             isPresented: $showFolderPicker,
@@ -263,24 +268,6 @@ struct ChatView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                Button {
-                    showImagePicker = true
-                } label: {
-                    Label("Photo", systemImage: !selectedImages.isEmpty ? "photo.fill" : "photo")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            !selectedImages.isEmpty
-                                ? Color.accentColor.opacity(0.16)
-                                : Color.secondary.opacity(0.08),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(!selectedImages.isEmpty ? Color.accentColor : .secondary)
-                }
-                .buttonStyle(.plain)
-                .help("Attach image")
-
                 TextField("Send a message…", text: $viewModel.inputText, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1 ... 8)
@@ -320,6 +307,24 @@ struct ChatView: View {
             }
 
             HStack {
+                Button {
+                    showImagePicker = true
+                } label: {
+                    Label("Photo", systemImage: !selectedImages.isEmpty ? "photo.fill" : "photo")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(
+                            !selectedImages.isEmpty
+                                ? Color.accentColor.opacity(0.16)
+                                : Color.secondary.opacity(0.08),
+                            in: Capsule()
+                        )
+                        .foregroundStyle(!selectedImages.isEmpty ? Color.accentColor : .secondary)
+                }
+                .buttonStyle(.plain)
+                .help("Attach image")
+
                 Button {
                     toolsEnabled.toggle()
                 } label: {

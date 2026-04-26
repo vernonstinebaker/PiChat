@@ -14,13 +14,32 @@ public final class AppState {
 
     public init() {
         loadSettings()
+        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
+            if let model = lastModel { defaultSession.viewModel.selectedModel = model }
             sessions = [defaultSession]
             selectedSession = defaultSession
         } else {
             selectedSession = sessions.first
+            if
+                let session = selectedSession,
+                session.viewModel.selectedModel.isEmpty,
+                let model = lastModel
+            {
+                session.viewModel.selectedModel = model
+            }
         }
+    }
+
+    public func newSession() {
+        let session = AgentSession()
+        if let model = UserDefaults.standard.string(forKey: "lastSelectedModel") {
+            session.viewModel.selectedModel = model
+        }
+        sessions.append(session)
+        selectedSession = session
+        saveSession(session)
     }
 
     public func makeProvider() -> any LLMProvider {
@@ -38,13 +57,6 @@ public final class AppState {
             provider: makeProvider(),
             toolRegistry: ToolRegistry(tools: tools)
         )
-    }
-
-    public func newSession() {
-        let session = AgentSession()
-        sessions.append(session)
-        selectedSession = session
-        saveSession(session)
     }
 
     public func deleteSession(at index: Int) {
