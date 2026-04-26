@@ -93,7 +93,7 @@ struct ToolCallStrategyTests {
 
         let glm = ModelFormatConfig.detect(for: "lmstudio-community/GLM-4.7-Flash-MLX-6bit")
         #expect(glm.supportsReasoningContent)
-        #expect(glm.toolCallStrategy is GLMToolCallStrategy)
+        #expect(glm.toolCallStrategy is XMLToolCallStrategy)
 
         let qwen = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
         #expect(!qwen.supportsReasoningContent)

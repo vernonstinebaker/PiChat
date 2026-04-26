@@ -22,7 +22,7 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                toolCallStrategy: GLMToolCallStrategy()
+                toolCallStrategy: XMLToolCallStrategy()
             )
         }
         if lower.contains("gemma") {
