@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 @testable import PIChat
+import Testing
 
 struct ProjectContextTests {
     @Test
-    func testSystemPromptWithProjectFolder() {
+    func systemPromptWithProjectFolder() {
         let prompt = ProjectContext.buildSystemPrompt(
             base: "You are a helpful assistant.",
             projectPath: "/Users/user/MyProject"
@@ -15,7 +15,7 @@ struct ProjectContextTests {
     }
 
     @Test
-    func testSystemPromptWithoutProject() {
+    func systemPromptWithoutProject() {
         let prompt = ProjectContext.buildSystemPrompt(
             base: "You are a helpful assistant.",
             projectPath: nil
@@ -25,7 +25,7 @@ struct ProjectContextTests {
     }
 
     @Test
-    func testListFilesInProject() throws {
+    func listFilesInProject() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("PiChatTest_\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -42,7 +42,7 @@ struct ProjectContextTests {
 
 struct CustomToolTests {
     @Test
-    func testCustomToolRegistration() {
+    func customToolRegistration() {
         var tools = ToolRegistry.defaultTools()
         let initialCount = tools.definitions().count
 
@@ -61,7 +61,7 @@ struct CustomToolTests {
     }
 
     @Test
-    func testCustomToolExecution() async throws {
+    func customToolExecution() async throws {
         var tools = ToolRegistry.defaultTools()
         let customTool = CustomTool(
             definition: ToolDefinition(name: "echo", description: "Echoes input")

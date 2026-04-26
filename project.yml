@@ -75,6 +75,37 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
 
+  PIChatUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Tests/PiChatUITests
+    dependencies:
+      - target: PIChatApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        TEST_TARGET_NAME: PIChatApp
+
+  PIChatIntegrationTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Tests/PiChatIntegrationTests
+    dependencies:
+      - target: PIChat
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.integrationtests
+        GENERATE_INFOPLIST_FILE: "YES"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+
 schemes:
   PIChat:
     build:
@@ -87,6 +118,7 @@ schemes:
       config: Debug
       targets:
         - name: PIChatUnitTests
+        - name: PIChatIntegrationTests
       gatherCoverageData: true
     archive:
       config: Release

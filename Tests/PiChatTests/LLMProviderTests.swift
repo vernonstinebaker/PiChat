@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 import PIChat
+import Testing
 
 struct LLMProviderTests {
     @Test
-    func testChatStreamChunkInitialization() {
+    func chatStreamChunkInitialization() {
         let chunk = ChatStreamChunk(
             deltaContent: "Hello",
             finishReason: "stop"
@@ -15,7 +15,7 @@ struct LLMProviderTests {
     }
 
     @Test
-    func testChatMessageEncoding() throws {
+    func chatMessageEncoding() throws {
         let message = ChatMessage(role: "user", content: "Hello, world!")
         let data = try JSONEncoder().encode(message)
         let decoded = try JSONDecoder().decode(ChatMessage.self, from: data)
@@ -24,7 +24,7 @@ struct LLMProviderTests {
     }
 
     @Test
-    func testToolDefinitionRoundTrip() throws {
+    func toolDefinitionRoundTrip() throws {
         let def = ToolDefinition(
             name: "read",
             description: "Read a file",
@@ -44,7 +44,7 @@ struct LLMProviderTests {
     }
 
     @Test @MainActor
-    func testAgentSessionAppendsMessages() {
+    func agentSessionAppendsMessages() {
         let session = AgentSession()
         session.appendUserMessage("Hello")
         #expect(session.messages.count == 1)
@@ -52,7 +52,7 @@ struct LLMProviderTests {
     }
 
     @Test @MainActor
-    func testAppStateCreatesDefaultSession() {
+    func appStateCreatesDefaultSession() {
         for manifest in SessionStore.listSessions() {
             SessionStore.delete(manifest.id)
         }
@@ -62,7 +62,7 @@ struct LLMProviderTests {
     }
 
     @Test
-    func testToolRegistryDefinitions() {
+    func toolRegistryDefinitions() {
         let tools: [any Tool] = [ReadTool(), WriteTool()]
         let registry = ToolRegistry(tools: tools)
         let defs = registry.definitions()
@@ -119,7 +119,7 @@ struct LLMProviderTests {
 
 struct SessionStoreTests {
     @Test @MainActor
-    func testSaveAndLoadRoundtrip() {
+    func saveAndLoadRoundtrip() {
         let session = AgentSession(title: "Test Session")
         session.viewModel.selectedModel = "test-model"
         session.viewModel.messages = [
@@ -145,7 +145,7 @@ struct SessionStoreTests {
 
 struct ToolCallParserTests {
     @Test
-    func testExtractSingleToolCall() {
+    func extractSingleToolCall() {
         let text = """
         Let me read the file for you.
         <tool_call>
@@ -158,7 +158,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func testExtractMultipleToolCalls() {
+    func extractMultipleToolCalls() {
         let text = """
         <tool_call>
         {"name": "read", "filePath": "/tmp/a.txt"}
@@ -189,7 +189,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func testNoToolCalls() {
+    func noToolCalls() {
         let text = "Plain response with no tool calls at all."
         #expect(ToolCallParser.extract(from: text).isEmpty)
         #expect(ToolCallParser.stripToolCalls(from: text) == text)
