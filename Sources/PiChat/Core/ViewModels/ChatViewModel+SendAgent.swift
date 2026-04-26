@@ -24,24 +24,9 @@ public extension ChatViewModel {
         lastError = nil
         streamState.reset()
 
-        var requestMessages: [ChatMessage] = []
-        let effectivePrompt = ProjectContext.buildSystemPrompt(
-            base: systemPrompt,
-            projectPath: projectPath
-        )
-        if !effectivePrompt.isEmpty {
-            requestMessages.append(ChatMessage(role: "system", content: effectivePrompt))
-        }
+        var requestMessages = buildSystemMessages()
         requestMessages.append(contentsOf: messages)
-
-        let request = ChatCompletionRequest(
-            model: selectedModel,
-            messages: requestMessages,
-            maxTokens: maxTokens,
-            temperature: temperature,
-            stream: true,
-            includeReasoning: includeReasoning
-        )
+        let request = buildRequest(messages: requestMessages)
 
         let streamID = UUID()
         activeStreamID = streamID
@@ -127,20 +112,9 @@ public extension ChatViewModel {
 
         let agentService = AgentService(provider: provider, toolRegistry: tools)
 
-        var requestMessages: [ChatMessage] = []
-        if !systemPrompt.isEmpty {
-            requestMessages.append(ChatMessage(role: "system", content: systemPrompt))
-        }
+        var requestMessages = buildSystemMessages(includeExtra: false)
         requestMessages.append(contentsOf: messages)
-
-        let request = ChatCompletionRequest(
-            model: selectedModel,
-            messages: requestMessages,
-            maxTokens: maxTokens,
-            temperature: temperature,
-            stream: true,
-            includeReasoning: includeReasoning
-        )
+        let request = buildRequest(messages: requestMessages)
 
         let streamID = UUID()
         activeStreamID = streamID
