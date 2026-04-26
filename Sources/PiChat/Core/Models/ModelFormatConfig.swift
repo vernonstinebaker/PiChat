@@ -61,9 +61,6 @@ public struct ModelFormatConfig: Sendable {
 
     public func buildThinkingInstruction() -> String {
         guard injectThinkInstruction else { return "" }
-        return """
-        \nIMPORTANT: Before giving your final answer, wrap ALL your step-by-step reasoning in <think>...</think> tags.
-        Example: <think>Let me think about this. First, ...</think> The answer is 42.
-        """
+        return "\nAlways reply in this format:\n<think>brief reasoning</think>\nyour final answer"
     }
 }
