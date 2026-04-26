@@ -91,14 +91,10 @@ public final class ChatViewModel {
     }
 
     func buildSystemMessages(includeExtra: Bool = true) -> [ChatMessage] {
-        let format = ModelFormatConfig.detect(for: selectedModel)
-        var prompt = ProjectContext.buildSystemPrompt(
+        let prompt = ProjectContext.buildSystemPrompt(
             base: systemPrompt,
             projectPath: projectPath
         )
-        if includeExtra, format.injectThinkInstruction {
-            prompt += format.buildThinkingInstruction()
-        }
         guard !prompt.isEmpty else { return [] }
         return [ChatMessage(role: "system", content: prompt)]
     }
