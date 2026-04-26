@@ -97,7 +97,7 @@ struct ToolCallStrategyTests {
 
         let qwen = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
         #expect(!qwen.supportsReasoningContent)
-        #expect(qwen.toolCallStrategy is XMLToolCallStrategy)
+        #expect(qwen.toolCallStrategy is NativeToolCallStrategy)
     }
 
     @Test

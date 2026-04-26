@@ -16,7 +16,7 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("qwen3.") || lower.contains("qwen3-") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                toolCallStrategy: XMLToolCallStrategy()
+                toolCallStrategy: NativeToolCallStrategy()
             )
         }
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
