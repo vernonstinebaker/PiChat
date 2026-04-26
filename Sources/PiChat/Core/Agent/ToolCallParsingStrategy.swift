@@ -19,11 +19,11 @@ public struct NativeToolCallStrategy: ToolCallParsingStrategy {
     }
 
     public func detectText(from text: String) -> [ToolCall] {
-        []
+        ToolCallParser.extract(from: text)
     }
 
     public func stripMarkup(from text: String) -> String {
-        text
+        ToolCallParser.stripToolCalls(from: text)
     }
 }
 

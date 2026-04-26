@@ -21,10 +21,11 @@ struct ToolCallStrategyTests {
     }
 
     @Test
-    func nativeStrategyIgnoresText() {
+    func nativeStrategyFallsBackToTextParsing() {
         let s = NativeToolCallStrategy()
-        #expect(s.detectText(from: "<tool>{\"name\":\"read\"}</tool>").isEmpty)
-        #expect(s.stripMarkup(from: "some text") == "some text")
+        let text = "<tool>{\"name\":\"read\",\"filePath\":\"/x\"}</tool>"
+        #expect(s.detectText(from: text).count == 1)
+        #expect(s.stripMarkup(from: "before <tool>x</tool> after") == "before  after")
     }
 
     @Test
