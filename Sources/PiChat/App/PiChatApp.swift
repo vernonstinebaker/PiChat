@@ -11,8 +11,20 @@ public struct PiChatApp: App {
         WindowGroup {
             ContentView()
                 .environment(appState)
+                .onAppear {
+                    applyStoredColorScheme()
+                }
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 900, height: 600)
+    }
+
+    private func applyStoredColorScheme() {
+        let scheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
+        switch scheme {
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp.appearance = nil
+        }
     }
 }

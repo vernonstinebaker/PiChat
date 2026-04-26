@@ -92,15 +92,12 @@ struct SettingsView: View {
 }
 
 private func applyColorScheme(_ scheme: String) {
-    guard let window = NSApp.windows.first else { return }
     switch scheme {
     case "light":
-        window.appearance = NSAppearance(named: .aqua)
-        window.invalidateShadow()
+        NSApp.appearance = NSAppearance(named: .aqua)
     case "dark":
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.invalidateShadow()
+        NSApp.appearance = NSAppearance(named: .darkAqua)
     default:
-        window.appearance = nil
+        NSApp.appearance = nil
     }
 }
