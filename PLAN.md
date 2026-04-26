@@ -32,7 +32,7 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - [x] Keyboard shortcuts (Cmd+Return to send)
 
 ## Phase 3 – Polish & Production Features
-- [ ] Multi-modal support (image input via base64 + OpenAI vision format)
+- [x] Multi-modal support (image input via base64 + OpenAI vision format)
 - [x] Custom tool registration system (users can add new Swift tools at runtime)
 - [ ] In-app terminal pane (SwiftTerm)
 - [x] Export / import sessions
