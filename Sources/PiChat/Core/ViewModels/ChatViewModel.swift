@@ -91,10 +91,14 @@ public final class ChatViewModel {
     }
 
     func buildSystemMessages(includeExtra: Bool = true) -> [ChatMessage] {
-        let prompt = ProjectContext.buildSystemPrompt(
+        let format = ModelFormatConfig.detect(for: selectedModel)
+        var prompt = ProjectContext.buildSystemPrompt(
             base: systemPrompt,
             projectPath: projectPath
         )
+        if includeExtra, !format.supportsReasoningContent {
+            prompt += "\nAlways reply in this format:\n<think>brief reasoning</think>\nyour final answer"
+        }
         guard !prompt.isEmpty else { return [] }
         return [ChatMessage(role: "system", content: prompt)]
     }

@@ -24,8 +24,6 @@ struct ThinkInstructionTests {
         for try await chunk in provider.stream(req) {
             if let c = chunk.deltaContent { content += c }
         }
-
-        print("System prompt: \(systemPrompt)")
         print("Response (\(content.count) chars): \(content)")
 
         let hasThink = content.contains("<think>") || content.contains("</think>")
