@@ -32,14 +32,13 @@ public struct XMLToolCallStrategy: ToolCallParsingStrategy {
 
     public func buildToolPrompt(tools: [ToolDefinition]) -> String {
         guard !tools.isEmpty else { return "" }
-        var prompt = "\n## Tools\n"
+        var prompt = ""
         for tool in tools {
             prompt += "- \(tool.name): \(tool.description)\n"
         }
         prompt += """
-        \nTo call a tool, respond with ONLY this line:
-        <tool>{"name":"zsh","arguments":{"command":"ls"}}</tool>
-        No other text. Just the tool call.
+        \nTo call a tool, respond with:
+        <tool>{"name":"\(tools[0].name)","arguments":{...}}</tool>
         """
         return prompt
     }

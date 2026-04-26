@@ -137,10 +137,16 @@ public struct AgentService: Sendable {
 
     private func injectToolPrompt(into messages: inout [ChatMessage], prompt: String) {
         guard !prompt.isEmpty else { return }
+        let fullPrompt = """
+        You are PiChat, an AI coding agent. Your role is to use tools to complete tasks.
+        Never describe what you will do. Always call the tool directly.
+
+        \(prompt)
+        """
         if let idx = messages.firstIndex(where: { $0.role == "system" }) {
-            messages[idx].content += prompt
+            messages[idx].content = fullPrompt + "\n" + messages[idx].content
         } else {
-            messages.insert(ChatMessage(role: "system", content: prompt), at: 0)
+            messages.insert(ChatMessage(role: "system", content: fullPrompt), at: 0)
         }
     }
 }
