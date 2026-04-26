@@ -19,6 +19,41 @@ public final class ChatViewModel {
     public var streamingToolCalls: [ToolCall] = []
     public var streamingToolResults: [String: String] = [:]
     public var isUsingTools: Bool = false
+
+    public var compatibilityThinking: String {
+        let content = streamingContent
+        guard !streamState.isUsingStructuredReasoning else { return "" }
+        if let start = content.range(of: "<think>"), let end = content.range(of: "</think>") {
+            return String(content[start.upperBound ..< end.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let start = content.range(of: "<think>") {
+            return String(content[start.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let end = content.range(of: "</think>") {
+            return String(content[..<end.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return ""
+    }
+
+    public var compatibilityResponse: String {
+        let content = streamingContent
+        guard !streamState.isUsingStructuredReasoning else { return content }
+        let thinking = compatibilityThinking
+        guard !thinking.isEmpty else { return content }
+        if let end = content.range(of: "</think>") {
+            return String(content[end.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return ""
+    }
+
+    public var hasCompatibilityThinking: Bool {
+        !compatibilityThinking.isEmpty
+    }
+
     public var projectPath: String?
     public var lastInputText: String = ""
 
