@@ -41,12 +41,21 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Think"].waitForExistence(timeout: 5))
     }
 
-    func testPhotoButtonExists() {
-        XCTAssertTrue(app.buttons["Photo"].waitForExistence(timeout: 5))
+    func testProjectButtonExistsAndIsClickable() {
+        let projectBtn = app.buttons["Project"]
+        XCTAssertTrue(projectBtn.waitForExistence(timeout: 5))
+        projectBtn.click()
+        sleep(2)
+        // File dialog should appear — on macOS we verify the button exists and is responsive
+        XCTAssertTrue(projectBtn.isEnabled)
     }
 
-    func testProjectButtonExists() {
-        XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: 5))
+    func testPhotoButtonExistsAndIsClickable() {
+        let photoBtn = app.buttons["Photo"]
+        XCTAssertTrue(photoBtn.waitForExistence(timeout: 5))
+        photoBtn.click()
+        sleep(2)
+        XCTAssertTrue(photoBtn.isEnabled)
     }
 
     func testNewSessionButtonCreatesSession() {
