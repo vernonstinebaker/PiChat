@@ -6,7 +6,7 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 
 ## Phase 0 – Foundation
 - [x] Create project folder structure
-- [x] Set up `Package.swift` (PiSwift deferred — upstream dep issue)
+- [x] Set up `Package.swift` (PiSwift dependency dropped — not needed, our implementation supersedes it)
 - [x] Implement `LLMProvider` protocol
 - [x] Complete `MLXProvider.swift` (full streaming + tool call support for mlx-lm OpenAI-compatible endpoint)
 - [x] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ZshTool`)
@@ -32,7 +32,7 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - [x] Keyboard shortcuts (Cmd+Return to send)
 
 ## Phase 3 – Polish & Production Features
-- [ ] Multi-modal support (image input via Vision + PiSwift)
+- [ ] Multi-modal support (image input via base64 + OpenAI vision format)
 - [x] Custom tool registration system (users can add new Swift tools at runtime)
 - [ ] In-app terminal pane (SwiftTerm)
 - [x] Export / import sessions
