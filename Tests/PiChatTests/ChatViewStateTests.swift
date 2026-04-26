@@ -1,10 +1,10 @@
 import Foundation
-import Testing
 @testable import PIChat
+import Testing
 
 struct ChatViewStateTests {
     @Test @MainActor
-    func testFolderPickerToggle() {
+    func folderPickerToggle() {
         let vm = ChatViewModel()
         vm.projectPath = nil
         #expect(vm.projectPath == nil)
@@ -14,7 +14,7 @@ struct ChatViewStateTests {
     }
 
     @Test
-    func testImagePickerAddsAttachments() {
+    func imagePickerAddsAttachments() {
         let data = Data([0x01, 0x02, 0x03])
         let attachment = ImageAttachment(data: data, format: "png")
         #expect(attachment.data == data)
