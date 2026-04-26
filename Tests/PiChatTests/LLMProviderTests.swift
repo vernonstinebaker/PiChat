@@ -204,6 +204,6 @@ struct ToolCallParserTests {
         let prompt = ToolCallParser.buildToolPrompt(tools: tools)
         #expect(prompt.contains("read"))
         #expect(prompt.contains("write"))
-        #expect(prompt.contains("<tool_call>"))
+        #expect(prompt.contains("<tool>"))
     }
 }
