@@ -4,8 +4,8 @@ public enum ToolCallParser {
     public static func extract(from text: String) -> [ToolCall] {
         var calls: [ToolCall] = []
 
-        let patterns = ["<tool_call>", "<|function_call|>"]
-        let endPatterns = ["</tool_call>", "<|/function_call|>"]
+        let patterns = ["<tool_call>", "<|function_call|>", "<tool>"]
+        let endPatterns = ["</tool_call>", "<|/function_call|>", "</tool>"]
 
         for (idx, pattern) in patterns.enumerated() {
             let endPattern = endPatterns[idx]
@@ -51,7 +51,8 @@ public enum ToolCallParser {
         var result = text
         let pairs = [
             ("<tool_call>", "</tool_call>"),
-            ("<|function_call|>", "<|/function_call|>")
+            ("<|function_call|>", "<|/function_call|>"),
+            ("<tool>", "</tool>")
         ]
         for (open, close) in pairs {
             while
@@ -67,19 +68,15 @@ public enum ToolCallParser {
     public static func buildToolPrompt(tools: [ToolDefinition]) -> String {
         guard !tools.isEmpty else { return "" }
 
-        var prompt = "\nYou have access to the following tools:\n\n"
+        var prompt = "\n## Tools\n"
         for tool in tools {
             prompt += "- \(tool.name): \(tool.description)\n"
         }
         prompt += """
-        \nWhen you need to use a tool, you MUST respond with ONLY a function call in this exact format:
-        <tool_call>
-        {"name": "tool_name", "arguments": {...}}
-        </tool_call>
-
-        After the tool call, STOP. The tool result will be provided.
-        Do NOT describe what you will do. Actually CALL the tool.
-        You MUST use tools when they are needed - do not just explain what you would do.
+        \nTo call a tool, respond with ONLY this line and nothing else:
+        <tool>{"name":"tool_name","arguments":{...}}</tool>
+        Example: <tool>{"name":"read","arguments":{"filePath":"/x"}}</tool>
+        After your tool call, a result will be provided. Then you can continue.
         """
         return prompt
     }
