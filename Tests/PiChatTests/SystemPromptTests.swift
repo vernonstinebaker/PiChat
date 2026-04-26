@@ -22,9 +22,9 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func glmModelDoesNotSupportReasoningContent() {
+    func glmModelSupportsReasoningContent() {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/GLM-4.7-Flash-MLX-6bit")
-        #expect(!format.supportsReasoningContent, "GLM does not use native reasoning_content")
+        #expect(format.supportsReasoningContent, "GLM supports reasoning_content (verified: 115 chars)")
     }
 
     @Test @MainActor
