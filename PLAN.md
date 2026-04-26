@@ -6,7 +6,7 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 
 ## Phase 0 – Foundation
 - [x] Create project folder structure
-- [x] Set up `Package.swift` with PiSwift dependency
+- [x] Set up `Package.swift` (PiSwift deferred — upstream dep issue)
 - [x] Implement `LLMProvider` protocol
 - [x] Complete `MLXProvider.swift` (full streaming + tool call support for mlx-lm OpenAI-compatible endpoint)
 - [x] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ZshTool`)
@@ -62,4 +62,4 @@ Philosophy: Minimalist like NullClaw + Pi, but fully native Swift/SwiftUI with z
 - Write clear, documented code with proper error handling.
 - When in doubt, make the UI delightful and the agent reliable.
 
-**Status**: Phase 0–2 core features complete. Phase 3 partially done (export/import, error recovery).
+**Status**: Phases 0–3 substantially complete (39 tests, 9 suites). Outstanding: multi-modal (needs PiSwift upstream fix), terminal pane (Phase 4), Phase 4 future items.
