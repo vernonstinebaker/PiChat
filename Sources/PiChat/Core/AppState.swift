@@ -33,6 +33,7 @@ public final class AppState {
     }
 
     public func newSession() {
+        autoTitleIfNeeded()
         let session = AgentSession()
         if let model = UserDefaults.standard.string(forKey: "lastSelectedModel") {
             session.viewModel.selectedModel = model
@@ -71,6 +72,41 @@ public final class AppState {
     public func saveCurrentSession() {
         guard let session = selectedSession else { return }
         saveSession(session)
+    }
+
+    public func autoTitleIfNeeded() {
+        guard let session = selectedSession else { return }
+        guard session.title == "New Session" || session.title == "Default" else { return }
+        let messages = session.viewModel.messages
+        let userMessages = messages.filter { $0.role == "user" }
+        guard userMessages.count >= 1 else { return }
+
+        let content = userMessages.prefix(3).map(\.content).joined(separator: " ")
+        let prompt = "Summarize this conversation into a 3-5 word title. Reply with ONLY the title, no quotes or punctuation.\n\n\(content)"
+
+        let request = ChatCompletionRequest(
+            model: session.viewModel.selectedModel,
+            messages: [ChatMessage(role: "user", content: prompt)],
+            maxTokens: 20,
+            temperature: 0.3
+        )
+
+        Task {
+            var title = ""
+            do {
+                for try await chunk in makeProvider().stream(request) {
+                    if let content = chunk.deltaContent {
+                        title += content
+                    }
+                }
+            } catch {
+                return
+            }
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            guard !trimmed.isEmpty, trimmed.count < 80 else { return }
+            session.title = trimmed
+            saveSession(session)
+        }
     }
 
     private func saveSession(_ session: AgentSession) {

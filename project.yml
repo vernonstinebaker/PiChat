@@ -119,6 +119,7 @@ schemes:
       targets:
         - name: PIChatUnitTests
         - name: PIChatIntegrationTests
+        - name: PIChatUITests
       gatherCoverageData: true
     archive:
       config: Release
