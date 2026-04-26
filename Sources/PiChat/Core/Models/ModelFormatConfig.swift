@@ -20,7 +20,7 @@ public struct ModelFormatConfig: Sendable {
             return ModelFormatConfig(supportsReasoningContent: false, toolCallFormat: .nativeAPI)
         }
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
-            return ModelFormatConfig(supportsReasoningContent: false, toolCallFormat: .glmFunctionCall)
+            return ModelFormatConfig(supportsReasoningContent: true, toolCallFormat: .glmFunctionCall)
         }
         if lower.contains("gemma") {
             return ModelFormatConfig(supportsReasoningContent: false, toolCallFormat: .xmlTags)
