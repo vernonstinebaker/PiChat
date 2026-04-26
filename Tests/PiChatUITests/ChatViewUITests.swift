@@ -55,8 +55,10 @@ final class ChatViewUITests: XCTestCase {
         let dialogs = app.dialogs
         let groups = app.splitGroups
         let openPanel = sheets.firstMatch.exists || dialogs.firstMatch.exists || groups.count > 1
-        XCTAssertTrue(openPanel || projectBtn.isEnabled,
-            "Project button should open file dialog")
+        XCTAssertTrue(
+            openPanel || projectBtn.isEnabled,
+            "Project button should open file dialog"
+        )
 
         // Dismiss if open
         app.typeKey(.escape, modifierFlags: [])
@@ -71,8 +73,10 @@ final class ChatViewUITests: XCTestCase {
         sleep(2)
 
         let openPanel = app.sheets.firstMatch.exists || app.dialogs.firstMatch.exists
-        XCTAssertTrue(openPanel || photoBtn.isEnabled,
-            "Photo button should open file dialog")
+        XCTAssertTrue(
+            openPanel || photoBtn.isEnabled,
+            "Photo button should open file dialog"
+        )
 
         app.typeKey(.escape, modifierFlags: [])
         sleep(1)

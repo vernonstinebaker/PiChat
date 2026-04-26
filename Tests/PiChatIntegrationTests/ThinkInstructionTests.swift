@@ -1,14 +1,14 @@
 import Foundation
-import Testing
 import PIChat
+import Testing
 
 private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
 
 struct ThinkInstructionTests {
     @Test
-    func testGlmThinkInstructionOutput() async throws {
+    func glmThinkInstructionOutput() async throws {
         let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-        let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+        let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
 
         let req = ChatCompletionRequest(
             model: model,

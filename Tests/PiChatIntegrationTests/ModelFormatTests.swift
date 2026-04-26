@@ -1,6 +1,6 @@
 import Foundation
-import Testing
 import PIChat
+import Testing
 
 private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
 
@@ -48,7 +48,7 @@ private func testModel(_ modelID: String) async -> ModelFormatResult {
 
 struct ModelFormatDetectionTests {
     @Test
-    func detectGLMFormat() async throws {
+    func detectGLMFormat() async {
         let result = await testModel("lmstudio-community/GLM-4.7-Flash-MLX-6bit")
         print("GLM-4.7: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("GLM-4.7 preview: \(result.contentPreview)")
@@ -56,7 +56,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectQwenFormat() async throws {
+    func detectQwenFormat() async {
         let result = await testModel("mlx-community/Qwen3.6-27B-8bit")
         print("Qwen3.6: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Qwen3.6 preview: \(result.contentPreview)")
@@ -64,7 +64,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectPhiFormat() async throws {
+    func detectPhiFormat() async {
         let result = await testModel("lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         print("Phi-4: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Phi-4 preview: \(result.contentPreview)")
@@ -72,7 +72,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectGemmaFormat() async throws {
+    func detectGemmaFormat() async {
         let result = await testModel("mlx-community/gemma-4-26b-a4b-it-4bit")
         print("Gemma-4: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Gemma-4 preview: \(result.contentPreview)")
