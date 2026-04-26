@@ -310,8 +310,10 @@ struct ChatView: View {
                 .buttonStyle(.plain)
                 .help("Attach image")
                 .fileImporter(isPresented: $showImagePicker, allowedContentTypes: [.image]) { result in
-                    if case let .success(url) = result,
-                       let data = try? Data(contentsOf: url) {
+                    if
+                        case let .success(url) = result,
+                        let data = try? Data(contentsOf: url)
+                    {
                         let ext = url.pathExtension.lowercased()
                         selectedImages.append(ImageAttachment(data: data, format: ext))
                     }
