@@ -1,6 +1,6 @@
 import Foundation
 
-public struct ToolCallParser {
+public enum ToolCallParser {
     public static func extract(from text: String) -> [ToolCall] {
         var calls: [ToolCall] = []
         var remaining = text[...]
@@ -14,8 +14,8 @@ public struct ToolCallParser {
                 struct RawCall: Decodable {
                     let name: String
                     let arguments: [String: JSONValue]?
-                    let filePath: String?  // convenient alias
-                    let command: String?   // convenient alias
+                    let filePath: String? // convenient alias
+                    let command: String? // convenient alias
                 }
                 if let raw = try? JSONDecoder().decode(RawCall.self, from: data) {
                     let args: String
@@ -42,8 +42,10 @@ public struct ToolCallParser {
 
     public static func stripToolCalls(from text: String) -> String {
         var result = text
-        while let start = result.range(of: "<tool_call>"),
-              let end = result.range(of: "</tool_call>") {
+        while
+            let start = result.range(of: "<tool_call>"),
+            let end = result.range(of: "</tool_call>")
+        {
             result.removeSubrange(start.lowerBound ..< end.upperBound)
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)

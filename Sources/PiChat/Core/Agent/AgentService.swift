@@ -27,14 +27,9 @@ public struct AgentService: Sendable {
 
                     let toolPrompt = ToolCallParser.buildToolPrompt(tools: tools)
                     var messages = request.messages
-                    if let idx = messages.firstIndex(where: { $0.role == "system" }) {
-                        messages[idx].content += toolPrompt
-                    } else {
-                        messages.insert(ChatMessage(role: "system", content: toolPrompt), at: 0)
-                    }
+                    injectToolPrompt(into: &messages, prompt: toolPrompt)
 
                     var iteration = 0
-                    var fullConversationContent = ""
 
                     outerLoop: while iteration < maxIterations {
                         if Task.isCancelled { break }
@@ -42,10 +37,11 @@ public struct AgentService: Sendable {
 
                         var updatedRequest = request
                         updatedRequest.messages = messages
-                        updatedRequest.tools = nil
-                        updatedRequest.toolChoice = nil
+                        updatedRequest.tools = tools
+                        updatedRequest.toolChoice = toolChoice
 
                         var assistantContent = ""
+                        var nativeToolCalls: [ToolCall] = []
 
                         for try await chunk in provider.stream(updatedRequest) {
                             if Task.isCancelled { break outerLoop }
@@ -67,12 +63,25 @@ public struct AgentService: Sendable {
                                 continuation.finish()
                                 return
                             }
+
+                            if let emittedToolCalls = chunk.toolCalls {
+                                nativeToolCalls.append(contentsOf: emittedToolCalls)
+                                continuation.yield(ChatStreamChunk(
+                                    toolCalls: emittedToolCalls,
+                                    finishReason: "tool_calls"
+                                ))
+                            }
                         }
 
                         if Task.isCancelled { break }
 
-                        let extractedCalls = ToolCallParser.extract(from: assistantContent)
-                        if extractedCalls.isEmpty {
+                        var toolCalls: [ToolCall] = if !nativeToolCalls.isEmpty {
+                            nativeToolCalls
+                        } else {
+                            ToolCallParser.extract(from: assistantContent)
+                        }
+
+                        if toolCalls.isEmpty {
                             continuation.yield(ChatStreamChunk(deltaContent: assistantContent))
                             break
                         }
@@ -85,18 +94,14 @@ public struct AgentService: Sendable {
                         messages.append(ChatMessage(
                             role: "assistant",
                             content: assistantContent,
-                            toolCalls: extractedCalls
+                            toolCalls: toolCalls
                         ))
 
-                        for call in extractedCalls {
+                        for call in toolCalls {
                             if Task.isCancelled { break outerLoop }
 
                             continuation.yield(ChatStreamChunk(
                                 deltaContent: "Calling tool: \(call.name)"
-                            ))
-                            continuation.yield(ChatStreamChunk(
-                                toolCalls: [call],
-                                finishReason: "tool_call"
                             ))
 
                             let result: String
@@ -108,7 +113,7 @@ public struct AgentService: Sendable {
 
                             messages.append(ChatMessage(
                                 role: "user",
-                                content: "<tool_result>\n\(result)\n</tool_result>",
+                                content: toolResultPrompt(result),
                                 toolCallId: call.id,
                                 toolName: call.name
                             ))
@@ -124,5 +129,22 @@ public struct AgentService: Sendable {
                 task.cancel()
             }
         }
+    }
+
+    private func injectToolPrompt(into messages: inout [ChatMessage], prompt: String) {
+        guard !prompt.isEmpty else { return }
+        if let idx = messages.firstIndex(where: { $0.role == "system" }) {
+            messages[idx].content += prompt
+        } else {
+            messages.insert(ChatMessage(role: "system", content: prompt), at: 0)
+        }
+    }
+
+    private var toolChoice: String {
+        "auto"
+    }
+
+    private func toolResultPrompt(_ result: String) -> String {
+        "<tool_result>\n\(result)\n</tool_result>"
     }
 }
