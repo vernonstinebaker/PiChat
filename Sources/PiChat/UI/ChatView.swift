@@ -214,6 +214,33 @@ struct ChatView: View {
 
     private var inputArea: some View {
         VStack(spacing: 8) {
+            if !selectedImages.isEmpty {
+                HStack {
+                    ForEach(selectedImages.indices, id: \.self) { idx in
+                        if let nsImage = NSImage(data: selectedImages[idx].data) {
+                            Image(nsImage: nsImage)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: 60)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(alignment: .topTrailing) {
+                                    Button {
+                                        selectedImages.remove(at: idx)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .font(.caption)
+                                            .foregroundStyle(.white)
+                                            .background(Circle().fill(.black.opacity(0.5)))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .padding(4)
+                                }
+                        }
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+
             if let error = viewModel.lastError, !error.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -270,6 +297,18 @@ struct ChatView: View {
                 .buttonStyle(.plain)
                 .disabled(!canSend && !viewModel.isStreaming)
                 .keyboardShortcut(.return, modifiers: [.command])
+            }
+            .onDrop(of: [.image], isTargeted: nil) { providers in
+                for provider in providers {
+                    provider.loadDataRepresentation(forTypeIdentifier: "public.image") { data, _ in
+                        guard let data else { return }
+                        let attachment = ImageAttachment(data: data, format: "png")
+                        DispatchQueue.main.async {
+                            selectedImages.append(attachment)
+                        }
+                    }
+                }
+                return true
             }
 
             HStack {
