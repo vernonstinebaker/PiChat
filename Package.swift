@@ -26,6 +26,12 @@ let package = Package(
             dependencies: ["PIChat"],
             path: "Tests/PiChatTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .testTarget(
+            name: "PIChatIntegrationTests",
+            dependencies: ["PIChat"],
+            path: "Tests/PiChatIntegrationTests",
+            swiftSettings: [.swiftLanguageMode(.v6)]
         )
     ]
 )
