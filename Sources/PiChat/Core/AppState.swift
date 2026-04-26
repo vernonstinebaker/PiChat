@@ -47,16 +47,18 @@ public final class AppState {
         MLXProvider(baseURL: URL(string: providerBaseURL)!)
     }
 
-    public func makeAgentService() -> AgentService {
+    public func makeAgentService(for modelID: String = "") -> AgentService {
         let tools: [any Tool] = [
             ReadTool(),
             WriteTool(),
             EditTool(),
             ZshTool()
         ]
+        let format = ModelFormatConfig.detect(for: modelID)
         return AgentService(
             provider: makeProvider(),
-            toolRegistry: ToolRegistry(tools: tools)
+            toolRegistry: ToolRegistry(tools: tools),
+            strategy: format.toolCallStrategy
         )
     }
 
