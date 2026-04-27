@@ -104,4 +104,3 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(app.buttons["arrow.up"].waitForExistence(timeout: 5))
     }
 }
-}
