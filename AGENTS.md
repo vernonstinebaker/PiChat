@@ -42,18 +42,18 @@ xcodebuild test \
   -destination 'platform=macOS'
 ```
 
-## UI test runner (headless, via Tart VM)
+## UI test runner (headless, via Lume VM)
 ```bash
-# One-time setup: pull macOS VM image (20GB, stored on /Volumes/EnvoyUltra)
-export TART_HOME=/Volumes/EnvoyUltra/tart-vms
-tart pull ghcr.io/cirruslabs/macos-tahoe-vanilla:latest
-# Or create from Apple IPSW:
-tart create pichat-test-vm --from-ipsw latest
+# One-time setup: create macOS VM (IPSW from Apple, ~12GB)
+lume create pichat-ui-test --os macos --ipsw latest --cpu 4 --memory 8 --disk-size 50 --display 1200x800
+# Complete Setup Assistant:
+lume run pichat-ui-test --no-display
+lume setup pichat-ui-test
 
-# Run UI tests headless
+# Run UI tests (headless, shared project dir)
 Scripts/run-ui-tests.sh
 ```
-VM stored at `/Volumes/EnvoyUltra/tart-vms`. Results copied to `uitest-results.log`.
+Uses Lume's `--shared-dir` to mount the project read-only. Results copied to `uitest-results.log`.
 
 ## Project regeneration
 ```bash

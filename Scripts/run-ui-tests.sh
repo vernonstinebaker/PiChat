@@ -1,55 +1,65 @@
 #!/bin/bash
-# PiChat UI test runner using Tart macOS VM
-# Requires: tart, xcodebuild
-# VM stored at $TART_HOME (/Volumes/EnvoyUltra/tart-vms)
+# PiChat UI test runner using Lume macOS VM
+# Requires: lume (brew install lume)
+# VM stored at default Lume storage, IPSW cached locally
 
 set -euo pipefail
-export TART_HOME="${TART_HOME:-/Volumes/EnvoyUltra/tart-vms}"
 
-VM_NAME="pichat-test-vm"
+VM_NAME="pichat-ui-test"
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
-echo "=== PiChat UI Test Runner ==="
+echo "=== PiChat UI Test Runner (Lume) ==="
 
 # Step 1: Ensure VM exists
-if ! TART_HOME="$TART_HOME" tart list 2>/dev/null | grep -q "$VM_NAME"; then
-    echo "Creating VM from macOS Sequoia image..."
-    TART_HOME="$TART_HOME" tart clone ghcr.io/cirruslabs/macos-sequoia-vanilla:latest "$VM_NAME"
-fi
-
-# Step 2: Start VM in headless mode
-echo "Starting VM (headless)..."
-TART_HOME="$TART_HOME" tart run "$VM_NAME" --no-graphics &
-VM_PID=$!
-sleep 10
-
-# Step 3: Wait for VM to boot
-echo "Waiting for VM to boot..."
-for i in $(seq 1 30); do
-    if TART_HOME="$TART_HOME" tart ip "$VM_NAME" 2>/dev/null | grep -q '[0-9]'; then
-        VM_IP=$(TART_HOME="$TART_HOME" tart ip "$VM_NAME")
-        echo "VM ready at $VM_IP"
-        break
-    fi
-    sleep 10
-done
-
-if [ -z "${VM_IP:-}" ]; then
-    echo "ERROR: VM failed to boot"
-    kill $VM_PID 2>/dev/null
+if ! lume ls 2>/dev/null | grep -q "$VM_NAME"; then
+    echo "VM '$VM_NAME' not found. Create it first:"
+    echo "  lume create $VM_NAME --os macos --ipsw latest --cpu 4 --memory 8 --disk-size 50 --display 1200x800"
+    echo "  # Then run setup automation:"
+    echo "  lume run $VM_NAME --no-display"
+    echo "  lume setup $VM_NAME  # Completes Setup Assistant"
     exit 1
 fi
 
-# Step 4: Copy project to VM
-echo "Syncing project to VM..."
-rsync -avz --exclude '.build' --exclude 'DerivedData' --exclude '.swiftpm' \
-    "$PROJECT_DIR/" "admin@$VM_IP:/tmp/PiChat/"
+# Step 2: Start VM in headless mode with shared project directory
+echo "Starting VM (headless, shared dir)..."
+lume run "$VM_NAME" --no-display --shared-dir "$PROJECT_DIR:/PiChat:ro" &
+VM_PID=$!
+sleep 5
 
-# Step 5: Run UI tests in VM
-echo "Running UI tests in VM..."
-ssh "admin@$VM_IP" << 'ENDSSH'
+# Step 3: Wait for VM to boot and get IP
+echo "Waiting for VM to boot..."
+VM_IP=""
+for i in $(seq 1 60); do
+    IP=$(lume ls 2>/dev/null | awk -v name="$VM_NAME" '$1==name {print $12}')
+    if [ -n "$IP" ] && [ "$IP" != "-" ]; then
+        VM_IP="$IP"
+        echo "VM ready at $VM_IP"
+        break
+    fi
+    sleep 5
+done
+
+if [ -z "$VM_IP" ]; then
+    echo "ERROR: VM failed to boot"
+    lume stop "$VM_NAME" 2>/dev/null
+    exit 1
+fi
+
+# Step 4: Set up Xcode project in VM via SSH
+echo "Setting up project in VM..."
+lume ssh "$VM_NAME" << 'ENDSSH'
+    # Shared project is at /PiChat (read-only)
+    # Copy to writable location
+    rm -rf /tmp/PiChat
+    cp -R /PiChat /tmp/PiChat
     cd /tmp/PiChat
     xcodegen generate
+ENDSSH
+
+# Step 5: Run UI tests in VM
+echo "Running UI tests..."
+lume ssh "$VM_NAME" << 'ENDSSH'
+    cd /tmp/PiChat
     xcodebuild test \
         -project PIChat.xcodeproj \
         -scheme PIChat \
@@ -62,12 +72,11 @@ ENDSSH
 
 # Step 6: Copy results back
 echo "Copying results..."
-scp "admin@$VM_IP:/tmp/uitest.log" "$PROJECT_DIR/uitest-results.log"
-scp -r "admin@$VM_IP:/tmp/PiChatUI.xcresult" "$PROJECT_DIR/"
+lume ssh "$VM_NAME" "cat /tmp/uitest.log" > "$PROJECT_DIR/uitest-results.log" 2>/dev/null || true
 
 # Step 7: Stop VM
 echo "Stopping VM..."
-TART_HOME="$TART_HOME" tart stop "$VM_NAME" 2>/dev/null
+lume stop "$VM_NAME" 2>/dev/null
 kill $VM_PID 2>/dev/null
 
-echo "=== Done ==="
+echo "=== Done. Results: uitest-results.log ==="
