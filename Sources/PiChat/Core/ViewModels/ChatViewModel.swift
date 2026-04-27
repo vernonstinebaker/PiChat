@@ -24,15 +24,18 @@ public final class ChatViewModel {
         let content = streamingContent
         guard !streamState.isUsingStructuredReasoning else { return "" }
         if let start = content.range(of: "<think>"), let end = content.range(of: "</think>") {
-            return String(content[start.upperBound ..< end.lowerBound])
+            let raw = String(content[start.upperBound ..< end.lowerBound])
+            return ToolCallParser.stripToolCalls(from: raw)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if let start = content.range(of: "<think>") {
-            return String(content[start.upperBound...])
+            let raw = String(content[start.upperBound...])
+            return ToolCallParser.stripToolCalls(from: raw)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if let end = content.range(of: "</think>") {
-            return String(content[..<end.lowerBound])
+            let raw = String(content[..<end.lowerBound])
+            return ToolCallParser.stripToolCalls(from: raw)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return ""
@@ -42,9 +45,10 @@ public final class ChatViewModel {
         let content = streamingContent
         guard !streamState.isUsingStructuredReasoning else { return content }
         let thinking = compatibilityThinking
-        guard !thinking.isEmpty else { return content }
+        guard !thinking.isEmpty else { return ToolCallParser.stripToolCalls(from: content) }
         if let end = content.range(of: "</think>") {
-            return String(content[end.upperBound...])
+            let raw = String(content[end.upperBound...])
+            return ToolCallParser.stripToolCalls(from: raw)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return ""
