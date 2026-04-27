@@ -3,7 +3,7 @@
 ## Project identity
 - Repo: `vds/PiChat` on `orangepi:3000`
 - Bundle ID prefix: `plus.agility`
-- Swift 6, macOS 15 / iOS 18 deployment target
+- Swift 6, macOS 26 / iOS 18 deployment target
 - DEVELOPMENT_TEAM: `5UA94R9MZH`
 
 ## Philosophy
@@ -46,7 +46,9 @@ xcodebuild test \
 ```bash
 # One-time setup: pull macOS VM image (20GB, stored on /Volumes/EnvoyUltra)
 export TART_HOME=/Volumes/EnvoyUltra/tart-vms
-tart pull ghcr.io/cirruslabs/macos-sequoia-vanilla:latest
+tart pull ghcr.io/cirruslabs/macos-tahoe-vanilla:latest
+# Or create from Apple IPSW:
+tart create pichat-test-vm --from-ipsw latest
 
 # Run UI tests headless
 Scripts/run-ui-tests.sh
