@@ -49,17 +49,28 @@ public enum ToolCallParser {
 
     public static func stripToolCalls(from text: String) -> String {
         var result = text
-        let pairs = [
+        let patterns = [
             ("<tool_call>", "</tool_call>"),
             ("<|function_call|>", "<|/function_call|>"),
-            ("<tool>", "</tool>")
+            ("<arg_key>", "</arg_key>"),
+            ("<arg_value>", "</arg_value>")
         ]
-        for (open, close) in pairs {
+        for (open, close) in patterns {
             while
                 let start = result.range(of: open),
                 let end = result.range(of: close)
             {
                 result.removeSubrange(start.lowerBound ..< end.upperBound)
+            }
+        }
+        // Aggressive: strip any <tool>...</tool> blocks regardless of content
+        while let start = result.range(of: "<tool>") {
+            if let end = result.range(of: "</tool>", range: start.upperBound ..< result.endIndex) {
+                result.removeSubrange(start.lowerBound ..< end.upperBound)
+            } else {
+                // No closing tag - strip from <tool> to end
+                result.removeSubrange(start.lowerBound ..< result.endIndex)
+                break
             }
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,6 +96,7 @@ public enum ToolCallParser {
         let hasToolCallMarkup = text.contains("<tool>")
             || text.contains("<tool_call>")
             || text.contains("<|function_call|>")
+            || text.contains("<arg_key>")
         if hasToolCallMarkup { return false }
 
         let lower = text.lowercased()
