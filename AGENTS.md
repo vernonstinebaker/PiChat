@@ -42,6 +42,17 @@ xcodebuild test \
   -destination 'platform=macOS'
 ```
 
+## UI test runner (headless, via Tart VM)
+```bash
+# One-time setup: pull macOS VM image (20GB, stored on /Volumes/EnvoyUltra)
+export TART_HOME=/Volumes/EnvoyUltra/tart-vms
+tart pull ghcr.io/cirruslabs/macos-sequoia-vanilla:latest
+
+# Run UI tests headless
+Scripts/run-ui-tests.sh
+```
+VM stored at `/Volumes/EnvoyUltra/tart-vms`. Results copied to `uitest-results.log`.
+
 ## Project regeneration
 ```bash
 xcodegen generate
