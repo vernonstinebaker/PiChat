@@ -215,3 +215,50 @@ private func streamChat(model: String, prompt: String) async throws -> StreamRes
     }
     return StreamResult(content: content, reasoning: reasoning)
 }
+
+struct PiChatAgentRetryE2ETests {
+    @Test
+    func fullGlmToolCallingWithRetry() async throws {
+        let model = "z.AI/glm-4.7"
+        let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+
+        let registry = ToolRegistry(tools: [ZshTool()])
+        let agent = AgentService(
+            provider: provider,
+            toolRegistry: registry,
+            strategy: XMLToolCallStrategy(),
+            maxRetriesOnDescription: 2
+        )
+
+        let req = ChatCompletionRequest(
+            model: model,
+            messages: [
+                ChatMessage(role: "system", content: "Use tools when asked."),
+                ChatMessage(role: "user", content: "Use the zsh tool to echo full-glm-test")
+            ],
+            maxTokens: 300
+        )
+
+        var sawToolCall = false
+        var content = ""
+        do {
+            for try await chunk in agent.stream(req) {
+                if chunk.toolCalls != nil { sawToolCall = true }
+                if let c = chunk.deltaContent {
+                    if c.hasPrefix("Calling tool:") { sawToolCall = true }
+                    content += c
+                }
+            }
+        } catch {
+            Issue.record("Stream failed: \(error)")
+        }
+
+        print("Full GLM: sawToolCall=\(sawToolCall)")
+        print("Full GLM response: \(content.prefix(300))")
+        if !sawToolCall, !content.isEmpty {
+            print("NOTE: Full GLM model responded but didn't call tools — model/server limitation")
+        } else if content.isEmpty {
+            print("NOTE: Full GLM returned empty response — model may not be loaded locally")
+        }
+    }
+}

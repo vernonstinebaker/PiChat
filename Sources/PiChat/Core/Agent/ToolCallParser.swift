@@ -80,4 +80,17 @@ public enum ToolCallParser {
         """
         return prompt
     }
+
+    public static func containsToolDescription(text: String, tools: [ToolDefinition]) -> Bool {
+        let hasToolCallMarkup = text.contains("<tool>")
+            || text.contains("<tool_call>")
+            || text.contains("<|function_call|>")
+        if hasToolCallMarkup { return false }
+
+        let lower = text.lowercased()
+        for tool in tools where lower.contains(tool.name.lowercased()) {
+            return true
+        }
+        return false
+    }
 }
