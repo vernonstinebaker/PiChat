@@ -357,10 +357,10 @@ struct LiveToolCallBubble: View {
                     Text(call.name)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                    Text(call.argumentsJSON)
+                    Text(argsSummary(call.argumentsJSON))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
-                        .lineLimit(3)
+                        .lineLimit(2)
                 }
                 .padding(6)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -380,11 +380,16 @@ struct FinalMessageBubble: View {
         if let reasoning = message.reasoningContent {
             return (reasoning.isEmpty ? nil : reasoning, message.content)
         }
-        let extracted = ThinkingContentExtractor.extract(from: message.content)
-        return (
-            extracted.hasThinking && !extracted.thinking.isEmpty ? extracted.thinking : nil,
-            extracted.hasThinking ? extracted.mainContent : message.content
-        )
+        let raw = message.content
+        let cleaned = ToolCallParser.stripToolCalls(from: raw)
+        let extracted = ThinkingContentExtractor.extract(from: cleaned)
+        if extracted.hasThinking, !extracted.thinking.isEmpty {
+            return (
+                ToolCallParser.stripToolCalls(from: extracted.thinking),
+                ToolCallParser.stripToolCalls(from: extracted.mainContent)
+            )
+        }
+        return (nil, cleaned)
     }
 
     var body: some View {
@@ -465,7 +470,7 @@ struct ToolCallChip: View {
             .buttonStyle(.plain)
 
             if isExpanded {
-                Text(call.argumentsJSON)
+                Text(formatArgs(call.argumentsJSON))
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .textSelection(.enabled)
@@ -618,4 +623,22 @@ struct CopyButton: View {
         .buttonStyle(.plain)
         .disabled(copied)
     }
+}
+
+private func argsSummary(_ json: String) -> String {
+    guard
+        let data = json.data(using: .utf8),
+        let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+    return dict.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+}
+
+private func formatArgs(_ json: String) -> String {
+    guard
+        let data = json.data(using: .utf8),
+        let obj = try? JSONSerialization.jsonObject(with: data),
+        let pretty = try? JSONSerialization.data(
+            withJSONObject: obj, options: .prettyPrinted
+        ),
+        let str = String(data: pretty, encoding: .utf8) else { return json }
+    return str
 }
