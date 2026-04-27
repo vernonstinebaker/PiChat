@@ -15,6 +15,26 @@ struct MockLLMProvider: LLMProvider {
     }
 }
 
+final class RetryMockProvider: LLMProvider, @unchecked Sendable {
+    var callCount = 0
+    let responses: [[ChatStreamChunk]]
+
+    init(responses: [[ChatStreamChunk]]) {
+        self.responses = responses
+    }
+
+    func stream(_ request: ChatCompletionRequest) -> AsyncThrowingStream<ChatStreamChunk, Error> {
+        let idx = min(callCount, responses.count - 1)
+        callCount += 1
+        return AsyncThrowingStream { continuation in
+            for chunk in responses[idx] {
+                continuation.yield(chunk)
+            }
+            continuation.finish()
+        }
+    }
+}
+
 struct AgentServicePipelineTests {
     @Test
     func agentServiceDetectsTextToolCallAndExecutesIt() async throws {
@@ -160,5 +180,77 @@ struct AgentServicePipelineTests {
         let strategy = NativeToolCallStrategy()
         let tools = [ToolDefinition(name: "x", description: "y")]
         #expect(strategy.buildToolPrompt(tools: tools).isEmpty)
+    }
+
+    @Test
+    func agentRetriesWhenModelDescribesTools() async throws {
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "zsh", description: "Run commands")
+        ) { _ in "exit code: 0" }
+        let registry = ToolRegistry(tools: [tool])
+
+        let mockProvider = RetryMockProvider(responses: [
+            [ChatStreamChunk(deltaContent: "I should use the zsh tool to run that command.")],
+            [ChatStreamChunk(deltaContent: "<tool>{\"name\":\"zsh\",\"arguments\":{\"command\":\"ls\"}}</tool>")]
+        ])
+
+        let agent = AgentService(
+            provider: mockProvider,
+            toolRegistry: registry,
+            strategy: XMLToolCallStrategy(),
+            maxRetriesOnDescription: 2
+        )
+        let request = ChatCompletionRequest(model: "test", messages: [ChatMessage(role: "user", content: "List files")])
+
+        var sawToolCall = false
+        for try await chunk in agent.stream(request) {
+            if chunk.toolCalls != nil { sawToolCall = true }
+            if let c = chunk.deltaContent, c.hasPrefix("Calling tool:") { sawToolCall = true }
+        }
+
+        #expect(sawToolCall, "Agent should retry and get tool call after description")
+    }
+
+    @Test
+    func agentStopsRetryingAfterMaxRetries() async throws {
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "zsh", description: "Run commands")
+        ) { _ in "exit code: 0" }
+        let registry = ToolRegistry(tools: [tool])
+
+        let mockProvider = RetryMockProvider(responses: [
+            [ChatStreamChunk(deltaContent: "I'll use the zsh tool for that.")],
+            [ChatStreamChunk(deltaContent: "Let me think about using zsh.")],
+            [ChatStreamChunk(deltaContent: "The zsh tool would be perfect here.")]
+        ])
+
+        let agent = AgentService(
+            provider: mockProvider,
+            toolRegistry: registry,
+            strategy: XMLToolCallStrategy(),
+            maxRetriesOnDescription: 1
+        )
+        let request = ChatCompletionRequest(model: "test", messages: [ChatMessage(role: "user", content: "List files")])
+
+        var sawToolCall = false
+        for try await chunk in agent.stream(request) {
+            if chunk.toolCalls != nil { sawToolCall = true }
+            if let c = chunk.deltaContent, c.hasPrefix("Calling tool:") { sawToolCall = true }
+        }
+
+        #expect(!sawToolCall, "Agent should stop retrying after max retries reached")
+    }
+
+    @Test
+    func containsToolDescriptionDetectsToolMentions() {
+        let tools = [ToolDefinition(name: "zsh", description: "Run command")]
+        let text = "I should use the zsh tool to run that command."
+        #expect(ToolCallParser.containsToolDescription(text: text, tools: tools))
+
+        let textWithCall = "I should <tool>{\"name\":\"zsh\"}</tool> use it."
+        #expect(!ToolCallParser.containsToolDescription(text: textWithCall, tools: tools))
+
+        let unrelated = "Hello! How can I help?"
+        #expect(!ToolCallParser.containsToolDescription(text: unrelated, tools: tools))
     }
 }

@@ -5,17 +5,20 @@ public struct AgentService: Sendable {
     public let toolRegistry: ToolRegistry
     public let strategy: ToolCallParsingStrategy
     public let maxIterations: Int
+    public let maxRetriesOnDescription: Int
 
     public init(
         provider: any LLMProvider,
         toolRegistry: ToolRegistry,
         strategy: ToolCallParsingStrategy = XMLToolCallStrategy(),
-        maxIterations: Int = 10
+        maxIterations: Int = 10,
+        maxRetriesOnDescription: Int = 2
     ) {
         self.provider = provider
         self.toolRegistry = toolRegistry
         self.strategy = strategy
         self.maxIterations = maxIterations
+        self.maxRetriesOnDescription = maxRetriesOnDescription
     }
 
     public func stream(_ request: ChatCompletionRequest) -> AsyncThrowingStream<ChatStreamChunk, Error> {
@@ -86,6 +89,22 @@ public struct AgentService: Sendable {
                         }
 
                         if toolCalls.isEmpty {
+                            if
+                                iteration < maxRetriesOnDescription + 1,
+                                ToolCallParser.containsToolDescription(
+                                    text: assistantContent, tools: tools
+                                )
+                            {
+                                messages.append(ChatMessage(
+                                    role: "assistant",
+                                    content: assistantContent
+                                ))
+                                messages.append(ChatMessage(
+                                    role: "user",
+                                    content: "You must call the tool. Output ONLY the tool call. No explanation."
+                                ))
+                                continue outerLoop
+                            }
                             continuation.yield(ChatStreamChunk(deltaContent: assistantContent))
                             break
                         }
