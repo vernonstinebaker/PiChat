@@ -12,7 +12,7 @@ targets:
   PIChat:
     type: framework
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Sources/PiChat
         excludes:
@@ -38,7 +38,7 @@ targets:
   PIChatApp:
     type: application
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - Sources/PiChat/App
       - Sources/PiChat/UI
@@ -63,7 +63,7 @@ targets:
   PIChatUnitTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatTests
     dependencies:
@@ -78,7 +78,7 @@ targets:
   PIChatUITests:
     type: bundle.ui-testing
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatUITests
     dependencies:
@@ -94,7 +94,7 @@ targets:
   PIChatIntegrationTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "15.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatIntegrationTests
     dependencies:
