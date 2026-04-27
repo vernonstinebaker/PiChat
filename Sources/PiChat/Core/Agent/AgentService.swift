@@ -95,13 +95,20 @@ public struct AgentService: Sendable {
                                     text: assistantContent, tools: tools
                                 )
                             {
+                                print(
+                                    "[AgentService] Retry \(iteration)/\(maxRetriesOnDescription): model described tools, retrying"
+                                )
                                 messages.append(ChatMessage(
                                     role: "assistant",
                                     content: assistantContent
                                 ))
+                                let firstTool = tools.first?.name ?? "tool"
                                 messages.append(ChatMessage(
                                     role: "user",
-                                    content: "You must call the tool. Output ONLY the tool call. No explanation."
+                                    content: """
+                                    Output ONLY this tool call and nothing else:
+                                    <tool>{"name":"\(firstTool)","arguments":{}}</tool>
+                                    """
                                 ))
                                 continue outerLoop
                             }
