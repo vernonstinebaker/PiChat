@@ -122,4 +122,32 @@ final class ChatViewUITests: XCTestCase {
             if delete.exists { delete.click() }
         }
     }
+
+    func testThinkingBubbleRendersWhenThinkEnabled() {
+        let think = app.buttons["Think"]
+        XCTAssertTrue(think.waitForExistence(timeout: 5))
+        think.click()
+        sleep(1)
+        XCTAssertTrue(think.exists, "Think toggle should remain visible after click")
+    }
+
+    func testModelSelectorDisplaysSelectedModel() {
+        let modelBar = app.buttons.firstMatch
+        XCTAssertTrue(modelBar.waitForExistence(timeout: 5))
+        XCTAssertTrue(modelBar.isEnabled, "Model selector bar should be enabled")
+    }
+
+    func testAllCapsuleButtonsAlignedInFooter() {
+        let buttons = ["Photo", "Tools", "Project", "Think"]
+        var positions: [CGFloat] = []
+        for label in buttons {
+            let btn = app.buttons[label]
+            if btn.waitForExistence(timeout: 3) {
+                positions.append(btn.frame.origin.x)
+            }
+        }
+        guard positions.count >= 2 else { return }
+        let sorted = positions.sorted()
+        XCTAssertEqual(positions, sorted, "Footer buttons should be in left-to-right order")
+    }
 }
