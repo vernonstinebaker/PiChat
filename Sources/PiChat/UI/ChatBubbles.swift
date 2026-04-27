@@ -343,7 +343,7 @@ struct LiveToolCallBubble: View {
             HStack(spacing: 6) {
                 Image(systemName: "hammer")
                     .font(.caption)
-                Text("Executing")
+                Text("Calling tool\(toolCalls.count > 1 ? "s" : "")")
                     .font(.caption)
                     .fontWeight(.medium)
                 Spacer()
@@ -353,23 +353,84 @@ struct LiveToolCallBubble: View {
             .foregroundStyle(.secondary)
 
             ForEach(toolCalls, id: \.id) { call in
-                VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color.accentColor.opacity(0.6))
+                        .frame(width: 6, height: 6)
                     Text(call.name)
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                     Text(argsSummary(call.argumentsJSON))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+}
+
+struct ToolExecutionBubble: View {
+    let toolName: String
+    let result: String
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.green)
+                Text(toolName)
+                    .font(.caption)
+                    .fontWeight(.medium)
+                    .foregroundStyle(.secondary)
+                Text("completed")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                if !result.isEmpty {
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.bold())
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                }
+            }
+            .contentShape(.rect)
+            .onTapGesture {
+                if !result.isEmpty {
+                    withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
+                }
+            }
+
+            if isExpanded, !result.isEmpty {
+                Text(truncated(result, maxLines: 12))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.enabled)
+                    .padding(6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+    }
+
+    private func truncated(_ text: String, maxLines: Int) -> String {
+        let lines = text.components(separatedBy: "\n")
+        if lines.count > maxLines {
+            return lines.prefix(maxLines).joined(separator: "\n") + "\n…\(lines.count - maxLines) more lines"
+        }
+        return text
     }
 }
 
