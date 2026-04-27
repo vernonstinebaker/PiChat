@@ -439,7 +439,8 @@ struct FinalMessageBubble: View {
 
     private var assistantDisplay: (reasoning: String?, response: String) {
         if let reasoning = message.reasoningContent {
-            return (reasoning.isEmpty ? nil : reasoning, message.content)
+            let cleaned = ToolCallParser.stripToolCalls(from: reasoning)
+            return (cleaned.isEmpty ? nil : cleaned, ToolCallParser.stripToolCalls(from: message.content))
         }
         let raw = message.content
         let cleaned = ToolCallParser.stripToolCalls(from: raw)
