@@ -83,9 +83,9 @@ struct ChatView: View {
 
                     ForEach(viewModel.messages) { message in
                         if message.role == "tool" {
-                            ToolResultBubble(
-                                toolName: message.toolName,
-                                content: message.content
+                            ToolExecutionBubble(
+                                toolName: message.toolName ?? "tool",
+                                result: message.content
                             )
                             .id(message.id)
                         } else {
