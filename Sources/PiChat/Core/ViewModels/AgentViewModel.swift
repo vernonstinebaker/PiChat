@@ -41,7 +41,7 @@ public final class AgentViewModel {
         streamTask = Task { [weak self] in
             guard let self else { return }
             do {
-                for try await event in await agent.run(input: text, abort: abortSignal) {
+                for try await event in agent.run(input: text, abort: abortSignal) {
                     if Task.isCancelled { break }
                     await MainActor.run { [weak self] in
                         self?.handleEvent(event)

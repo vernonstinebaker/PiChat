@@ -62,6 +62,53 @@ public final class AppState {
         )
     }
 
+    public func makeAgentProvider(for modelID: String) -> any Provider {
+        OpenAIProvider(
+            name: "local",
+            api: "openai-completions",
+            modelID: modelID,
+            baseURL: URL(string: providerBaseURL)!,
+            authToken: nil
+        )
+    }
+
+    public func makeAgentViewModel(for modelID: String) -> AgentViewModel {
+        let tools: [any Tool] = [
+            ReadTool(),
+            WriteTool(),
+            EditTool(),
+            ZshTool()
+        ]
+        let provider = makeAgentProvider(for: modelID)
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: tools)
+        )
+        let persistence = JSONLSessionStore(
+            directory: sessionPersistenceDir()
+        )
+        return AgentViewModel(agent: agent, persistence: persistence)
+    }
+
+    public var hasModelName: Bool {
+        let stored = modelName
+        if !stored.isEmpty { return true }
+        if let last = UserDefaults.standard.string(forKey: "lastSelectedModel"), !last.isEmpty {
+            modelName = last
+            return true
+        }
+        return false
+    }
+
+    private func sessionPersistenceDir() -> URL {
+        let appSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first!
+        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
     public func deleteSession(at index: Int) {
         guard sessions.indices.contains(index) else { return }
         let removed = sessions.remove(at: index)
