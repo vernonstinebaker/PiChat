@@ -25,19 +25,13 @@ public actor Agent {
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
-                do {
-                    try await self._runWithContinuation(
-                        input: input,
-                        abort: abort,
-                        continuation: continuation
-                    )
-                    if !Task.isCancelled {
-                        continuation.finish()
-                    }
-                } catch {
-                    if !Task.isCancelled {
-                        continuation.finish(throwing: error)
-                    }
+                await self._runWithContinuation(
+                    input: input,
+                    abort: abort,
+                    continuation: continuation
+                )
+                if !Task.isCancelled {
+                    continuation.finish()
                 }
             }
         }
@@ -49,19 +43,13 @@ public actor Agent {
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         AsyncThrowingStream { continuation in
             Task {
-                do {
-                    await self._runMessagesWithContinuation(
-                        messages: messages,
-                        abort: abort,
-                        continuation: continuation
-                    )
-                    if !Task.isCancelled {
-                        continuation.finish()
-                    }
-                } catch {
-                    if !Task.isCancelled {
-                        continuation.finish(throwing: error)
-                    }
+                await self._runMessagesWithContinuation(
+                    messages: messages,
+                    abort: abort,
+                    continuation: continuation
+                )
+                if !Task.isCancelled {
+                    continuation.finish()
                 }
             }
         }
@@ -71,7 +59,7 @@ public actor Agent {
         input: String,
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) async throws {
+    ) async {
         let userMessage = Message(
             role: .user,
             content: [.text(TextContent(text: input))]
@@ -81,8 +69,12 @@ public actor Agent {
         continuation.yield(.messageStart(userMessage))
         continuation.yield(.messageEnd(userMessage))
 
-        try await runLoop(abort: abort, continuation: continuation)
-        continuation.yield(.agentEnd)
+        do {
+            try await runLoop(abort: abort, continuation: continuation)
+            continuation.yield(.agentEnd)
+        } catch {
+            continuation.yield(.error(error.localizedDescription))
+        }
     }
 
     private func _runMessagesWithContinuation(

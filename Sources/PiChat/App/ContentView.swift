@@ -10,10 +10,8 @@ struct ContentView: View {
             SessionListView()
                 .navigationSplitViewColumnWidth(min: 180, ideal: 200)
         } detail: {
-            if let session = appState.selectedSession {
-                ChatView(viewModel: session.viewModel)
-                    .navigationSplitViewColumnWidth(min: 400, ideal: 650)
-            }
+            AgentChatView()
+                .navigationSplitViewColumnWidth(min: 400, ideal: 650)
         }
         .navigationSplitViewStyle(.prominentDetail)
         .toolbar {
