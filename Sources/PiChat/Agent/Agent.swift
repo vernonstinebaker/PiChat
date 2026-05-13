@@ -133,7 +133,7 @@ public actor Agent {
             )
 
             var assistantContent: [MessageContent] = []
-            var toolCalls: [ToolCall] = []
+            var streamToolCalls: [StreamToolCall] = []
             var streamError: Error?
 
             for try await event in stream {
@@ -149,21 +149,25 @@ public actor Agent {
                     break
                 case .thinkingEnd:
                     break
-                case .toolCallStart:
-                    break
-                case .toolCallDelta:
-                    break
+                case let .toolCallStart(_, id, name):
+                    streamToolCalls.append(StreamToolCall(id: id, name: name, argumentsJSON: ""))
+                case let .toolCallDelta(_, delta):
+                    if var last = streamToolCalls.popLast() {
+                        last.argumentsJSON += delta
+                        streamToolCalls.append(last)
+                    }
                 case .toolCallEnd:
                     break
                 case .usage:
                     break
                 case let .done(reason):
                     if reason == .toolCalls {
-                        let messagesWithToolCalls = messages.filter { msg in
-                            msg.content.contains { block in
-                                if case .toolCall = block { return true }
-                                return false
-                            }
+                        for tc in streamToolCalls {
+                            assistantContent.append(.toolCall(ToolCallBlock(
+                                id: tc.id,
+                                name: tc.name,
+                                arguments: parseArgumentsJSON(tc.argumentsJSON)
+                            )))
                         }
                     }
                     let assistantMessage = Message(
@@ -183,7 +187,7 @@ public actor Agent {
                 throw error
             }
 
-            let allToolCalls = parseToolCallsFromMessages()
+            let allToolCalls = parseToolCalls(streamToolCalls)
             if allToolCalls.isEmpty {
                 let followUp = queue.popFollowUp()
                 if followUp.isEmpty { return }
@@ -230,7 +234,16 @@ public actor Agent {
         }
     }
 
-    private func parseToolCallsFromMessages() -> [ToolCall] {
+    private func parseToolCalls(_ streamCalls: [StreamToolCall]) -> [ToolCall] {
+        guard !streamCalls.isEmpty else {
+            return parseXMLToolCallsFromMessages()
+        }
+        return streamCalls.map { tc in
+            ToolCall(id: tc.id, name: tc.name, argumentsJSON: tc.argumentsJSON)
+        }
+    }
+
+    private func parseXMLToolCallsFromMessages() -> [ToolCall] {
         var result: [ToolCall] = []
         for msg in messages where msg.role == .assistant {
             for block in msg.content {
@@ -242,4 +255,20 @@ public actor Agent {
         }
         return result
     }
+}
+
+private struct StreamToolCall {
+    var id: String
+    var name: String
+    var argumentsJSON: String
+}
+
+private func parseArgumentsJSON(_ json: String) -> [String: JSONValue] {
+    guard
+        let data = json.data(using: .utf8),
+        let dict = try? JSONDecoder().decode([String: JSONValue].self, from: data) else
+    {
+        return [:]
+    }
+    return dict
 }
