@@ -547,59 +547,6 @@ struct ToolCallChip: View {
     }
 }
 
-struct ToolResultBubble: View {
-    let toolName: String?
-    let content: String
-    @State private var isExpanded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button {
-                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.triangle.merge")
-                        .font(.caption)
-                    Text(toolName ?? "tool")
-                        .font(.caption.weight(.medium))
-                    Text("result")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.caption2)
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded {
-                Text(truncated(content, maxLines: 20))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-                    .padding(6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 6))
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
-    }
-
-    private func truncated(_ text: String, maxLines: Int) -> String {
-        let lines = text.components(separatedBy: "\n")
-        if lines.count > maxLines {
-            return lines.prefix(maxLines).joined(separator: "\n") + "\n…\(lines.count - maxLines) more lines"
-        }
-        return text
-    }
-}
-
 struct ThinkingBubble: View {
     let content: String
     var copyText: String = ""
