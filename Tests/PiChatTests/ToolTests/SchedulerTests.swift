@@ -1,0 +1,82 @@
+import Foundation
+@testable import PIChat
+import Testing
+
+struct SchedulerTests {
+    @Test func singleReadBatch() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "read", args: "{}"),
+            makeCall(name: "read", args: "{}")
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 1)
+        #expect(batches[0].count == 2)
+    }
+
+    @Test func readAndWriteSeparateBatches() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "read", args: "{}"),
+            makeCall(name: "write", args: "{}")
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 2)
+        #expect(batches[0].count == 1)
+        #expect(batches[1].count == 1)
+    }
+
+    @Test func writeAndWriteSerialized() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "write", args: "{}"),
+            makeCall(name: "write", args: "{}")
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 2)
+    }
+
+    @Test func mixedEffectsGrouped() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "read", args: "{}"),
+            makeCall(name: "read", args: "{}"),
+            makeCall(name: "write", args: "{}"),
+            makeCall(name: "read", args: "{}")
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 3)
+        #expect(batches[0].count == 2)
+        #expect(batches[1].count == 1)
+        #expect(batches[2].count == 1)
+    }
+
+    @Test func emptyCalls() {
+        let scheduler = ToolScheduler()
+        let batches = scheduler.planBatches([])
+        #expect(batches.isEmpty)
+    }
+
+    @Test func singleCall() {
+        let scheduler = ToolScheduler()
+        let batches = scheduler.planBatches([makeCall(name: "read", args: "{}")])
+        #expect(batches.count == 1)
+        #expect(batches[0].count == 1)
+    }
+
+    @Test func processEffectsAreBarriers() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "bash", args: "{}"),
+            makeCall(name: "read", args: "{}")
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 2)
+    }
+}
+
+// MARK: - Helpers
+
+private func makeCall(name: String, args: String) -> ToolCall {
+    ToolCall(id: UUID().uuidString, name: name, argumentsJSON: args)
+}

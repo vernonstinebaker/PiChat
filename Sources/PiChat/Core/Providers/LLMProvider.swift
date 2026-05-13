@@ -29,7 +29,7 @@ public struct ChatStreamChunk: Sendable {
 
 // MARK: - Chat Usage
 
-public struct ChatUsage: Sendable, Equatable {
+public struct ChatUsage: Codable, Sendable, Equatable {
     public let promptTokens: Int
     public let completionTokens: Int
     public let totalTokens: Int
@@ -123,6 +123,7 @@ public enum ProviderError: LocalizedError, Sendable {
     case httpError(statusCode: Int, message: String)
     case encodingError(Error)
     case networkError(Error)
+    case apiError(String)
 
     public var errorDescription: String? {
         switch self {
@@ -131,6 +132,7 @@ public enum ProviderError: LocalizedError, Sendable {
         case let .httpError(code, msg): "HTTP \(code): \(msg)"
         case let .encodingError(err): "Encoding error: \(err.localizedDescription)"
         case let .networkError(err): "Network error: \(err.localizedDescription)"
+        case let .apiError(msg): "API error: \(msg)"
         }
     }
 }
