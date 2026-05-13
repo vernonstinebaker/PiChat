@@ -48,7 +48,7 @@ struct AgentServicePipelineTests {
         ])
 
         let agent = AgentService(provider: mockProvider, toolRegistry: registry, strategy: XMLToolCallStrategy())
-        var messages: [ChatMessage] = [ChatMessage(role: "user", content: "Echo hello")]
+        let messages: [ChatMessage] = [ChatMessage(role: "user", content: "Echo hello")]
         let request = ChatCompletionRequest(model: "test", messages: messages)
 
         var streamedContent = ""

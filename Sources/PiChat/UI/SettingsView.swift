@@ -91,6 +91,7 @@ struct SettingsView: View {
     }
 }
 
+@MainActor
 private func applyColorScheme(_ scheme: String) {
     switch scheme {
     case "light":
