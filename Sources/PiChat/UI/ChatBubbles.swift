@@ -301,22 +301,6 @@ struct LiveThinkingBubble: View {
     }
 }
 
-struct LiveThinkingDoneRow: View {
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "brain")
-                .font(.caption)
-            Text("Thinking")
-                .font(.caption)
-                .fontWeight(.medium)
-        }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(.regularMaterial.opacity(0.5), in: Capsule())
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
 
 struct StreamingBubble: View {
     let content: String
@@ -366,8 +350,12 @@ struct LiveStructuredBubble: View {
             VStack(alignment: .leading, spacing: 4) {
                 if showThinkingBubble {
                     if responseHasStarted {
-                        LiveThinkingDoneRow()
-                            .transition(.opacity)
+                        ThinkingBubble(
+                            content: thinkingBubbleContent,
+                            copyText: thinkingBubbleContent,
+                            collapsible: true
+                        )
+                        .transition(.opacity)
                     } else {
                         LiveThinkingBubble(content: thinkingBubbleContent)
                             .transition(.opacity)

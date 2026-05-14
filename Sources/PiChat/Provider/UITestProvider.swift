@@ -5,10 +5,6 @@ struct UITestProvider: Provider {
     let api = "mock"
     let modelID: String
 
-    init(modelID: String) {
-        self.modelID = modelID
-    }
-
     func stream(
         model: String,
         messages: [Message],

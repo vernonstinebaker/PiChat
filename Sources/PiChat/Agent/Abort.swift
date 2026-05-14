@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 public final class AbortSignal: Sendable {
     private let aborted = LockedValue(false)
@@ -29,22 +30,21 @@ public final class AbortSignal: Sendable {
     }
 }
 
-private final class LockedValue<T>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var _value: T
+private final class LockedValue<T: Sendable>: Sendable {
+    private let lock: OSAllocatedUnfairLock<T>
 
     init(_ value: T) {
-        _value = value
+        lock = OSAllocatedUnfairLock(initialState: value)
     }
 
     var value: T {
-        lock.withLock { _value }
+        lock.withLock { $0 }
     }
 
     func exchange(_ newValue: T) -> T {
-        lock.withLock {
-            let old = _value
-            _value = newValue
+        lock.withLock { state in
+            let old = state
+            state = newValue
             return old
         }
     }

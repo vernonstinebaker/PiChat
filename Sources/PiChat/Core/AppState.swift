@@ -116,7 +116,10 @@ public final class AppState {
     public func syncLegacySession(_ session: AgentSession, from viewModel: AgentViewModel) {
         session.viewModel.selectedModel = viewModel.modelID
         session.viewModel.messages = viewModel.messages.map(ChatMessage.init)
-        if let firstUserMessage = session.viewModel.messages.first(where: { $0.role == "user" }), session.title == "New Session" || session.title == "Default" {
+        if
+            let firstUserMessage = session.viewModel.messages.first(where: { $0.role == "user" }),
+            session.title == "New Session" || session.title == "Default"
+        {
             session.title = String(firstUserMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         saveSession(session)
@@ -236,7 +239,10 @@ public final class AppState {
         if temperature == 0 { temperature = 0.7 }
         maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
-        if let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"), !projectFolderPath.isEmpty {
+        if
+            let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
+            !projectFolderPath.isEmpty
+        {
             projectFolderURL = URL(fileURLWithPath: projectFolderPath)
         }
         loadSessions()
@@ -286,10 +292,17 @@ private extension Message {
             content.append(.text(TextContent(text: chatMessage.content)))
         }
         if let toolCalls = chatMessage.toolCalls {
-            content.append(contentsOf: toolCalls.map { .toolCall(ToolCallBlock(id: $0.id, name: $0.name, arguments: $0.argumentsJSON.asJSONObject)) })
+            content.append(contentsOf: toolCalls.map { .toolCall(ToolCallBlock(
+                id: $0.id,
+                name: $0.name,
+                arguments: $0.argumentsJSON.asJSONObject
+            )) })
         }
         if let images = chatMessage.images {
-            content.append(contentsOf: images.map { .image(ImageContent(data: $0.data.base64EncodedString(), mimeType: $0.mimeType)) })
+            content.append(contentsOf: images.map { .image(ImageContent(
+                data: $0.data.base64EncodedString(),
+                mimeType: $0.mimeType
+            )) })
         }
         if content.isEmpty {
             content = [.text(TextContent(text: ""))]
@@ -346,8 +359,8 @@ private extension String {
     var asJSONObject: [String: JSONValue] {
         guard
             let data = data(using: .utf8),
-            let object = try? JSONDecoder().decode([String: JSONValue].self, from: data)
-        else {
+            let object = try? JSONDecoder().decode([String: JSONValue].self, from: data) else
+        {
             return [:]
         }
         return object

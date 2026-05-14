@@ -4,7 +4,13 @@ import SwiftUI
 struct MessageBubble: View {
     let message: Message
 
-    private var assistantDisplay: (reasoning: String?, response: String, extras: [MessageContent]) {
+    private struct AssistantDisplayContent {
+        var reasoning: String?
+        var response: String
+        var extras: [MessageContent]
+    }
+
+    private var assistantDisplay: AssistantDisplayContent {
         var explicitReasoning = ""
         var response = ""
         var extras: [MessageContent] = []
@@ -23,7 +29,7 @@ struct MessageBubble: View {
         if explicitReasoning.isEmpty {
             let extracted = ThinkingContentExtractor.extract(from: response)
             if extracted.hasThinking {
-                return (
+                return AssistantDisplayContent(
                     reasoning: extracted.thinking,
                     response: extracted.mainContent,
                     extras: extras
@@ -31,7 +37,7 @@ struct MessageBubble: View {
             }
         }
 
-        return (
+        return AssistantDisplayContent(
             reasoning: explicitReasoning.isEmpty ? nil : explicitReasoning,
             response: response,
             extras: extras

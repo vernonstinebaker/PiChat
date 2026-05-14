@@ -10,5 +10,6 @@ public enum AgentEvent: Sendable {
     case messageEnd(Message)
     case toolExecutionStart(toolCallID: String, toolName: String)
     case toolExecutionEnd(toolCallID: String, toolName: String, result: Result<String, Error>)
+    case usageUpdate(ChatUsage)
     case error(String)
 }

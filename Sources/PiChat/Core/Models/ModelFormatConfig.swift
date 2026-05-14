@@ -30,7 +30,7 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,  // answer arrives via reasoning_content (inverted)
+                requiresReasoningContent: true, // answer arrives via reasoning_content (inverted)
                 toolCallStrategy: XMLToolCallStrategy()
             )
         }

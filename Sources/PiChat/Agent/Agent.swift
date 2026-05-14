@@ -6,6 +6,7 @@ public actor Agent {
     public var messages: [Message]
     public var config: AgentConfig
     public var queue: MessageQueue
+    private var isRunning = false
 
     public init(
         provider: any Provider,
@@ -66,6 +67,14 @@ public actor Agent {
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async {
+        guard !isRunning else {
+            continuation.yield(.error("Agent is already running"))
+            continuation.finish()
+            return
+        }
+        isRunning = true
+        defer { isRunning = false }
+
         let userMessage = Message(
             role: .user,
             content: [.text(TextContent(text: input))]
@@ -88,6 +97,14 @@ public actor Agent {
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async {
+        guard !isRunning else {
+            continuation.yield(.error("Agent is already running"))
+            continuation.finish()
+            return
+        }
+        isRunning = true
+        defer { isRunning = false }
+
         for msg in inputMessages {
             messages.append(msg)
             continuation.yield(.messageStart(msg))
@@ -201,8 +218,8 @@ public actor Agent {
                     }
                 case .toolCallEnd:
                     break
-                case .usage:
-                    break
+                case let .usage(usage):
+                    continuation.yield(.usageUpdate(usage))
                 case let .done(reason):
                     if reason == .toolCalls {
                         appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
@@ -236,33 +253,40 @@ public actor Agent {
                 continue
             }
 
-            for call in allToolCalls {
-                continuation.yield(.toolExecutionStart(
-                    toolCallID: call.id,
-                    toolName: call.name
-                ))
-                do {
-                    let result = try await tools.execute(toolCall: call)
-                    continuation.yield(.toolExecutionEnd(
-                        toolCallID: call.id,
-                        toolName: call.name,
-                        result: .success(result)
-                    ))
-                    messages.append(Message(
-                        role: .tool,
-                        content: [.text(TextContent(text: result))],
+            let localTools = tools
+            await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
+                for call in allToolCalls {
+                    continuation.yield(.toolExecutionStart(
                         toolCallID: call.id,
                         toolName: call.name
                     ))
-                } catch {
+                    group.addTask {
+                        do {
+                            let result = try await localTools.execute(toolCall: call)
+                            return (call, .success(result))
+                        } catch {
+                            return (call, .failure(error))
+                        }
+                    }
+                }
+
+                for await (call, result) in group {
                     continuation.yield(.toolExecutionEnd(
                         toolCallID: call.id,
                         toolName: call.name,
-                        result: .failure(error)
+                        result: result
                     ))
+
+                    let contentText: String = switch result {
+                    case let .success(res):
+                        res
+                    case let .failure(error):
+                        "Error: \(error.localizedDescription)"
+                    }
+
                     messages.append(Message(
                         role: .tool,
-                        content: [.text(TextContent(text: "Error: \(error.localizedDescription)"))],
+                        content: [.text(TextContent(text: contentText))],
                         toolCallID: call.id,
                         toolName: call.name
                     ))
@@ -332,8 +356,9 @@ private func invertChannels(thinkingText: String, in content: inout [MessageCont
 
 private func appendTextDelta(_ text: String, to content: inout [MessageContent]) {
     guard !text.isEmpty else { return }
-    if let lastIndex = content.indices.last,
-       case let .text(existing) = content[lastIndex]
+    if
+        let lastIndex = content.indices.last,
+        case let .text(existing) = content[lastIndex]
     {
         content[lastIndex] = .text(TextContent(text: existing.text + text, textSignature: existing.textSignature))
         return
@@ -343,10 +368,11 @@ private func appendTextDelta(_ text: String, to content: inout [MessageContent])
 
 private func appendThinkingDelta(_ thinking: String, to content: inout [MessageContent]) {
     guard !thinking.isEmpty else { return }
-    if let thinkingIndex = content.firstIndex(where: {
-        if case .thinking = $0 { return true }
-        return false
-    }), case let .thinking(existing) = content[thinkingIndex]
+    if
+        let thinkingIndex = content.firstIndex(where: {
+            if case .thinking = $0 { return true }
+            return false
+        }), case let .thinking(existing) = content[thinkingIndex]
     {
         content[thinkingIndex] = .thinking(ThinkingContent(
             thinking: existing.thinking + thinking,
@@ -389,9 +415,9 @@ private func normalizeAssistantContent(_ content: inout [MessageContent]) {
         let trailingBlocks = content.filter { block in
             switch block {
             case .text, .thinking:
-                return false
+                false
             default:
-                return true
+                true
             }
         }
 
@@ -401,10 +427,12 @@ private func normalizeAssistantContent(_ content: inout [MessageContent]) {
         return
     }
 
-    guard !content.contains(where: {
-        if case .thinking = $0 { return true }
-        return false
-    }) else {
+    guard
+        !content.contains(where: {
+            if case .thinking = $0 { return true }
+            return false
+        }) else
+    {
         return
     }
 
@@ -414,9 +442,9 @@ private func normalizeAssistantContent(_ content: inout [MessageContent]) {
     let trailingBlocks = content.filter { block in
         switch block {
         case .text, .thinking:
-            return false
+            false
         default:
-            return true
+            true
         }
     }
 
@@ -474,7 +502,10 @@ private func heuristicThinkingExtract(from content: String) -> ThinkingContentEx
     for i in stride(from: lines.count - 1, through: 0, by: -1) {
         let line = lines[i].trimmingCharacters(in: .whitespaces)
         let lower = line.lowercased()
-        if lower.hasPrefix("1.") || lower.hasPrefix("2.") || lower.hasPrefix("3.") || lower.hasPrefix("4.") || lower.hasPrefix("5.") {
+        if
+            lower.hasPrefix("1.") || lower.hasPrefix("2.") || lower.hasPrefix("3.") || lower.hasPrefix("4.") || lower
+                .hasPrefix("5.")
+        {
             continue
         }
         if strongAnswerMarkers.contains(where: { lower.contains($0) }) {
