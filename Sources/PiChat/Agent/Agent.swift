@@ -19,6 +19,12 @@ public actor Agent {
         queue = MessageQueue()
     }
 
+    /// Sync config from the ViewModel before each send so settings
+    /// (temperature, maxTokens, systemPrompt) take effect on the next run.
+    public func applyConfig(_ config: AgentConfig) {
+        self.config = config
+    }
+
     public nonisolated func run(
         input: String,
         abort: AbortSignal? = nil
@@ -101,6 +107,7 @@ public actor Agent {
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
         var turnIndex = 0
+        let format = ModelFormatConfig.detect(for: provider.modelID)
 
         while turnIndex < config.maxToolIterations {
             if let abort, abort.isAborted { return }
@@ -117,16 +124,44 @@ public actor Agent {
             }
 
             let toolDefs = tools.definitions()
+            var requestMessages = messages
+            if
+                !requestMessages.contains(where: { $0.role == .system }),
+                let systemPrompt = config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines),
+                !systemPrompt.isEmpty
+            {
+                requestMessages.insert(
+                    Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
+                    at: 0
+                )
+            }
             let stream = provider.stream(
                 model: provider.modelID,
-                messages: messages,
+                messages: requestMessages,
                 tools: toolDefs,
-                options: StreamOptions()
+                options: StreamOptions(
+                    temperature: config.temperature,
+                    maxTokens: config.maxTokens,
+                    thinkingEnabled: format.requiresReasoningContent
+                )
             )
 
-            var assistantContent: [MessageContent] = []
+            var assistantMessage = Message(id: UUID(), role: .assistant, content: [])
+            var emittedAssistantStart = false
             var streamToolCalls: [StreamToolCall] = []
             var streamError: Error?
+            var isInverted = false
+            var textChunksBeforeThinking = 0
+
+            func emitAssistantUpdate() {
+                guard !assistantMessage.content.isEmpty else { return }
+                if emittedAssistantStart {
+                    continuation.yield(.messageUpdate(assistantMessage))
+                } else {
+                    emittedAssistantStart = true
+                    continuation.yield(.messageStart(assistantMessage))
+                }
+            }
 
             for try await event in stream {
                 if let abort, abort.isAborted { return }
@@ -136,9 +171,25 @@ public actor Agent {
                 case .start:
                     break
                 case let .textDelta(text):
-                    assistantContent.append(.text(TextContent(text: text)))
-                case .thinkingDelta:
-                    break
+                    if !isInverted {
+                        textChunksBeforeThinking += 1
+                    }
+                    appendTextDelta(text, to: &assistantMessage.content)
+                    emitAssistantUpdate()
+                case let .thinkingDelta(thinking):
+                    if !isInverted, textChunksBeforeThinking > 0 {
+                        // Inverted pattern: text accumulated before first thinkingDelta.
+                        // The accumulated text is the reasoning; the thinkingDelta text is the answer.
+                        invertChannels(thinkingText: thinking, in: &assistantMessage.content)
+                        isInverted = true
+                    } else if isInverted {
+                        // Subsequent thinkingDelta in inverted mode → it's more answer text.
+                        appendTextDelta(thinking, to: &assistantMessage.content)
+                    } else {
+                        // Normal case: thinkingDelta arrives before any textDelta.
+                        appendThinkingDelta(thinking, to: &assistantMessage.content)
+                    }
+                    emitAssistantUpdate()
                 case .thinkingEnd:
                     break
                 case let .toolCallStart(_, id, name):
@@ -154,21 +205,17 @@ public actor Agent {
                     break
                 case let .done(reason):
                     if reason == .toolCalls {
-                        for tc in streamToolCalls {
-                            assistantContent.append(.toolCall(ToolCallBlock(
-                                id: tc.id,
-                                name: tc.name,
-                                arguments: parseArgumentsJSON(tc.argumentsJSON)
-                            )))
-                        }
+                        appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
                     }
-                    let assistantMessage = Message(
-                        role: .assistant,
-                        content: assistantContent
-                    )
+                    normalizeAssistantContent(&assistantMessage.content)
+                    guard !assistantMessage.content.isEmpty else { break }
                     messages.append(assistantMessage)
-                    continuation.yield(.messageStart(assistantMessage))
-                    continuation.yield(.messageEnd(assistantMessage))
+                    if emittedAssistantStart {
+                        continuation.yield(.messageEnd(assistantMessage))
+                    } else {
+                        continuation.yield(.messageStart(assistantMessage))
+                        continuation.yield(.messageEnd(assistantMessage))
+                    }
                 case let .error(error):
                     streamError = error
                     continuation.yield(.error(error.localizedDescription))
@@ -263,4 +310,183 @@ private func parseArgumentsJSON(_ json: String) -> [String: JSONValue] {
         return [:]
     }
     return dict
+}
+
+private func invertChannels(thinkingText: String, in content: inout [MessageContent]) {
+    // Swap channels: accumulated .text blocks become .thinking; thinkingText becomes .text.
+    let accumulatedText = content.compactMap { block -> String? in
+        if case let .text(t) = block { return t.text }
+        return nil
+    }.joined()
+    content.removeAll { block in
+        if case .text = block { return true }
+        return false
+    }
+    if !accumulatedText.isEmpty {
+        content.insert(.thinking(ThinkingContent(thinking: accumulatedText)), at: 0)
+    }
+    if !thinkingText.isEmpty {
+        content.append(.text(TextContent(text: thinkingText)))
+    }
+}
+
+private func appendTextDelta(_ text: String, to content: inout [MessageContent]) {
+    guard !text.isEmpty else { return }
+    if let lastIndex = content.indices.last,
+       case let .text(existing) = content[lastIndex]
+    {
+        content[lastIndex] = .text(TextContent(text: existing.text + text, textSignature: existing.textSignature))
+        return
+    }
+    content.append(.text(TextContent(text: text)))
+}
+
+private func appendThinkingDelta(_ thinking: String, to content: inout [MessageContent]) {
+    guard !thinking.isEmpty else { return }
+    if let thinkingIndex = content.firstIndex(where: {
+        if case .thinking = $0 { return true }
+        return false
+    }), case let .thinking(existing) = content[thinkingIndex]
+    {
+        content[thinkingIndex] = .thinking(ThinkingContent(
+            thinking: existing.thinking + thinking,
+            signature: existing.signature
+        ))
+        return
+    }
+    content.insert(.thinking(ThinkingContent(thinking: thinking)), at: 0)
+}
+
+private func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [MessageContent]) {
+    guard !calls.isEmpty else { return }
+    content.removeAll { block in
+        if case .toolCall = block { return true }
+        return false
+    }
+    content.append(contentsOf: calls.map { tc in
+        .toolCall(ToolCallBlock(
+            id: tc.id,
+            name: tc.name,
+            arguments: parseArgumentsJSON(tc.argumentsJSON)
+        ))
+    })
+}
+
+private func normalizeAssistantContent(_ content: inout [MessageContent]) {
+    let existingThinking = content.compactMap { block -> String? in
+        if case let .thinking(value) = block { return value.thinking }
+        return nil
+    }.joined(separator: "")
+    let text = content.compactMap { block -> String? in
+        if case let .text(value) = block { return value.text }
+        return nil
+    }.joined(separator: "")
+
+    if !existingThinking.isEmpty, text.isEmpty {
+        let extracted = extractStructuredFallback(from: existingThinking)
+        guard extracted.hasThinking, !extracted.mainContent.isEmpty else { return }
+
+        let trailingBlocks = content.filter { block in
+            switch block {
+            case .text, .thinking:
+                return false
+            default:
+                return true
+            }
+        }
+
+        content = [.thinking(ThinkingContent(thinking: extracted.thinking))]
+        content.append(.text(TextContent(text: extracted.mainContent)))
+        content.append(contentsOf: trailingBlocks)
+        return
+    }
+
+    guard !content.contains(where: {
+        if case .thinking = $0 { return true }
+        return false
+    }) else {
+        return
+    }
+
+    let extracted = ThinkingContentExtractor.extract(from: text)
+    guard extracted.hasThinking else { return }
+
+    let trailingBlocks = content.filter { block in
+        switch block {
+        case .text, .thinking:
+            return false
+        default:
+            return true
+        }
+    }
+
+    var normalized: [MessageContent] = [.thinking(ThinkingContent(thinking: extracted.thinking))]
+    if !extracted.mainContent.isEmpty {
+        normalized.append(.text(TextContent(text: extracted.mainContent)))
+    }
+    normalized.append(contentsOf: trailingBlocks)
+    content = normalized
+}
+
+private func extractStructuredFallback(from reasoning: String) -> ThinkingContentExtractor.Result {
+    if let heuristic = heuristicThinkingExtract(from: reasoning) {
+        return heuristic
+    }
+
+    let extracted = ThinkingContentExtractor.extract(from: reasoning)
+    if extracted.hasThinking || !extracted.mainContent.isEmpty {
+        return extracted
+    }
+
+    return ThinkingContentExtractor.Result(thinking: "", mainContent: reasoning, hasThinking: false)
+}
+
+private func heuristicThinkingExtract(from content: String) -> ThinkingContentExtractor.Result? {
+    let lines = content.components(separatedBy: "\n")
+    guard lines.count > 3 else { return nil }
+
+    let firstLines = lines.prefix(5).joined(separator: "\n").lowercased()
+    let thinkingStarters = [
+        "thinking process:",
+        "let me think",
+        "step-by-step",
+        "1.  **analyze",
+        "1.  *analyze",
+        "1. analyze"
+    ]
+    guard thinkingStarters.contains(where: { firstLines.contains($0) }) else {
+        return nil
+    }
+
+    let strongAnswerMarkers = [
+        "the answer is ",
+        "the answer: ",
+        "the answer should be ",
+        "the result is ",
+        "so, the answer",
+        "therefore, the answer",
+        "in conclusion,",
+        "final answer",
+        "**answer:**",
+        "**answer is**"
+    ]
+
+    for i in stride(from: lines.count - 1, through: 0, by: -1) {
+        let line = lines[i].trimmingCharacters(in: .whitespaces)
+        let lower = line.lowercased()
+        if lower.hasPrefix("1.") || lower.hasPrefix("2.") || lower.hasPrefix("3.") || lower.hasPrefix("4.") || lower.hasPrefix("5.") {
+            continue
+        }
+        if strongAnswerMarkers.contains(where: { lower.contains($0) }) {
+            let thinking = lines[0 ..< i].joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let main = lines[i...].joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !main.isEmpty {
+                return ThinkingContentExtractor.Result(thinking: thinking, mainContent: main, hasThinking: true)
+            }
+        }
+    }
+
+    return nil
 }

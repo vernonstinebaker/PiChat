@@ -79,6 +79,8 @@ struct ReasoningBubbleTests {
         #expect(vm.messages.last?.content == "the answer is 42")
     }
 
+
+
     @Test @MainActor
     func finalizeCompatibilityMessageSplitsTags() {
         let vm = ChatViewModel()

@@ -11,6 +11,7 @@ public final class AppState {
     public var maxTokens: Int = 8192
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
+    private let defaultSystemPrompt = "You are a helpful assistant."
 
     public init() {
         loadSettings()
@@ -63,7 +64,10 @@ public final class AppState {
     }
 
     public func makeAgentProvider(for modelID: String) -> any Provider {
-        OpenAIProvider(
+        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
+            return UITestProvider(modelID: modelID)
+        }
+        return OpenAIProvider(
             name: "local",
             api: "openai-completions",
             modelID: modelID,
@@ -80,14 +84,68 @@ public final class AppState {
             ZshTool()
         ]
         let provider = makeAgentProvider(for: modelID)
+        let systemPrompt = agentSystemPrompt(for: modelID)
         let agent = Agent(
             provider: provider,
-            tools: ToolRegistry(tools: tools)
+            tools: ToolRegistry(tools: tools),
+            config: AgentConfig(
+                systemPrompt: systemPrompt,
+                temperature: temperature,
+                maxTokens: maxTokens
+            )
         )
         let persistence = JSONLSessionStore(
             directory: sessionPersistenceDir()
         )
-        return AgentViewModel(agent: agent, persistence: persistence)
+        return AgentViewModel(
+            agent: agent,
+            systemPrompt: systemPrompt,
+            temperature: temperature,
+            maxTokens: maxTokens,
+            persistence: persistence
+        )
+    }
+
+    public func makeAgentViewModel(for session: AgentSession) -> AgentViewModel {
+        let modelID = resolvedModelID(for: session)
+        let viewModel = makeAgentViewModel(for: modelID)
+        viewModel.restoreSession(id: session.id, messages: session.messages.map(Message.init))
+        return viewModel
+    }
+
+    public func syncLegacySession(_ session: AgentSession, from viewModel: AgentViewModel) {
+        session.viewModel.selectedModel = viewModel.modelID
+        session.viewModel.messages = viewModel.messages.map(ChatMessage.init)
+        if let firstUserMessage = session.viewModel.messages.first(where: { $0.role == "user" }), session.title == "New Session" || session.title == "Default" {
+            session.title = String(firstUserMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        saveSession(session)
+    }
+
+    public func resolvedModelID(for session: AgentSession) -> String {
+        if !session.viewModel.selectedModel.isEmpty {
+            return session.viewModel.selectedModel
+        }
+        if !modelName.isEmpty {
+            return modelName
+        }
+        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
+        if !lastModel.isEmpty {
+            session.viewModel.selectedModel = lastModel
+        }
+        return lastModel
+    }
+
+    func agentSystemPrompt(for modelID: String) -> String {
+        let format = ModelFormatConfig.detect(for: modelID)
+        var prompt = ProjectContext.buildSystemPrompt(
+            base: defaultSystemPrompt,
+            projectPath: projectFolderURL?.path
+        )
+        if !format.supportsReasoningContent {
+            prompt += "\n<think>brief reasoning</think>\nyour final answer"
+        }
+        return prompt
     }
 
     public var hasModelName: Bool {
@@ -168,14 +226,19 @@ public final class AppState {
         UserDefaults.standard.set(modelName, forKey: "modelName")
         UserDefaults.standard.set(temperature, forKey: "temperature")
         UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
+        UserDefaults.standard.set(projectFolderURL?.path, forKey: "projectFolderPath")
     }
 
     private func loadSettings() {
         providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
+        modelName = UserDefaults.standard.string(forKey: "modelName") ?? ""
         temperature = UserDefaults.standard.double(forKey: "temperature")
         if temperature == 0 { temperature = 0.7 }
         maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
+        if let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"), !projectFolderPath.isEmpty {
+            projectFolderURL = URL(fileURLWithPath: projectFolderPath)
+        }
         loadSessions()
     }
 
@@ -209,5 +272,84 @@ public final class AppState {
         sessions.append(session)
         SessionStore.save(session.snapshot())
         return session
+    }
+}
+
+private extension Message {
+    init(_ chatMessage: ChatMessage) {
+        let role = MessageRole(rawValue: chatMessage.role) ?? .assistant
+        var content: [MessageContent] = []
+        if let reasoning = chatMessage.reasoningContent, !reasoning.isEmpty {
+            content.append(.thinking(ThinkingContent(thinking: reasoning)))
+        }
+        if !chatMessage.content.isEmpty {
+            content.append(.text(TextContent(text: chatMessage.content)))
+        }
+        if let toolCalls = chatMessage.toolCalls {
+            content.append(contentsOf: toolCalls.map { .toolCall(ToolCallBlock(id: $0.id, name: $0.name, arguments: $0.argumentsJSON.asJSONObject)) })
+        }
+        if let images = chatMessage.images {
+            content.append(contentsOf: images.map { .image(ImageContent(data: $0.data.base64EncodedString(), mimeType: $0.mimeType)) })
+        }
+        if content.isEmpty {
+            content = [.text(TextContent(text: ""))]
+        }
+        self.init(
+            id: chatMessage.id,
+            role: role,
+            content: content,
+            toolCallID: chatMessage.toolCallId,
+            toolName: chatMessage.toolName
+        )
+    }
+}
+
+private extension ChatMessage {
+    init(_ message: Message) {
+        var text = ""
+        var reasoning: String?
+        var toolCalls: [ToolCall] = []
+        var images: [ImageAttachment] = []
+
+        for block in message.content {
+            switch block {
+            case let .text(content):
+                text += content.text
+            case let .thinking(content):
+                reasoning = content.thinking
+            case let .toolCall(call):
+                let data = try? JSONEncoder().encode(call.arguments)
+                let argumentsJSON = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                toolCalls.append(ToolCall(id: call.id, name: call.name, argumentsJSON: argumentsJSON))
+            case let .image(content):
+                let format = content.mimeType.replacingOccurrences(of: "image/", with: "")
+                if let data = Data(base64Encoded: content.data) {
+                    images.append(ImageAttachment(data: data, format: format))
+                }
+            }
+        }
+
+        self.init(
+            id: message.id,
+            role: message.role.rawValue,
+            content: text,
+            reasoningContent: reasoning,
+            toolCalls: toolCalls.isEmpty ? nil : toolCalls,
+            toolCallId: message.toolCallID,
+            toolName: message.toolName,
+            images: images.isEmpty ? nil : images
+        )
+    }
+}
+
+private extension String {
+    var asJSONObject: [String: JSONValue] {
+        guard
+            let data = data(using: .utf8),
+            let object = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+        else {
+            return [:]
+        }
+        return object
     }
 }

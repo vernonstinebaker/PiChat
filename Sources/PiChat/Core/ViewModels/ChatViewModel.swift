@@ -7,7 +7,6 @@ public final class ChatViewModel {
     public var systemPrompt: String = "You are a helpful assistant."
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
-    public var includeReasoning: Bool = true
     public var messages: [ChatMessage] = []
     public var inputText: String = ""
     public var isStreaming: Bool = false
@@ -115,7 +114,7 @@ public final class ChatViewModel {
             maxTokens: maxTokens,
             temperature: temperature,
             stream: true,
-            includeReasoning: format.supportsReasoningContent && includeReasoning
+            thinkingEnabled: format.requiresReasoningContent
         )
     }
 
@@ -272,11 +271,12 @@ public final class ChatViewModel {
                 reasoningContent: streamState.reasoning.isEmpty ? nil : streamState.reasoning
             ))
         } else if !streamState.rawMergedContent.isEmpty, streamState.hasReasoning {
-            let responseText = streamState.reasoning.trimmingCharacters(in: .whitespacesAndNewlines)
+            let responseText = streamState.rawMergedContent.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reasoningText = streamState.reasoning.trimmingCharacters(in: .whitespacesAndNewlines)
             messages.append(ChatMessage(
                 role: "assistant",
                 content: responseText,
-                reasoningContent: streamState.rawMergedContent.isEmpty ? nil : streamState.rawMergedContent
+                reasoningContent: reasoningText.isEmpty ? nil : reasoningText
             ))
         } else if streamState.hasReasoning {
             let extracted = ThinkingContentExtractor.extract(from: streamState.reasoning)

@@ -65,19 +65,55 @@ public final class OpenAIProvider: Provider {
 
                     var toolAccumulator = ToolCallAccumulator()
 
-                    for try await event in try await SSESession.stream(from: collectBytes(bytes)) {
+                    var byteBuffer: [UInt8] = []
+                    var lineBuffer = ""
+                    var sseBuffer = ""
+
+                    for try await byte in bytes {
                         if Task.isCancelled { break }
 
-                        if event.data == "[DONE]" {
-                            continuation.finish()
-                            return
-                        }
+                        if byte == UInt8(ascii: "\n") {
+                            if let line = String(bytes: byteBuffer, encoding: .utf8) {
+                                lineBuffer = line
+                            }
+                            byteBuffer = []
 
-                        processChunk(
-                            data: event.data,
-                            accumulator: &toolAccumulator,
-                            continuation: continuation
-                        )
+                            if lineBuffer.isEmpty {
+                                if sseBuffer.hasPrefix("data: ") {
+                                    let data = String(sseBuffer.dropFirst(6))
+                                    sseBuffer = ""
+                                    if data == "[DONE]" {
+                                        continuation.finish()
+                                        return
+                                    }
+                                    processChunk(
+                                        data: data,
+                                        accumulator: &toolAccumulator,
+                                        continuation: continuation
+                                    )
+                                }
+                                sseBuffer = ""
+                            } else {
+                                sseBuffer = lineBuffer
+                                lineBuffer = ""
+                            }
+                        } else {
+                            byteBuffer.append(byte)
+                        }
+                    }
+
+                    if !byteBuffer.isEmpty, let line = String(bytes: byteBuffer, encoding: .utf8) {
+                        sseBuffer = line
+                    }
+                    if sseBuffer.hasPrefix("data: ") {
+                        let data = String(sseBuffer.dropFirst(6))
+                        if data != "[DONE]" {
+                            processChunk(
+                                data: data,
+                                accumulator: &toolAccumulator,
+                                continuation: continuation
+                            )
+                        }
                     }
 
                     continuation.finish()
@@ -93,14 +129,6 @@ public final class OpenAIProvider: Provider {
                 task.cancel()
             }
         }
-    }
-
-    private func collectBytes(_ bytes: URLSession.AsyncBytes) async throws -> Data {
-        var data = Data()
-        for try await byte in bytes {
-            data.append(byte)
-        }
-        return data
     }
 
     private func buildRequest(
@@ -244,14 +272,14 @@ private struct OpenAIRequestBody: Encodable {
     let maxTokens: Int?
     let temperature: Double?
     let stream: Bool
-    let includeReasoning: Bool?
+    let thinkingEnabled: Bool?
     let tools: [OpenAITool]?
     let toolChoice: String?
 
     enum CodingKeys: String, CodingKey {
         case model, messages, stream, temperature, tools
         case maxTokens = "max_tokens"
-        case includeReasoning = "include_reasoning"
+        case thinkingEnabled = "include_reasoning"
         case toolChoice = "tool_choice"
     }
 
@@ -263,7 +291,7 @@ private struct OpenAIRequestBody: Encodable {
         maxTokens = options.maxTokens
         temperature = options.temperature
         stream = true
-        includeReasoning = options.includeReasoning ? true : nil
+        thinkingEnabled = options.thinkingEnabled ? true : nil
         if !tools.isEmpty {
             self.tools = tools.map(OpenAITool.init)
             toolChoice = options.toolChoice?.rawValue ?? "auto"

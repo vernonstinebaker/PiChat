@@ -7,14 +7,14 @@ private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"
 private func streamModel(
     _ model: String,
     prompt: String,
-    includeReasoning: Bool = true
+    thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
     let provider = MLXProvider(baseURL: URL(string: serverURL)!)
     let req = ChatCompletionRequest(
         model: model,
         messages: [ChatMessage(role: "user", content: prompt)],
         maxTokens: 300,
-        includeReasoning: includeReasoning
+        thinkingEnabled: thinkingEnabled
     )
     var content = ""
     var reasoning = ""
@@ -70,7 +70,7 @@ struct ReasoningModelTests {
             let (content, reasoning) = try await streamModel(
                 model,
                 prompt: "Hi",
-                includeReasoning: model.contains("Phi")
+                thinkingEnabled: model.contains("Phi")
             )
             let total = content.count + reasoning.count
             print("  \(model): reasoning=\(reasoning.count) content=\(content.count)")

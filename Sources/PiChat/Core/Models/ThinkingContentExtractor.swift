@@ -35,4 +35,33 @@ public enum ThinkingContentExtractor {
 
         return Result(thinking: "", mainContent: content, hasThinking: false)
     }
+
+    public static func extractStreaming(from content: String) -> Result {
+        if
+            let start = content.range(of: "<think>"),
+            let end = content.range(of: "</think>")
+        {
+            let thinking = String(content[start.upperBound ..< end.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let main = String(content[end.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Result(thinking: thinking, mainContent: main, hasThinking: true)
+        }
+
+        if let start = content.range(of: "<think>") {
+            let thinking = String(content[start.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Result(thinking: thinking, mainContent: "", hasThinking: !thinking.isEmpty)
+        }
+
+        if let end = content.range(of: "</think>") {
+            let thinking = String(content[..<end.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let main = String(content[end.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Result(thinking: thinking, mainContent: main, hasThinking: !thinking.isEmpty)
+        }
+
+        return Result(thinking: "", mainContent: content, hasThinking: false)
+    }
 }

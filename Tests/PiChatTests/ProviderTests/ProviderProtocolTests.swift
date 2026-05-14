@@ -7,7 +7,7 @@ struct ProviderProtocolTests {
         let options = StreamOptions()
         #expect(options.temperature == nil)
         #expect(options.maxTokens == nil)
-        #expect(options.includeReasoning == false)
+        #expect(options.thinkingEnabled == false)
         #expect(options.toolChoice == nil)
         #expect(options.headers.isEmpty)
     }
@@ -16,13 +16,13 @@ struct ProviderProtocolTests {
         let options = StreamOptions(
             temperature: 0.7,
             maxTokens: 4096,
-            includeReasoning: true,
+            thinkingEnabled: true,
             toolChoice: .auto,
             headers: ["X-Custom": "value"]
         )
         #expect(options.temperature == 0.7)
         #expect(options.maxTokens == 4096)
-        #expect(options.includeReasoning == true)
+        #expect(options.thinkingEnabled == true)
         #expect(options.toolChoice == .auto)
         #expect(options.headers["X-Custom"] == "value")
     }

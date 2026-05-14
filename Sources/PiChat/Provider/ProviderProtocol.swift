@@ -3,20 +3,20 @@ import Foundation
 public struct StreamOptions: Sendable {
     public var temperature: Double?
     public var maxTokens: Int?
-    public var includeReasoning: Bool
+    public var thinkingEnabled: Bool
     public var toolChoice: ToolChoice?
     public var headers: [String: String]
 
     public init(
         temperature: Double? = nil,
         maxTokens: Int? = nil,
-        includeReasoning: Bool = false,
+        thinkingEnabled: Bool = false,
         toolChoice: ToolChoice? = nil,
         headers: [String: String] = [:]
     ) {
         self.temperature = temperature
         self.maxTokens = maxTokens
-        self.includeReasoning = includeReasoning
+        self.thinkingEnabled = thinkingEnabled
         self.toolChoice = toolChoice
         self.headers = headers
     }

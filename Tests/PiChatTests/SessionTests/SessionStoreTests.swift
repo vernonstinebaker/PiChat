@@ -9,13 +9,13 @@ struct JSONLSessionStoreTests {
             provider: "openai",
             temperature: 0.7,
             maxTokens: 4096,
-            includeReasoning: true
+            thinkingEnabled: true
         )
         #expect(config.model == "gpt-4")
         #expect(config.provider == "openai")
         #expect(config.temperature == 0.7)
         #expect(config.maxTokens == 4096)
-        #expect(config.includeReasoning == true)
+        #expect(config.thinkingEnabled == true)
     }
 
     @Test func persistedSessionCodableRoundTrip() throws {
