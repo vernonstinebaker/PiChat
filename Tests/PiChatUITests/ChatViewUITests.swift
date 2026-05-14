@@ -90,7 +90,10 @@ final class ChatViewUITests: XCTestCase {
         let initialValue = thinkingButton.value as? String
         thinkingButton.click()
 
-        let toggled = expectation(for: NSPredicate(format: "value != %@", initialValue ?? ""), evaluatedWith: thinkingButton)
+        let toggled = expectation(
+            for: NSPredicate(format: "value != %@", initialValue ?? ""),
+            evaluatedWith: thinkingButton
+        )
         wait(for: [toggled], timeout: 5)
     }
 
@@ -109,7 +112,8 @@ final class ChatViewUITests: XCTestCase {
         let modelSelector = app.buttons.matching(identifier: "Model Selector").firstMatch
         XCTAssertTrue(modelSelector.waitForExistence(timeout: 5))
         modelSelector.click()
-        XCTAssertTrue(app.buttons["chat.modelPicker.cancel"].waitForExistence(timeout: 5) || app.buttons["chat.modelPicker.refresh"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["chat.modelPicker.cancel"].waitForExistence(timeout: 5) || app
+            .buttons["chat.modelPicker.refresh"].waitForExistence(timeout: 5))
         if app.buttons["chat.modelPicker.cancel"].exists {
             app.buttons["chat.modelPicker.cancel"].click()
         } else {

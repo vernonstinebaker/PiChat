@@ -63,7 +63,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func invertedStructuredReasoningStoresReasoningAndResponseInCorrectFields() async {
+    @Test func invertedStructuredReasoningStoresReasoningAndResponseInCorrectFields() {
         let vm = ChatViewModel()
         vm.streamState.isUsingStructuredReasoning = true
         vm.streamState.reasoning = "Final answer"

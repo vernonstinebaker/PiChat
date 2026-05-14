@@ -8,16 +8,19 @@ public enum DeliveryMode: String, Sendable {
 public struct MessageQueue: Sendable {
     public var steeringMode: DeliveryMode
     public var followUpMode: DeliveryMode
+    public var capacity: Int
 
     private var steering: [Message] = []
     private var followUp: [Message] = []
 
     public init(
         steeringMode: DeliveryMode = .oneAtATime,
-        followUpMode: DeliveryMode = .oneAtATime
+        followUpMode: DeliveryMode = .oneAtATime,
+        capacity: Int = 100
     ) {
         self.steeringMode = steeringMode
         self.followUpMode = followUpMode
+        self.capacity = capacity
     }
 
     public var pendingCount: Int {
@@ -25,14 +28,14 @@ public struct MessageQueue: Sendable {
     }
 
     public mutating func pushSteering(_ message: Message) {
-        if steering.count >= 100 {
+        if steering.count >= capacity {
             steering.removeFirst()
         }
         steering.append(message)
     }
 
     public mutating func pushFollowUp(_ message: Message) {
-        if followUp.count >= 100 {
+        if followUp.count >= capacity {
             followUp.removeFirst()
         }
         followUp.append(message)

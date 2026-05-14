@@ -268,7 +268,8 @@ struct AgentChatView: View {
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(
-                            appState.projectFolderURL == nil ? Color.secondary.opacity(0.08) : Color.accentColor.opacity(0.16),
+                            appState.projectFolderURL == nil ? Color.secondary.opacity(0.08) : Color.accentColor
+                                .opacity(0.16),
                             in: Capsule()
                         )
                         .foregroundStyle(appState.projectFolderURL == nil ? .secondary : Color.accentColor)
