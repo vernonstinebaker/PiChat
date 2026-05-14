@@ -105,6 +105,48 @@ struct AgentTests {
             }))
         }
     }
+
+    @Test func agentIncludesSystemPromptAndReasoningOption() async throws {
+        let provider = CapturingProvider(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit")
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(
+            provider: provider,
+            tools: registry,
+            config: AgentConfig(systemPrompt: "Project context here")
+        )
+
+        for try await _ in agent.run(input: "Hello") {}
+
+        #expect(provider.capturedMessages.first?.role == .system)
+        #expect(provider.capturedMessages.first?.contentText == "Project context here")
+        #expect(provider.capturedMessages.last?.role == .user)
+        #expect(provider.capturedOptions?.thinkingEnabled == true)
+    }
+
+    @Test func agentPreservesStructuredReasoningBlocks() async throws {
+        let provider = InvertedStructuredAgentProvider()
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(provider: provider, tools: registry)
+
+        var finalAssistant: Message?
+        for try await event in agent.run(input: "Hello") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                finalAssistant = message
+            }
+        }
+
+        let thinking = finalAssistant?.content.compactMap { block -> String? in
+            if case let .thinking(content) = block { return content.thinking }
+            return nil
+        }.joined(separator: "")
+        let response = finalAssistant?.content.compactMap { block -> String? in
+            if case let .text(content) = block { return content.text }
+            return nil
+        }.joined(separator: "")
+
+        #expect(thinking == "I'll check the Programming folder and count the projects.")
+        #expect(response == "The user wants to know how many projects exist. I should inspect the folder contents first.")
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -122,6 +164,54 @@ final class ErrorMockProvider: Provider {
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.finish(throwing: ProviderError.apiError("Mock error"))
+        }
+    }
+}
+
+final class CapturingProvider: Provider, @unchecked Sendable {
+    let name = "capturing"
+    let api = "test"
+    let modelID: String
+    var capturedMessages: [Message] = []
+    var capturedOptions: StreamOptions?
+
+    init(modelID: String) {
+        self.modelID = modelID
+    }
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        capturedMessages = messages
+        capturedOptions = options
+        return AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
+        }
+    }
+}
+
+final class InvertedStructuredAgentProvider: Provider {
+    let name = "inverted-agent"
+    let api = "test"
+    let modelID = "glm-inverted"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.thinkingDelta("I'll check the Programming folder and count the projects."))
+            continuation.yield(.textDelta("The user wants to know how many projects exist. I should inspect the folder contents first."))
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
         }
     }
 }

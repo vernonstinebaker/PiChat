@@ -5,12 +5,12 @@ import Testing
 private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
 
 private func streamModel(
-    _ model: String, prompt: String, includeReasoning: Bool = true
+    _ model: String, prompt: String, thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
     let provider = MLXProvider(baseURL: URL(string: serverURL)!)
     let req = ChatCompletionRequest(
         model: model, messages: [ChatMessage(role: "user", content: prompt)],
-        maxTokens: 300, includeReasoning: includeReasoning
+        maxTokens: 300, thinkingEnabled: thinkingEnabled
     )
     var content = "", reasoning = ""
     for try await chunk in provider.stream(req) {
@@ -45,7 +45,7 @@ struct StreamValidationE2ETests {
         let req = ChatCompletionRequest(
             model: model,
             messages: [ChatMessage(role: "user", content: "Use zsh to echo glm-three-stream")],
-            maxTokens: 300, includeReasoning: true
+            maxTokens: 300, thinkingEnabled: true
         )
 
         var gotReasoning = false, gotToolCall = false, gotResponse = false
@@ -91,7 +91,7 @@ struct StreamValidationE2ETests {
             "mlx-community/Qwen3.6-27B-8bit"
         ]
         for model in models {
-            let (content, reasoning) = try await streamModel(model, prompt: "Hi", includeReasoning: true)
+            let (content, reasoning) = try await streamModel(model, prompt: "Hi", thinkingEnabled: true)
             #expect(content.count + reasoning.count > 0, "\(model) must produce output")
         }
     }

@@ -29,4 +29,58 @@ struct AppStateFactoryTests {
         UserDefaults.standard.removeObject(forKey: "lastSelectedModel")
         #expect(!state.hasModelName)
     }
+
+    @MainActor
+    @Test func makeAgentViewModelHydratesFromLegacySessionAndSyncsBack() {
+        let state = AppState()
+        let session = AgentSession(title: "Legacy")
+        session.viewModel.selectedModel = "test-model"
+        session.viewModel.messages = [
+            ChatMessage(role: "user", content: "hello"),
+            ChatMessage(role: "assistant", content: "world", reasoningContent: "thinking")
+        ]
+
+        let vm = state.makeAgentViewModel(for: session)
+
+        #expect(vm.modelID == "test-model")
+        #expect(vm.messages.count == 2)
+        #expect(vm.messages[0].role == .user)
+        #expect(vm.messages[0].contentText == "hello")
+        #expect(vm.messages[1].role == .assistant)
+        #expect(vm.messages[1].contentText == "world")
+
+        vm.restoreSession(
+            id: session.id,
+            messages: [
+                Message(role: .user, content: [.text(TextContent(text: "updated"))]),
+                Message(
+                    role: .assistant,
+                    content: [
+                        .thinking(ThinkingContent(thinking: "revised reasoning")),
+                        .text(TextContent(text: "updated response"))
+                    ]
+                )
+            ]
+        )
+
+        state.syncLegacySession(session, from: vm)
+
+        #expect(session.viewModel.selectedModel == "test-model")
+        #expect(session.viewModel.messages.count == 2)
+        #expect(session.viewModel.messages[0].content == "updated")
+        #expect(session.viewModel.messages[1].content == "updated response")
+        #expect(session.viewModel.messages[1].reasoningContent == "revised reasoning")
+    }
+
+    @MainActor
+    @Test func agentSystemPromptIncludesProjectContextAndCompatibilityInstruction() {
+        let state = AppState()
+        state.projectFolderURL = URL(fileURLWithPath: "/tmp/MyProject")
+
+        let prompt = state.agentSystemPrompt(for: "mlx-community/Qwen3.6-27B-8bit")
+
+        #expect(prompt.contains("/tmp/MyProject"))
+        #expect(prompt.contains("Current working directory"))
+        #expect(prompt.contains("<think>brief reasoning</think>"))
+    }
 }

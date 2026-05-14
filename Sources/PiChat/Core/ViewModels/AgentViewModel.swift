@@ -10,6 +10,17 @@ public final class AgentViewModel {
     public private(set) var currentResponse = ""
     public private(set) var currentToolName: String?
     public private(set) var lastError: String?
+    public private(set) var streamingMessageID: UUID?
+    public var temperature: Double
+    public var maxTokens: Int
+    public var systemPrompt: String
+    public var modelID: String {
+        agent.provider.modelID
+    }
+
+    public var isThinkingModel: Bool {
+        ModelFormatConfig.detect(for: modelID).supportsReasoningContent
+    }
 
     private let agent: Agent
     private let persistence: SessionPersistence?
@@ -18,11 +29,44 @@ public final class AgentViewModel {
 
     private var sessionID = UUID()
 
+    public var liveThinking: String {
+        liveStructuredDisplay.reasoning
+    }
+
+    public var liveResponse: String {
+        liveStructuredDisplay.response
+    }
+
+    private var liveStructuredDisplay: (reasoning: String, response: String) {
+        if currentReasoning.isEmpty, currentResponse.isEmpty {
+            return ("", "")
+        }
+
+        if !currentReasoning.isEmpty, !currentResponse.isEmpty {
+            return (currentReasoning, currentResponse)
+        }
+
+        if currentReasoning.isEmpty, !currentResponse.isEmpty {
+            let extracted = ThinkingContentExtractor.extractStreaming(from: currentResponse)
+            if extracted.hasThinking {
+                return (extracted.thinking, extracted.mainContent)
+            }
+        }
+
+        return (currentReasoning, currentResponse)
+    }
+
     public init(
         agent: Agent,
+        systemPrompt: String = "You are a helpful assistant.",
+        temperature: Double = 0.7,
+        maxTokens: Int = 8192,
         persistence: SessionPersistence? = nil
     ) {
         self.agent = agent
+        self.systemPrompt = systemPrompt
+        self.temperature = temperature
+        self.maxTokens = maxTokens
         self.persistence = persistence
     }
 
@@ -35,11 +79,17 @@ public final class AgentViewModel {
         currentToolName = nil
         abortSignal = AbortSignal()
 
-        let userMsg = Message(role: .user, content: [.text(TextContent(text: text))])
-        messages.append(userMsg)
-
         streamTask = Task { [weak self] in
             guard let self else { return }
+            // Propagate current ViewModel settings into the Agent before each run so
+            // that settings (temperature, maxTokens, systemPrompt) are always in sync
+            // with what the Agent actually sends.
+            let currentConfig = AgentConfig(
+                systemPrompt: systemPrompt.isEmpty ? nil : systemPrompt,
+                temperature: temperature,
+                maxTokens: maxTokens
+            )
+            await agent.applyConfig(currentConfig)
             do {
                 for try await event in agent.run(input: text, abort: abortSignal) {
                     if Task.isCancelled { break }
@@ -64,6 +114,7 @@ public final class AgentViewModel {
         streamTask?.cancel()
         streamTask = nil
         isStreaming = false
+        streamingMessageID = nil
     }
 
     public func clear() {
@@ -73,21 +124,44 @@ public final class AgentViewModel {
         currentResponse = ""
         currentToolName = nil
         lastError = nil
+        streamingMessageID = nil
+    }
+
+    public func restoreSession(id: UUID, messages: [Message]) {
+        stop()
+        sessionID = id
+        self.messages = messages
+        currentReasoning = ""
+        currentResponse = ""
+        currentToolName = nil
+        lastError = nil
+        streamingMessageID = nil
     }
 
     private func handleEvent(_ event: AgentEvent) {
         switch event {
         case let .messageStart(msg):
             messages.append(msg)
+            if msg.role == .assistant {
+                streamingMessageID = msg.id
+            }
+            updateStreamingState(from: msg)
         case let .messageUpdate(msg):
             for (idx, existing) in messages.enumerated() where existing.id == msg.id {
                 messages[idx] = msg
+                updateStreamingState(from: msg)
                 break
             }
         case let .messageEnd(msg):
             for (idx, existing) in messages.enumerated() where existing.id == msg.id {
                 messages[idx] = msg
+                updateStreamingState(from: msg)
                 break
+            }
+            if msg.role == .assistant {
+                streamingMessageID = nil
+                currentReasoning = ""
+                currentResponse = ""
             }
         case let .toolExecutionStart(_, name):
             currentToolName = name
@@ -98,6 +172,21 @@ public final class AgentViewModel {
         default:
             break
         }
+    }
+
+    private func updateStreamingState(from message: Message) {
+        guard message.role == .assistant else { return }
+        let newReasoning = message.content.compactMap { block in
+            if case let .thinking(content) = block { return content.thinking }
+            return nil
+        }.joined(separator: "")
+        let newResponse = message.content.compactMap { block in
+            if case let .text(content) = block { return content.text }
+            return nil
+        }.joined(separator: "")
+
+        currentReasoning = newReasoning
+        currentResponse = newResponse
     }
 
     private func saveToPersistence() {

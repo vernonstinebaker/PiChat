@@ -31,6 +31,14 @@ struct IntegrationTests {
         #expect(!models.isEmpty, "Server should have at least one model")
     }
 
+    /// Pick the first MLX (local) model from the list so we don't accidentally hit a
+    /// remote/proxied model that may return 404 or time out in CI.
+    private func firstLocalModel(from models: [String]) -> String? {
+        models.first(where: { $0.contains("mlx") || $0.contains("MLX") })
+            ?? models.first(where: { $0.contains("lmstudio") })
+            ?? models.first
+    }
+
     @Test
     func chatCompletionWithValidModel() async throws {
         guard
@@ -42,8 +50,8 @@ struct IntegrationTests {
         }
         struct Model: Decodable { let id: String }
         let decoded = try JSONDecoder().decode(Response.self, from: modelsData)
-        let models = decoded.data ?? decoded.models ?? []
-        guard let modelID = models.first?.id else { return }
+        let allModels = decoded.data ?? decoded.models ?? []
+        guard let modelID = firstLocalModel(from: allModels.map(\.id)) else { return }
 
         let provider = try MLXProvider(baseURL: #require(URL(string: Self.serverURL)))
         let request = ChatCompletionRequest(
@@ -52,11 +60,11 @@ struct IntegrationTests {
             maxTokens: 50
         )
 
-        var receivedContent = false
+        var receivedOutput = false
         do {
             for try await chunk in provider.stream(request) {
-                if chunk.deltaContent != nil {
-                    receivedContent = true
+                if chunk.deltaContent != nil || chunk.deltaReasoning != nil {
+                    receivedOutput = true
                     break
                 }
             }
@@ -64,7 +72,7 @@ struct IntegrationTests {
             Issue.record("Stream failed: \(error)")
         }
 
-        #expect(receivedContent, "Should receive content from model")
+        #expect(receivedOutput, "Should receive content or reasoning from model")
     }
 
     @Test
@@ -78,8 +86,8 @@ struct IntegrationTests {
         }
         struct Model: Decodable { let id: String }
         let decoded = try JSONDecoder().decode(Response.self, from: modelsData)
-        let models = decoded.data ?? decoded.models ?? []
-        guard let modelID = models.first?.id else { return }
+        let allModels = decoded.data ?? decoded.models ?? []
+        guard let modelID = firstLocalModel(from: allModels.map(\.id)) else { return }
 
         let tools = ToolRegistry(tools: [ReadTool()])
         let provider = try MLXProvider(baseURL: #require(URL(string: Self.serverURL)))

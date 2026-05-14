@@ -5,20 +5,20 @@ public struct PersistedSessionConfig: Codable, Sendable, Equatable {
     public var provider: String
     public var temperature: Double
     public var maxTokens: Int
-    public var includeReasoning: Bool
+    public var thinkingEnabled: Bool
 
     public init(
         model: String,
         provider: String,
         temperature: Double = 0.7,
         maxTokens: Int = 4096,
-        includeReasoning: Bool = false
+        thinkingEnabled: Bool = false
     ) {
         self.model = model
         self.provider = provider
         self.temperature = temperature
         self.maxTokens = maxTokens
-        self.includeReasoning = includeReasoning
+        self.thinkingEnabled = thinkingEnabled
     }
 }
 

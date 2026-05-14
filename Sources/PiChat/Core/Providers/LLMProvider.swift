@@ -49,14 +49,14 @@ public struct ChatCompletionRequest: Codable, Sendable {
     public var maxTokens: Int?
     public var temperature: Double?
     public var stream: Bool?
-    public var includeReasoning: Bool?
+    public var thinkingEnabled: Bool?
     public var tools: [ToolDefinition]?
     public var toolChoice: String?
 
     enum CodingKeys: String, CodingKey {
         case model, messages, stream, temperature, tools
         case maxTokens = "max_tokens"
-        case includeReasoning = "include_reasoning"
+        case thinkingEnabled = "include_reasoning"
         case toolChoice = "tool_choice"
     }
 
@@ -66,7 +66,7 @@ public struct ChatCompletionRequest: Codable, Sendable {
         maxTokens: Int? = nil,
         temperature: Double? = nil,
         stream: Bool? = nil,
-        includeReasoning: Bool? = nil,
+        thinkingEnabled: Bool? = nil,
         tools: [ToolDefinition]? = nil,
         toolChoice: String? = nil
     ) {
@@ -75,7 +75,7 @@ public struct ChatCompletionRequest: Codable, Sendable {
         self.maxTokens = maxTokens
         self.temperature = temperature
         self.stream = stream
-        self.includeReasoning = includeReasoning
+        self.thinkingEnabled = thinkingEnabled
         self.tools = tools
         self.toolChoice = toolChoice
     }

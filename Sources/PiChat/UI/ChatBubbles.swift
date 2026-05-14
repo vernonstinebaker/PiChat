@@ -33,126 +33,108 @@ struct ModelPickerView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var searchText: String = ""
+    @State private var showLocal = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("Select Model")
-                    .font(.headline)
-                Spacer()
-                Button {
-                    Task { await loadModels() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Select Model")
+                        .font(.headline)
+                        .accessibilityIdentifier("chat.modelPicker.title")
+                    Spacer()
                 }
-                .buttonStyle(.plain)
-                .disabled(isLoading)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            Divider()
+                .padding(.horizontal)
+                .padding(.top, 12)
+                .padding(.bottom, 8)
 
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                    .font(.subheadline)
-                TextField("Search models…", text: $searchText)
-                    .textFieldStyle(.plain)
-                if !searchText.isEmpty {
-                    Button { searchText = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                if !localModels.isEmpty || !remoteModels.isEmpty {
+                    Picker("Source", selection: $showLocal) {
+                        Text("Local (\(localModels.count))").tag(true)
+                        Text("Remote (\(remoteModels.count))").tag(false)
                     }
-                    .buttonStyle(.plain)
+                    .pickerStyle(.segmented)
+                    .padding()
                 }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color.secondary.opacity(0.06))
-            Divider()
 
-            Group {
-                if isLoading {
-                    ProgressView("Loading models…")
+                Group {
+                    if isLoading {
+                        ProgressView("Loading models…")
+                            .frame(maxWidth: .infinity, minHeight: 200)
+                    } else if let errorMessage {
+                        VStack(spacing: 12) {
+                            Text("Error loading models")
+                                .font(.subheadline)
+                            Text(errorMessage)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button("Retry") {
+                                Task { await loadModels() }
+                            }
+                        }
                         .frame(maxWidth: .infinity, minHeight: 200)
-                } else if let errorMessage {
-                    VStack(spacing: 12) {
-                        Text("Error loading models")
-                            .font(.subheadline)
-                        Text(errorMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Retry") {
-                            Task { await loadModels() }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 200)
-                } else {
-                    let sortedLocal = modelPreferences.sorted(localModels)
-                    let sortedRemote = modelPreferences.sorted(remoteModels)
-                    let localFavorites = sortedLocal.filter { modelPreferences.isFavorite($0) }
-                    let remoteFavorites = sortedRemote.filter { modelPreferences.isFavorite($0) }
+                    } else {
+                        List {
+                            let models = currentModels
+                            let filtered = filteredModels(from: models)
 
-                    List(selection: $modelName) {
-                        if searchText.isEmpty {
-                            if !localFavorites.isEmpty || !remoteFavorites.isEmpty {
-                                Section("Favorites") {
-                                    ForEach(localFavorites, id: \.self) { model in
-                                        favoriteRow(model)
-                                    }
-                                    ForEach(remoteFavorites, id: \.self) { model in
-                                        favoriteRow(model)
+                            if filtered.isEmpty {
+                                ContentUnavailableView.search(text: searchText)
+                            } else {
+                                let favorites = filtered.filter { modelPreferences.isFavorite($0) }
+                                let others = filtered.filter { !modelPreferences.isFavorite($0) }
+
+                                if searchText.isEmpty, !favorites.isEmpty {
+                                    Section("Favorites") {
+                                        ForEach(favorites, id: \.self) { model in
+                                            modelRow(model, isLocal: showLocal)
+                                                .contextMenu { favoriteMenu(model) }
+                                        }
                                     }
                                 }
-                            }
 
-                            if !sortedLocal.isEmpty {
-                                Section("Local") {
-                                    ForEach(sortedLocal, id: \.self) { model in
-                                        modelRow(model, isLocal: true)
+                                Section(searchText.isEmpty ? (showLocal ? "Local" : "Remote") : "Matches") {
+                                    ForEach(others, id: \.self) { model in
+                                        modelRow(model, isLocal: showLocal)
                                             .contextMenu { favoriteMenu(model) }
                                     }
                                 }
                             }
 
-                            if !sortedRemote.isEmpty {
-                                Section("Remote") {
-                                    ForEach(sortedRemote, id: \.self) { model in
-                                        modelRow(model, isLocal: false)
-                                            .contextMenu { favoriteMenu(model) }
-                                    }
-                                }
-                            }
-                        } else {
-                            let filtered = (sortedLocal + sortedRemote).filter {
-                                $0.localizedCaseInsensitiveContains(searchText)
-                            }
-                            if !filtered.isEmpty {
-                                Section("Matches") {
-                                    ForEach(filtered, id: \.self) { model in
-                                        modelRow(model, isLocal: false)
-                                            .contextMenu { favoriteMenu(model) }
-                                    }
-                                }
-                            }
-                        }
-
-                        Section("Custom") {
-                            HStack {
-                                TextField("Enter model id…", text: $customModel)
-                                    .textFieldStyle(.plain)
-                                Button("Use") {
-                                    if !customModel.isEmpty {
+                            Section("Custom") {
+                                HStack {
+                                    TextField("Enter model id…", text: $customModel)
+                                        .textFieldStyle(.plain)
+                                    Button("Use") {
+                                        guard !customModel.isEmpty else { return }
                                         modelName = customModel
                                         dismiss()
                                     }
+                                    .disabled(customModel.isEmpty)
                                 }
-                                .disabled(customModel.isEmpty)
                             }
                         }
+                        .listStyle(.inset)
+                        .accessibilityIdentifier("chat.modelPicker.list")
                     }
-                    .listStyle(.inset)
+                }
+            }
+            .navigationTitle("Select Model")
+            .searchable(text: $searchText, prompt: "Search models...")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .accessibilityIdentifier("chat.modelPicker.cancel")
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task { await loadModels() }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading)
+                    .accessibilityIdentifier("chat.modelPicker.refresh")
                 }
             }
         }
@@ -161,15 +143,15 @@ struct ModelPickerView: View {
         }
     }
 
-    private func favoriteRow(_ model: String) -> some View {
-        modelRow(model, isLocal: false)
-            .contextMenu {
-                Button {
-                    modelPreferences.toggleFavorite(modelID: model)
-                } label: {
-                    Label("Remove Favorite", systemImage: "star.slash")
-                }
-            }
+    private var currentModels: [String] {
+        modelPreferences.sorted(showLocal ? localModels : remoteModels)
+    }
+
+    private func filteredModels(from models: [String]) -> [String] {
+        guard !searchText.isEmpty else { return models }
+        return models.filter {
+            $0.localizedCaseInsensitiveContains(searchText)
+        }
     }
 
     private func favoriteMenu(_ model: String) -> some View {
@@ -184,33 +166,40 @@ struct ModelPickerView: View {
     }
 
     private func modelRow(_ model: String, isLocal: Bool) -> some View {
-        HStack {
-            if isLocal {
-                Image(systemName: "desktopcomputer")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        Button {
+            modelName = model
+            dismiss()
+        } label: {
+            HStack {
+                if isLocal {
+                    Image(systemName: "desktopcomputer")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shortModelName(model))
+                        .font(.subheadline)
+                        .foregroundStyle(.primary)
+                    Text(model)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                if modelPreferences.isFavorite(model) {
+                    Image(systemName: "star.fill")
+                        .font(.caption)
+                        .foregroundStyle(.yellow)
+                }
+                if model == modelName {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                }
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(shortModelName(model))
-                    .font(.subheadline)
-                Text(model)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            if modelPreferences.isFavorite(model) {
-                Image(systemName: "star.fill")
-                    .font(.caption)
-                    .foregroundStyle(.yellow)
-            }
-            if model == modelName {
-                Image(systemName: "checkmark")
-                    .foregroundStyle(Color.accentColor)
-            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
     }
 
     private func shortModelName(_ id: String) -> String {
@@ -231,6 +220,9 @@ struct ModelPickerView: View {
 
             if modelName.isEmpty, !localModels.isEmpty {
                 modelName = localModels[0]
+            }
+            if !modelName.isEmpty, remoteModels.contains(modelName), !localModels.contains(modelName) {
+                showLocal = false
             }
         } catch {
             let combined = try? await fetchModels(path: "/v1/models")
@@ -281,17 +273,115 @@ struct LiveThinkingBubble: View {
             }
             .foregroundStyle(.secondary)
 
-            Text(content)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
+            if content.isEmpty {
+                HStack(spacing: 8) {
+                    TypingIndicatorView()
+                    Text("Waiting for the model...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 .padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
+            } else {
+                Text(content)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("chat.thinkingBubble")
+    }
+}
+
+struct LiveThinkingDoneRow: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "brain")
+                .font(.caption)
+            Text("Thinking")
+                .font(.caption)
+                .fontWeight(.medium)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(.regularMaterial.opacity(0.5), in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct StreamingBubble: View {
+    let content: String
+
+    var body: some View {
+        Text(content)
+            .font(.subheadline)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .foregroundStyle(.primary)
+    }
+}
+
+struct LiveStructuredBubble: View {
+    let reasoning: String
+    let content: String
+    var isThinkingModel: Bool = false
+
+    /// Show thinking bubble when:
+    /// (a) we have reasoning content, OR
+    /// (b) nothing received yet (waiting state), OR
+    /// (c) thinking model + content-only state (pre-inversion: backend sends thinking via content first)
+    private var showThinkingBubble: Bool {
+        !reasoning.isEmpty || content.isEmpty || (isThinkingModel && reasoning.isEmpty && !content.isEmpty)
+    }
+
+    /// In pre-inversion state the thinking text lives in `content`; otherwise use `reasoning`.
+    private var thinkingBubbleContent: String {
+        isThinkingModel && reasoning.isEmpty && !content.isEmpty ? content : reasoning
+    }
+
+    /// Show the response bubble only once actual response text is separate from thinking text.
+    private var showResponseBubble: Bool {
+        !content.isEmpty && (!isThinkingModel || !reasoning.isEmpty)
+    }
+
+    /// Thinking text is present AND response has started streaming — collapse to compact row.
+    private var responseHasStarted: Bool {
+        !reasoning.isEmpty && !content.isEmpty
+    }
+
+    var body: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                if showThinkingBubble {
+                    if responseHasStarted {
+                        LiveThinkingDoneRow()
+                            .transition(.opacity)
+                    } else {
+                        LiveThinkingBubble(content: thinkingBubbleContent)
+                            .transition(.opacity)
+                    }
+                }
+
+                if showResponseBubble {
+                    StreamingBubble(content: content)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: responseHasStarted)
+
+            Spacer(minLength: 40)
+        }
     }
 }
 
@@ -364,6 +454,7 @@ struct ThinkingBubble: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("chat.thinkingToggle")
                 } else {
                     Image(systemName: "brain")
                         .font(.caption)
@@ -388,12 +479,14 @@ struct ThinkingBubble: View {
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.opacity)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("chat.thinkingBubble")
     }
 }
 

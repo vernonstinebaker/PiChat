@@ -2,6 +2,12 @@ import Foundation
 
 public struct ModelFormatConfig: Sendable {
     public let supportsReasoningContent: Bool
+    /// When true, `include_reasoning: true` must always be sent regardless of the user toggle.
+    /// Without it, GLM-4 outputs its entire thinking chain as the `content` response and never
+    /// emits a clean answer token — the model describes what it will say inside the chain but
+    /// never says it. `include_reasoning: true` causes GLM to emit the clean answer separately
+    /// via `reasoning_content`, which `invertChannels` then routes to the response bubble.
+    public let requiresReasoningContent: Bool
     public let toolCallStrategy: ToolCallParsingStrategy
 
     public static func detect(for modelID: String) -> ModelFormatConfig {
@@ -10,29 +16,34 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("phi-4") || lower.contains("phi4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
+                requiresReasoningContent: false,
                 toolCallStrategy: NativeToolCallStrategy()
             )
         }
         if lower.contains("qwen3.") || lower.contains("qwen3-") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
+                requiresReasoningContent: false,
                 toolCallStrategy: NativeToolCallStrategy()
             )
         }
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
+                requiresReasoningContent: true,  // answer arrives via reasoning_content (inverted)
                 toolCallStrategy: XMLToolCallStrategy()
             )
         }
         if lower.contains("gemma") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
+                requiresReasoningContent: false,
                 toolCallStrategy: XMLToolCallStrategy()
             )
         }
         return ModelFormatConfig(
             supportsReasoningContent: false,
+            requiresReasoningContent: false,
             toolCallStrategy: XMLToolCallStrategy()
         )
     }

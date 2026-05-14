@@ -29,7 +29,7 @@ struct LiveModelTests {
             model: model,
             messages: [ChatMessage(role: "user", content: "What is 2+2? Think step by step.")],
             maxTokens: 200,
-            includeReasoning: true
+            thinkingEnabled: true
         )
         var content = ""
         var reasoning = ""
@@ -100,7 +100,7 @@ struct LiveModelTests {
             model: model,
             messages: [ChatMessage(role: "user", content: "Think step by step: what is 15 * 7?")],
             maxTokens: 300,
-            includeReasoning: true
+            thinkingEnabled: true
         )
         var content = ""
         var reasoning = ""

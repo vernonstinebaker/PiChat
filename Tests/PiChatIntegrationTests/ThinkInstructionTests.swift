@@ -17,7 +17,7 @@ struct ThinkInstructionTests {
                 ChatMessage(role: "user", content: "Hello!")
             ],
             maxTokens: 200,
-            includeReasoning: false
+            thinkingEnabled: false
         )
 
         var content = ""

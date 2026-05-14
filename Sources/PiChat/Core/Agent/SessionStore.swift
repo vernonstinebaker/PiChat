@@ -67,7 +67,7 @@ public struct SessionData: Codable, Sendable {
     public var updatedAt: Double
     public var messages: [MessageData]
     public var selectedModel: String
-    public var includeReasoning: Bool
+    public var thinkingEnabled: Bool
     public var temperature: Double
     public var maxTokens: Int
 
@@ -78,7 +78,7 @@ public struct SessionData: Codable, Sendable {
         updatedAt: Double,
         messages: [MessageData],
         selectedModel: String,
-        includeReasoning: Bool,
+        thinkingEnabled: Bool,
         temperature: Double,
         maxTokens: Int
     ) {
@@ -88,7 +88,7 @@ public struct SessionData: Codable, Sendable {
         self.updatedAt = updatedAt
         self.messages = messages
         self.selectedModel = selectedModel
-        self.includeReasoning = includeReasoning
+        self.thinkingEnabled = thinkingEnabled
         self.temperature = temperature
         self.maxTokens = maxTokens
     }
@@ -148,7 +148,7 @@ public extension AgentSession {
             updatedAt: updatedAt.timeIntervalSince1970,
             messages: viewModel.messages.map(MessageData.init),
             selectedModel: viewModel.selectedModel,
-            includeReasoning: viewModel.includeReasoning,
+            thinkingEnabled: false,
             temperature: viewModel.temperature,
             maxTokens: viewModel.maxTokens
         )
@@ -158,7 +158,7 @@ public extension AgentSession {
         createdAt = Date(timeIntervalSince1970: data.createdAt)
         updatedAt = Date(timeIntervalSince1970: data.updatedAt)
         viewModel.selectedModel = data.selectedModel
-        viewModel.includeReasoning = data.includeReasoning
+        // data.thinkingEnabled is kept in SessionData for Codable backward-compat but ignored at runtime
         viewModel.temperature = data.temperature
         viewModel.maxTokens = data.maxTokens
         for msg in data.messages {

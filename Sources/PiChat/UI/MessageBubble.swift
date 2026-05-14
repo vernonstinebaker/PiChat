@@ -4,6 +4,40 @@ import SwiftUI
 struct MessageBubble: View {
     let message: Message
 
+    private var assistantDisplay: (reasoning: String?, response: String, extras: [MessageContent]) {
+        var explicitReasoning = ""
+        var response = ""
+        var extras: [MessageContent] = []
+
+        for block in message.content {
+            switch block {
+            case let .thinking(thinking):
+                explicitReasoning += thinking.thinking
+            case let .text(text):
+                response += text.text
+            default:
+                extras.append(block)
+            }
+        }
+
+        if explicitReasoning.isEmpty {
+            let extracted = ThinkingContentExtractor.extract(from: response)
+            if extracted.hasThinking {
+                return (
+                    reasoning: extracted.thinking,
+                    response: extracted.mainContent,
+                    extras: extras
+                )
+            }
+        }
+
+        return (
+            reasoning: explicitReasoning.isEmpty ? nil : explicitReasoning,
+            response: response,
+            extras: extras
+        )
+    }
+
     var body: some View {
         HStack(alignment: .top) {
             if message.role == .user {
@@ -11,8 +45,28 @@ struct MessageBubble: View {
             }
 
             VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 4) {
-                ForEach(Array(message.content.enumerated()), id: \.offset) { _, block in
-                    contentBlockView(block)
+                if message.role == .assistant {
+                    let display = assistantDisplay
+
+                    if let reasoning = display.reasoning {
+                        ThinkingBubble(
+                            content: reasoning,
+                            copyText: reasoning,
+                            collapsible: !display.response.isEmpty
+                        )
+                    }
+
+                    if !display.response.isEmpty {
+                        AssistantTextBubble(text: display.response)
+                    }
+
+                    ForEach(Array(display.extras.enumerated()), id: \.offset) { _, block in
+                        contentBlockView(block)
+                    }
+                } else {
+                    ForEach(Array(message.content.enumerated()), id: \.offset) { _, block in
+                        contentBlockView(block)
+                    }
                 }
             }
 
@@ -28,8 +82,6 @@ struct MessageBubble: View {
         case let .text(text):
             if message.role == .user {
                 UserTextBubble(text: text.text)
-            } else {
-                AssistantTextBubble(text: text.text)
             }
         case let .thinking(thinking):
             ThinkingBubble(
