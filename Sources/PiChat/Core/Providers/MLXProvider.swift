@@ -10,7 +10,7 @@ public final class MLXProvider: LLMProvider, @unchecked Sendable {
 
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
-            c.timeoutIntervalForRequest = 120
+            c.timeoutIntervalForRequest = 300
             c.timeoutIntervalForResource = 600
             return c
         }()
