@@ -56,20 +56,10 @@ struct AgentChatView: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
-                    inspectorPane = .trace
-                    showChatSettings = true
-                } label: {
-                    Image(systemName: "list.bullet.rectangle")
-                }
-                .disabled(viewModel == nil)
-                .accessibilityLabel("Agent Trace")
-            }
-            ToolbarItem(placement: .primaryAction) {
-                Button {
                     inspectorPane = .parameters
                     showChatSettings = true
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
+                    Image(systemName: "gearshape")
                 }
                 .disabled(viewModel == nil)
                 .accessibilityLabel("Chat Settings")
