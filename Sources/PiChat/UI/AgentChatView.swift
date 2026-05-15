@@ -10,6 +10,7 @@ struct AgentChatView: View {
     @State private var showModelPicker = false
     @State private var showChatSettings = false
     @State private var showFolderPicker = false
+    @State private var inspectorPane: InspectorPane = .parameters
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,12 +50,23 @@ struct AgentChatView: View {
         }
         .inspector(isPresented: $showChatSettings) {
             if let viewModel {
-                ChatSettingsSheet(viewModel: viewModel)
+                ChatSettingsSheet(viewModel: viewModel, selectedPane: $inspectorPane)
             }
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
+                    inspectorPane = .trace
+                    showChatSettings = true
+                } label: {
+                    Image(systemName: "list.bullet.rectangle")
+                }
+                .disabled(viewModel == nil)
+                .accessibilityLabel("Agent Trace")
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    inspectorPane = .parameters
                     showChatSettings = true
                 } label: {
                     Image(systemName: "slider.horizontal.3")
