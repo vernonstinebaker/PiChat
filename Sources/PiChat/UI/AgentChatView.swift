@@ -47,10 +47,9 @@ struct AgentChatView: View {
             )
             .frame(width: 340, height: 440)
         }
-        .sheet(isPresented: $showChatSettings) {
+        .inspector(isPresented: $showChatSettings) {
             if let viewModel {
                 ChatSettingsSheet(viewModel: viewModel)
-                    .frame(minWidth: 400, minHeight: 350)
             }
         }
         .toolbar {
@@ -257,19 +256,6 @@ struct AgentChatView: View {
             }
 
             HStack {
-                Button {
-                    showChatSettings = true
-                } label: {
-                    Label("Settings", systemImage: "slider.horizontal.3")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color.secondary.opacity(0.08), in: Capsule())
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("Settings")
-
                 Button {
                     showFolderPicker = true
                 } label: {
