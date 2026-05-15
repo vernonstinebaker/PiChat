@@ -44,4 +44,32 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
         #expect(!format.supportsReasoningContent, "Qwen3.6 on this server does not use reasoning_content API channel")
     }
+
+    @Test @MainActor
+    func kimiModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "moonshotai/Kimi-K2-Instruct")
+        #expect(format.supportsReasoningContent, "Kimi routes thinking via reasoning_content channel")
+        #expect(format.requiresReasoningContent, "Kimi requires include_reasoning: true to split thinking from answer")
+    }
+
+    @Test @MainActor
+    func deepseekR1ModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-R1")
+        #expect(format.supportsReasoningContent, "DeepSeek-R1 emits reasoning_content when include_reasoning is set")
+        #expect(format.requiresReasoningContent, "DeepSeek-R1 requires include_reasoning: true")
+    }
+
+    @Test @MainActor
+    func deepseekV4ModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Pro")
+        #expect(format.supportsReasoningContent, "DeepSeek-V4 emits reasoning_content when include_reasoning is set")
+        #expect(format.requiresReasoningContent, "DeepSeek-V4 requires include_reasoning: true")
+    }
+
+    @Test @MainActor
+    func unknownModelDefaultsToNoReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
+        #expect(!format.supportsReasoningContent, "Unknown model should default to no reasoning_content support")
+        #expect(!format.requiresReasoningContent, "Unknown model should not require include_reasoning")
+    }
 }
