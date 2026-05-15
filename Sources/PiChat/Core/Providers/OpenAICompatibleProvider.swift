@@ -9,6 +9,8 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
     public init(
         baseURL: URL,
         authToken: String? = nil,
+        timeoutIntervalForRequest: TimeInterval = 60,
+        timeoutIntervalForResource: TimeInterval = 300,
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.baseURL = baseURL
@@ -16,8 +18,8 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
 
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
-            c.timeoutIntervalForRequest = 30
-            c.timeoutIntervalForResource = 300
+            c.timeoutIntervalForRequest = timeoutIntervalForRequest
+            c.timeoutIntervalForResource = timeoutIntervalForResource
             return c
         }()
         session = URLSession(configuration: config)

@@ -9,6 +9,7 @@ public final class AppState {
     public var modelName: String = ""
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
+    public var requestTimeout: Double = 60.0
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
     private let defaultSystemPrompt = "You are a helpful assistant."
@@ -45,7 +46,10 @@ public final class AppState {
     }
 
     public func makeProvider() -> any LLMProvider {
-        MLXProvider(baseURL: URL(string: providerBaseURL)!)
+        MLXProvider(
+            baseURL: URL(string: providerBaseURL)!,
+            timeoutIntervalForRequest: requestTimeout
+        )
     }
 
     public func makeAgentService(for modelID: String = "") -> AgentService {
@@ -72,7 +76,8 @@ public final class AppState {
             api: "openai-completions",
             modelID: modelID,
             baseURL: URL(string: providerBaseURL)!,
-            authToken: nil
+            authToken: nil,
+            timeoutIntervalForRequest: requestTimeout
         )
     }
 
@@ -229,6 +234,7 @@ public final class AppState {
         UserDefaults.standard.set(modelName, forKey: "modelName")
         UserDefaults.standard.set(temperature, forKey: "temperature")
         UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
+        UserDefaults.standard.set(requestTimeout, forKey: "requestTimeout")
         UserDefaults.standard.set(projectFolderURL?.path, forKey: "projectFolderPath")
     }
 
@@ -239,6 +245,8 @@ public final class AppState {
         if temperature == 0 { temperature = 0.7 }
         maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
+        requestTimeout = UserDefaults.standard.double(forKey: "requestTimeout")
+        if requestTimeout == 0 { requestTimeout = 60.0 }
         if
             let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
             !projectFolderPath.isEmpty

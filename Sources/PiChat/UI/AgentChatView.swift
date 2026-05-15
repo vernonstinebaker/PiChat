@@ -8,7 +8,7 @@ struct AgentChatView: View {
     @State private var currentSessionID: UUID?
     @State private var inputText = ""
     @State private var showModelPicker = false
-    @State private var showToolsSheet = false
+    @State private var showChatSettings = false
     @State private var showFolderPicker = false
 
     var body: some View {
@@ -47,11 +47,21 @@ struct AgentChatView: View {
             )
             .frame(width: 340, height: 440)
         }
-        .sheet(isPresented: $showToolsSheet) {
+        .sheet(isPresented: $showChatSettings) {
             if let viewModel {
-                ChatToolsSheet(viewModel: viewModel)
-                    .environment(appState)
-                    .frame(minWidth: 460, minHeight: 360)
+                ChatSettingsSheet(viewModel: viewModel)
+                    .frame(minWidth: 400, minHeight: 350)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showChatSettings = true
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                }
+                .disabled(viewModel == nil)
+                .accessibilityLabel("Chat Settings")
             }
         }
     }
@@ -248,7 +258,7 @@ struct AgentChatView: View {
 
             HStack {
                 Button {
-                    showToolsSheet = true
+                    showChatSettings = true
                 } label: {
                     Label("Settings", systemImage: "slider.horizontal.3")
                         .font(.caption.weight(.medium))
@@ -393,69 +403,4 @@ struct AgentChatView: View {
     }
 }
 
-private struct ChatToolsSheet: View {
-    @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
-    let viewModel: AgentViewModel
 
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("System Prompt") {
-                    TextField("System prompt...", text: Binding(
-                        get: { viewModel.systemPrompt },
-                        set: { viewModel.systemPrompt = $0 }
-                    ), axis: .vertical)
-                        .lineLimit(3 ... 6)
-                }
-
-                Section("Parameters") {
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text("Temperature")
-                            Spacer()
-                            Text(String(format: "%.1f", viewModel.temperature))
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: Binding(
-                            get: { viewModel.temperature },
-                            set: {
-                                viewModel.temperature = $0
-                                appState.temperature = $0
-                                appState.saveSettings()
-                            }
-                        ), in: 0 ... 2, step: 0.1)
-                    }
-
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text("Max Tokens")
-                            Spacer()
-                            Text("\(viewModel.maxTokens)")
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                        Slider(value: Binding(
-                            get: { Double(viewModel.maxTokens) },
-                            set: {
-                                let value = Int($0)
-                                viewModel.maxTokens = value
-                                appState.maxTokens = value
-                                appState.saveSettings()
-                            }
-                        ), in: 512 ... 32768, step: 512)
-                    }
-                }
-            }
-            .navigationTitle("Chat Settings")
-            .accessibilityIdentifier("chat.toolsSheet")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                        .accessibilityIdentifier("chat.tools.done")
-                }
-            }
-        }
-    }
-}

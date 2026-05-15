@@ -17,6 +17,13 @@ public struct PiChatApp: App {
         }
         .windowStyle(.titleBar)
         .defaultSize(width: 900, height: 600)
+        
+        #if os(macOS)
+        Settings {
+            SettingsView()
+                .environment(appState)
+        }
+        #endif
     }
 
     private func applyStoredColorScheme() {

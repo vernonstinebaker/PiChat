@@ -16,7 +16,9 @@ public final class OpenAIProvider: Provider {
         api: String = "openai-completions",
         modelID: String,
         baseURL: URL,
-        authToken: String? = nil
+        authToken: String? = nil,
+        timeoutIntervalForRequest: TimeInterval = 60,
+        timeoutIntervalForResource: TimeInterval = 300
     ) {
         self.name = name
         self.api = api
@@ -24,8 +26,8 @@ public final class OpenAIProvider: Provider {
         self.baseURL = baseURL
         self.authToken = authToken
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
-        config.timeoutIntervalForResource = 300
+        config.timeoutIntervalForRequest = timeoutIntervalForRequest
+        config.timeoutIntervalForResource = timeoutIntervalForResource
         session = URLSession(configuration: config)
     }
 
