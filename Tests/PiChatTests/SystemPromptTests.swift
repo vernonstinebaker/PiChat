@@ -67,6 +67,15 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
+    func deepseekV4FlashModelDoesNotRequireReasoningContent() {
+        // SiliconFlow DeepSeek-V4-Flash returns zero reasoning_content chunks
+        // even with include_reasoning: true — treat it like a standard model.
+        let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Flash")
+        #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash has no reasoning_content channel")
+        #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash must not receive include_reasoning: true")
+    }
+
+    @Test @MainActor
     func unknownModelDefaultsToNoReasoningContent() {
         let format = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
         #expect(!format.supportsReasoningContent, "Unknown model should default to no reasoning_content support")

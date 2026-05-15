@@ -301,7 +301,6 @@ struct LiveThinkingBubble: View {
     }
 }
 
-
 struct StreamingBubble: View {
     let content: String
 

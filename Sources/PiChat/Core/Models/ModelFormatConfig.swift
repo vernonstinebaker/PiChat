@@ -31,7 +31,7 @@ public struct ModelFormatConfig: Sendable {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
                 requiresReasoningContent: true, // answer arrives via reasoning_content (inverted)
-                toolCallStrategy: XMLToolCallStrategy()
+                toolCallStrategy: NativeToolCallStrategy()
             )
         }
         if lower.contains("kimi") {
@@ -41,8 +41,9 @@ public struct ModelFormatConfig: Sendable {
                 toolCallStrategy: NativeToolCallStrategy()
             )
         }
-        if lower.contains("deepseek-r1") || lower.contains("deepseek/r1")
-            || lower.contains("deepseek-v4") || lower.contains("deepseek/v4")
+        if
+            lower.contains("deepseek-r1") || lower.contains("deepseek/r1")
+            || ((lower.contains("deepseek-v4") || lower.contains("deepseek/v4")) && !lower.contains("flash"))
         {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
