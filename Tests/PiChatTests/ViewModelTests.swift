@@ -251,3 +251,37 @@ final class InvertedDualChannelProvider: Provider {
         }
     }
 }
+
+struct ChatViewModelBuildRequestTests {
+    @MainActor
+    @Test func buildRequestSendsThinkingEnabledForKimi() {
+        let vm = ChatViewModel()
+        vm.selectedModel = "moonshotai/Kimi-K2-Instruct"
+        let req = vm.buildRequest(messages: [])
+        #expect(req.thinkingEnabled == true, "Kimi requires include_reasoning: true")
+    }
+
+    @MainActor
+    @Test func buildRequestSendsThinkingEnabledForDeepSeekR1() {
+        let vm = ChatViewModel()
+        vm.selectedModel = "deepseek-ai/DeepSeek-R1"
+        let req = vm.buildRequest(messages: [])
+        #expect(req.thinkingEnabled == true, "DeepSeek-R1 requires include_reasoning: true")
+    }
+
+    @MainActor
+    @Test func buildRequestSendsThinkingEnabledForDeepSeekV4() {
+        let vm = ChatViewModel()
+        vm.selectedModel = "deepseek-ai/DeepSeek-V4-Pro"
+        let req = vm.buildRequest(messages: [])
+        #expect(req.thinkingEnabled == true, "DeepSeek-V4 requires include_reasoning: true")
+    }
+
+    @MainActor
+    @Test func buildRequestDoesNotSendThinkingEnabledForStandardModel() {
+        let vm = ChatViewModel()
+        vm.selectedModel = "meta-llama/Llama-3-8B-Instruct"
+        let req = vm.buildRequest(messages: [])
+        #expect(req.thinkingEnabled != true, "Standard models must not send include_reasoning")
+    }
+}

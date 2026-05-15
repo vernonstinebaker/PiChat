@@ -34,6 +34,22 @@ public struct ModelFormatConfig: Sendable {
                 toolCallStrategy: XMLToolCallStrategy()
             )
         }
+        if lower.contains("kimi") {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: true,
+                toolCallStrategy: NativeToolCallStrategy()
+            )
+        }
+        if lower.contains("deepseek-r1") || lower.contains("deepseek/r1")
+            || lower.contains("deepseek-v4") || lower.contains("deepseek/v4")
+        {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: true,
+                toolCallStrategy: NativeToolCallStrategy()
+            )
+        }
         if lower.contains("gemma") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
