@@ -127,6 +127,7 @@ struct ProviderProtocolTests {
         }
         #expect(!events.isEmpty)
     }
+
 }
 
 // MARK: - OpenAIProvider: double finish_reason regression test
@@ -187,6 +188,65 @@ struct OpenAIProviderFinishReasonTests {
     private static let toolCallsFinishWithoutStreamedCallsNonStreamingBody = """
     {"id":"chatcmpl-test4","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_4","type":"function","function":{"name":"read","arguments":"{\\"filePath\\":\\"/tmp/Package.swift\\"}"}}]}}]}
     """
+
+    @Test func assistantToolOnlyMessagesEncodeNullContentInFollowUpRequest() async throws {
+        let baseURL = URL(string: "http://mock-host/request-body")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"object":"chat.completion.chunk","id":"test5","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"done"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        MockSSEURLProtocol.capturedRequestBodies = [:]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        let messages = [
+            Message(role: .user, content: [.text(TextContent(text: "Use a tool"))]),
+            Message(
+                role: .assistant,
+                content: [.toolCall(ToolCallBlock(
+                    id: "call_1",
+                    name: "echo",
+                    arguments: ["text": .string("hello")]
+                ))]
+            ),
+            Message(
+                role: .tool,
+                content: [.text(TextContent(text: "Echo: hello"))],
+                toolCallID: "call_1",
+                toolName: "echo"
+            )
+        ]
+
+        for try await _ in provider.stream(
+            model: "test-model",
+            messages: messages,
+            tools: [ToolDefinition(
+                name: "echo",
+                description: "Echo text",
+                inputSchema: ["type": .string("object"), "properties": .object([:]), "required": .array([])]
+            )],
+            options: StreamOptions()
+        ) {}
+
+        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
+        let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
+        let jsonMessages = try #require(jsonObject["messages"] as? [[String: Any]])
+        let assistantMessage = try #require(jsonMessages.first(where: { ($0["role"] as? String) == "assistant" }))
+
+        #expect(assistantMessage["content"] is NSNull)
+        let toolCalls = try #require(assistantMessage["tool_calls"] as? [[String: Any]])
+        #expect(toolCalls.count == 1)
+    }
 
     @Test func toolCallsNotDroppedByTrailingStopChunk() async throws {
         let baseURL = URL(string: "http://mock-host/trailing-stop")!
@@ -360,6 +420,7 @@ private final class MockSSEURLProtocol: URLProtocol {
     // nonisolated(unsafe): test-only maps keyed by absolute URL so parallel tests do not bleed state.
     nonisolated(unsafe) static var streamingBodies: [String: String] = [:]
     nonisolated(unsafe) static var nonStreamingBodies: [String: String?] = [:]
+    nonisolated(unsafe) static var capturedRequestBodies: [String: String] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -368,6 +429,9 @@ private final class MockSSEURLProtocol: URLProtocol {
         let accept = request.value(forHTTPHeaderField: "Accept") ?? ""
         let isNonStreaming = accept == "application/json"
         let key = request.url!.absoluteString
+        if let bodyString = requestBodyString() {
+            MockSSEURLProtocol.capturedRequestBodies[key] = bodyString
+        }
         let body = if isNonStreaming, let nonStreaming = MockSSEURLProtocol.nonStreamingBodies[key] ?? nil {
             nonStreaming
         } else {
@@ -387,6 +451,30 @@ private final class MockSSEURLProtocol: URLProtocol {
     }
 
     override func stopLoading() {}
+
+    private func requestBodyString() -> String? {
+        if let body = request.httpBody {
+            return String(data: body, encoding: .utf8)
+        }
+
+        guard let stream = request.httpBodyStream else { return nil }
+        stream.open()
+        defer { stream.close() }
+
+        let bufferSize = 4096
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+        defer { buffer.deallocate() }
+
+        var data = Data()
+        while stream.hasBytesAvailable {
+            let read = stream.read(buffer, maxLength: bufferSize)
+            guard read > 0 else { break }
+            data.append(buffer, count: read)
+        }
+
+        guard !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
 }
 
 // MARK: - Mock Provider for Testing

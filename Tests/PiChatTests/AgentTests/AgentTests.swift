@@ -276,6 +276,27 @@ struct AgentTests {
         let toolCallBlock = try #require(toolCallBlocks.first)
         #expect(toolCallBlock.name == "zsh")
     }
+
+    @Test func agentDoesNotReplayOldToolCallsOnFollowUpTurn() async throws {
+        let provider = ReplayLoopProvider()
+        let executed = Locked<[String]>([])
+        let zshTool = CustomTool(
+            definition: ToolDefinition(name: "zsh", description: "runs shell")
+        ) { call in
+            await executed.withLock { $0.append(call.argumentsJSON) }
+            return "ok"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [zshTool]),
+            config: AgentConfig(maxToolIterations: 4)
+        )
+
+        for try await _ in agent.run(input: "Inspect project") {}
+
+        let executedArguments = await executed.value
+        #expect(executedArguments.count == 1)
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -419,6 +440,35 @@ final class TextToolCallsMarkupProvider: Provider {
     }
 }
 
+final class ReplayLoopProvider: Provider {
+    let name = "replay-loop"
+    let api = "test"
+    let modelID = "glm-replay-loop"
+    private let turns = Locked(0)
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await turns.next()
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.textDelta(#"<tool>{"name":"zsh","arguments":{"command":"ls"}}</tool>"#))
+                    continuation.yield(.done(finishReason: .stop))
+                } else {
+                    continuation.yield(.textDelta("Done."))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
 actor Locked<Value> {
     private var valueStore: Value
 
@@ -428,6 +478,11 @@ actor Locked<Value> {
 
     func withLock(_ body: (inout Value) -> Void) {
         body(&valueStore)
+    }
+
+    func next() -> Int where Value == Int {
+        valueStore += 1
+        return valueStore
     }
 
     var value: Value { valueStore }

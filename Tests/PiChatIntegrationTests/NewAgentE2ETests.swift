@@ -69,6 +69,34 @@ struct NewAgentE2ETests {
         #expect(finalContent.contains("hello"))
     }
 
+    @Test func agentEmitsSingleFinalAssistantAfterToolTurn() async throws {
+        let provider = MockE2EProvider(responses: [
+            MockStreamResponse(
+                text: "",
+                toolCalls: [ToolCall(id: "c1", name: "echo", argumentsJSON: #"{"text":"hello"}"#)],
+                finishReason: "tool_calls"
+            ),
+            MockStreamResponse(
+                text: "The task has been completed successfully.",
+                toolCalls: [],
+                finishReason: "stop"
+            )
+        ])
+        let registry = ToolRegistry(tools: [MockE2ETool()])
+        let agent = Agent(provider: provider, tools: registry)
+
+        var assistantMessages: [String] = []
+        for try await event in agent.run(input: "Echo hello") {
+            if case let .messageEnd(msg) = event, msg.role == .assistant {
+                assistantMessages.append(msg.contentText)
+            }
+        }
+
+        #expect(assistantMessages.count == 2)
+        #expect(assistantMessages.last == "The task has been completed successfully.")
+        #expect(assistantMessages.filter { $0 == "The task has been completed successfully." }.count == 1)
+    }
+
     @Test func agentStreamsLifecycleEvents() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(text: "Hello", toolCalls: [], finishReason: "stop")

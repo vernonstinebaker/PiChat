@@ -9,9 +9,10 @@ struct ProjectContextTests {
             base: "You are a helpful assistant.",
             projectPath: "/Users/user/MyProject"
         )
-        #expect(prompt.contains("/Users/user/MyProject"))
+        #expect(prompt.contains("Selected project folder: MyProject"))
         #expect(prompt.contains("You are a helpful assistant"))
-        #expect(prompt.contains("working directory"))
+        #expect(prompt.contains("Use this folder as the default location"))
+        #expect(!prompt.contains("Current working directory"))
     }
 
     @Test
@@ -21,7 +22,7 @@ struct ProjectContextTests {
             projectPath: nil
         )
         #expect(prompt == "You are a helpful assistant.")
-        #expect(!prompt.contains("working directory"))
+        #expect(!prompt.contains("Selected project folder"))
     }
 
     @Test

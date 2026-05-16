@@ -83,8 +83,8 @@ struct AppStateFactoryTests {
         // intentionally receives no <think> compatibility hint.
         let prompt = state.agentSystemPrompt(for: "meta-llama/Llama-3-8B-Instruct")
 
-        #expect(prompt.contains("/tmp/MyProject"))
-        #expect(prompt.contains("Current working directory"))
+        #expect(prompt.contains("Selected project folder: MyProject"))
+        #expect(prompt.contains("Use this folder as the default location"))
         #expect(prompt.contains("<think>brief reasoning</think>"))
     }
 }

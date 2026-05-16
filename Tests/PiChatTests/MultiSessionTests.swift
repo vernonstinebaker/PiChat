@@ -120,11 +120,50 @@ struct MultiSessionTests {
     }
 
     @MainActor
+    @Test func syncingSelectedSessionDoesNotOverwriteOtherSessionMessages() {
+        let state = AppState()
+        state.providerBaseURL = "http://127.0.0.1:5801"
+
+        let sessionA = AgentSession(title: "A")
+        let sessionB = AgentSession(title: "B")
+        sessionA.viewModel.selectedModel = "test-model"
+        sessionB.viewModel.selectedModel = "test-model"
+        state.sessions = [sessionA, sessionB]
+
+        let vmA = state.agentViewModel(for: sessionA)
+        let vmB = state.agentViewModel(for: sessionB)
+
+        vmA.restoreSession(id: sessionA.id, messages: [
+            Message(role: .user, content: [.text(TextContent(text: "Prompt A"))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Answer A"))])
+        ])
+        vmB.restoreSession(id: sessionB.id, messages: [
+            Message(role: .user, content: [.text(TextContent(text: "Prompt B"))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Answer B"))])
+        ])
+
+        state.syncLegacySession(sessionA, from: vmA)
+        state.syncLegacySession(sessionB, from: vmB)
+
+        #expect(sessionA.viewModel.messages.count == 2)
+        #expect(sessionB.viewModel.messages.count == 2)
+        #expect(sessionA.viewModel.messages[0].content == "Prompt A")
+        #expect(sessionA.viewModel.messages[1].content == "Answer A")
+        #expect(sessionB.viewModel.messages[0].content == "Prompt B")
+        #expect(sessionB.viewModel.messages[1].content == "Answer B")
+    }
+
+    @MainActor
     @Test func appStateNewSessionPreservesOtherViewModels() {
         let state = AppState()
         state.providerBaseURL = "http://127.0.0.1:5801"
-        // Default session created by AppState.init
-        let defaultSession = state.sessions[0]
+        state.sessions = []
+        state.agentViewModels = [:]
+
+        let defaultSession = AgentSession(title: "Default")
+        defaultSession.viewModel.selectedModel = "test-model"
+        state.sessions = [defaultSession]
+        state.selectedSession = defaultSession
         _ = state.agentViewModel(for: defaultSession)
 
         let beforeCount = state.agentViewModels.count

@@ -169,6 +169,7 @@ public actor Agent {
             var streamError: Error?
             var isInverted = false
             var textChunksBeforeThinking = 0
+            let assistantMessageID = assistantMessage.id
 
             func emitAssistantUpdate() {
                 guard !assistantMessage.content.isEmpty else { return }
@@ -254,7 +255,7 @@ public actor Agent {
                 throw error
             }
 
-            let allToolCalls = parseToolCalls(streamToolCalls)
+            let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)
             if allToolCalls.isEmpty {
                 let followUp = queue.popFollowUp()
                 if followUp.isEmpty { return }
@@ -308,18 +309,18 @@ public actor Agent {
         }
     }
 
-    private func parseToolCalls(_ streamCalls: [StreamToolCall]) -> [ToolCall] {
+    private func parseToolCalls(_ streamCalls: [StreamToolCall], assistantMessageID: UUID) -> [ToolCall] {
         guard !streamCalls.isEmpty else {
-            return parseXMLToolCallsFromMessages()
+            return parseXMLToolCallsFromMessages(assistantMessageID: assistantMessageID)
         }
         return streamCalls.map { tc in
             ToolCall(id: tc.id, name: tc.name, argumentsJSON: tc.argumentsJSON)
         }
     }
 
-    private func parseXMLToolCallsFromMessages() -> [ToolCall] {
+    private func parseXMLToolCallsFromMessages(assistantMessageID: UUID) -> [ToolCall] {
         var result: [ToolCall] = []
-        for msg in messages where msg.role == .assistant {
+        for msg in messages where msg.role == .assistant && msg.id == assistantMessageID {
             for block in msg.content {
                 if case let .text(text) = block {
                     let parsed = ToolCallParser.extract(from: text.text)

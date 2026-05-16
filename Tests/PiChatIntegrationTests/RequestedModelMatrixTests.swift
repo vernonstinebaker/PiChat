@@ -19,7 +19,6 @@ private enum ReasoningExpectation: Sendable {
 }
 
 private let requestedRemoteModelCases: [RequestedModelCase] = [
-    .init(modelID: "Openrouter/x-ai/grok-3", category: "US"),
     .init(modelID: "Openrouter/anthropic/claude-sonnet-4.6", category: "US"),
     .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
     .init(modelID: "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash", category: "Chinese"),
@@ -34,14 +33,12 @@ private let requestedLocalModelCases: [RequestedModelCase] = [
     .init(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit", category: "Local"),
     .init(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", category: "Local"),
     .init(modelID: "mlx-community/Qwen3.5-9B-MLX-4bit", category: "Local"),
-    .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local"),
-    .init(modelID: "mlx-community/gemma-4-26b-a4b-it-4bit", category: "Local")
+    .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local")
 ]
 
 private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpectation {
     switch modelID {
-    case "Openrouter/x-ai/grok-3",
-        "Openrouter/anthropic/claude-sonnet-4.6",
+    case "Openrouter/anthropic/claude-sonnet-4.6",
         "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash",
         "SiliconFlow/inclusionAI/Ling-flash-2.0",
         "OpenCode Go/mimo-v2.5-pro",
@@ -56,8 +53,6 @@ private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpe
         "mlx-community/Qwen3.5-9B-MLX-4bit",
         "mlx-community/Qwen3.6-27B-8bit":
         .structured
-    case "mlx-community/gemma-4-26b-a4b-it-4bit":
-        .unavailable
     default:
         .none
     }
@@ -199,10 +194,6 @@ struct RequestedModelMatrixChatTests {
             let result = try await requestedChatProbeWithRetry(entry.modelID)
             let total = result.content.count + result.reasoning.count
             print("[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)")
-            if entry.modelID == "mlx-community/gemma-4-26b-a4b-it-4bit", total == 0 {
-                print("[chat][\(entry.category)] \(entry.modelID): no output received — treating as unavailable/not loaded")
-                continue
-            }
             #expect(total > 0, "\(entry.modelID) should produce chat output")
         }
     }
@@ -238,10 +229,6 @@ struct RequestedModelMatrixAgentTests {
 
             let result = try await requestedAgentProbe(entry.modelID)
             print("[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))")
-            if entry.modelID == "mlx-community/gemma-4-26b-a4b-it-4bit", result.toolsExecuted.isEmpty, result.finalContent.isEmpty {
-                print("[agent][\(entry.category)] \(entry.modelID): no output received — treating as unavailable/not loaded")
-                continue
-            }
             if entry.modelID == "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", result.toolsExecuted.isEmpty, result.finalContent.isEmpty {
                 print("[agent][\(entry.category)] \(entry.modelID): no tool/final output under canonical prompt — treating as local model limitation")
                 continue

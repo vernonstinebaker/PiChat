@@ -6,6 +6,9 @@ final class ChatViewUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app = XCUIApplication()
+        if app.state != .notRunning {
+            app.terminate()
+        }
         app.launchEnvironment["PICHAT_UI_TEST_MODE"] = "1"
         app.launchArguments.append("-ApplePersistenceIgnoreState")
         app.launch()
@@ -16,9 +19,10 @@ final class ChatViewUITests: XCTestCase {
     }
 
     func testFooterControlsPresent() {
-        for label in ["Settings", "Thinking", "Project"] {
-            XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 5), "Missing: \(label)")
-        }
+        XCTAssertTrue(app.buttons["chat.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Project"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(identifier: "Model Selector").firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.segmentedControls["chat.viewMode"].waitForExistence(timeout: 5))
     }
 
     func testInputFieldClearsAfterSend() {
@@ -33,19 +37,17 @@ final class ChatViewUITests: XCTestCase {
     }
 
     func testSettingsButtonOpensSettingsSheet() {
-        let settingsButton = app.buttons["Settings"]
+        let settingsButton = app.buttons["chat.settings"]
         XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
 
         settingsButton.click()
 
-        XCTAssertTrue(app.staticTexts["Chat Settings"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.sheets.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["System Prompt"].exists)
         XCTAssertTrue(app.staticTexts["Parameters"].exists)
-        XCTAssertTrue(app.checkBoxes["Include Reasoning"].waitForExistence(timeout: 5))
 
-        app.buttons["chat.tools.done"].click()
-        XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 2))
+        settingsButton.click()
+        XCTAssertFalse(app.staticTexts["Configuration"].waitForExistence(timeout: 2))
     }
 
     func testProjectButtonOpensPicker() {
@@ -58,13 +60,12 @@ final class ChatViewUITests: XCTestCase {
     }
 
     func testSettingsSheetOpensAndCloses() {
-        let gear = app.buttons["gearshape"]
+        let gear = app.buttons["chat.settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 5))
         gear.click()
-        sleep(2)
-        XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 3))
-        app.sheets.buttons["Done"].click()
-        sleep(1)
+        XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
+        gear.click()
+        XCTAssertFalse(app.staticTexts["Configuration"].waitForExistence(timeout: 2))
     }
 
     func testNewSessionButtonCreatesSession() {
@@ -83,18 +84,23 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(value.contains("Hello"))
     }
 
-    func testFooterThinkingToggleChangesState() {
-        let thinkingButton = app.buttons["Thinking"]
-        XCTAssertTrue(thinkingButton.waitForExistence(timeout: 5))
+    func testTimelineRunCanCollapseAndExpand() {
+        let input = app.textFields["chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
 
-        let initialValue = thinkingButton.value as? String
-        thinkingButton.click()
+        input.click()
+        input.typeText("collapse test")
+        app.buttons["chat.send"].click()
 
-        let toggled = expectation(
-            for: NSPredicate(format: "value != %@", initialValue ?? ""),
-            evaluatedWith: thinkingButton
-        )
-        wait(for: [toggled], timeout: 5)
+        let runToggle = app.buttons["timeline.run.toggle"].firstMatch
+        XCTAssertTrue(runToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["timeline.run.entries"].waitForExistence(timeout: 5))
+
+        runToggle.click()
+        XCTAssertFalse(app.otherElements["timeline.run.entries"].waitForExistence(timeout: 2))
+
+        runToggle.click()
+        XCTAssertTrue(app.otherElements["timeline.run.entries"].waitForExistence(timeout: 5))
     }
 
     func testSendShowsDeterministicAssistantResponse() {
@@ -112,13 +118,38 @@ final class ChatViewUITests: XCTestCase {
         let modelSelector = app.buttons.matching(identifier: "Model Selector").firstMatch
         XCTAssertTrue(modelSelector.waitForExistence(timeout: 5))
         modelSelector.click()
-        XCTAssertTrue(app.buttons["chat.modelPicker.cancel"].waitForExistence(timeout: 5) || app
-            .buttons["chat.modelPicker.refresh"].waitForExistence(timeout: 5))
-        if app.buttons["chat.modelPicker.cancel"].exists {
-            app.buttons["chat.modelPicker.cancel"].click()
-        } else {
-            app.typeKey(.escape, modifierFlags: [])
-        }
+        XCTAssertTrue(app.staticTexts["chat.modelPicker.title"].waitForExistence(timeout: 5)
+            || app.otherElements["chat.modelPicker.list"].waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testTimelineShowsPromptAndResponseTogether() {
+        let input = app.textFields["chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+
+        input.click()
+        input.typeText("hello from ui test")
+        app.buttons["chat.send"].click()
+
+        XCTAssertTrue(app.otherElements["timeline.run.prompt"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["timeline.run.entries"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["UI test response"].waitForExistence(timeout: 5))
+    }
+
+    func testViewModeToggleSwitchesToChatTranscript() {
+        let input = app.textFields["chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 5))
+
+        input.click()
+        input.typeText("toggle mode")
+        app.buttons["chat.send"].click()
+
+        let viewMode = app.segmentedControls["chat.viewMode"]
+        XCTAssertTrue(viewMode.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["timeline.run.prompt"].waitForExistence(timeout: 5))
+
+        viewMode.buttons["Chat"].click()
+        XCTAssertTrue(app.staticTexts["toggle mode"].waitForExistence(timeout: 5))
     }
 
     func testModelSelectorShowsCurrentSessionModel() {
