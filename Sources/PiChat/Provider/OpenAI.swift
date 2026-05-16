@@ -10,6 +10,7 @@ public final class OpenAIProvider: Provider {
     public let authToken: String?
 
     private let session: URLSession
+    private let timeoutInterval: TimeInterval
 
     public init(
         name: String = "openai",
@@ -18,16 +19,21 @@ public final class OpenAIProvider: Provider {
         baseURL: URL,
         authToken: String? = nil,
         timeoutIntervalForRequest: TimeInterval = 60,
-        timeoutIntervalForResource: TimeInterval = 300
+        timeoutIntervalForResource: TimeInterval = 300,
+        sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.name = name
         self.api = api
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = timeoutIntervalForRequest
-        config.timeoutIntervalForResource = timeoutIntervalForResource
+        self.timeoutInterval = timeoutIntervalForRequest
+        let config = sessionConfiguration ?? {
+            let c = URLSessionConfiguration.default
+            c.timeoutIntervalForRequest = timeoutIntervalForRequest
+            c.timeoutIntervalForResource = timeoutIntervalForResource
+            return c
+        }()
         session = URLSession(configuration: config)
     }
 
@@ -66,12 +72,18 @@ public final class OpenAIProvider: Provider {
                     }
 
                     var toolAccumulator = ToolCallAccumulator()
+                    var streamFinishReason: String?
+                    var streamUsage: RawUsage?
+                    var resolvedToolCalls: [AccumulatedToolCall]?
+                    var sawContentDelta = false
+                    var sawReasoningDelta = false
+                    var sawToolCallDelta = false
 
                     var byteBuffer: [UInt8] = []
                     var lineBuffer = ""
                     var sseBuffer = ""
 
-                    for try await byte in bytes {
+                    outerLoop: for try await byte in bytes {
                         if Task.isCancelled { break }
 
                         if byte == UInt8(ascii: "\n") {
@@ -80,17 +92,31 @@ public final class OpenAIProvider: Provider {
                             }
                             byteBuffer = []
 
+                            if lineBuffer.hasPrefix("data: ") {
+                                let rawData = String(lineBuffer.dropFirst(6))
+                                let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
+                                if data == "[DONE]" {
+                                    break outerLoop
+                                }
+                            }
+
                             if lineBuffer.isEmpty {
                                 if sseBuffer.hasPrefix("data: ") {
-                                    let data = String(sseBuffer.dropFirst(6))
+                                    let rawData = String(sseBuffer.dropFirst(6))
                                     sseBuffer = ""
+                                    // Strip CRLF in case the server uses \r\n line endings.
+                                    let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
                                     if data == "[DONE]" {
-                                        continuation.finish()
-                                        return
+                                        break outerLoop
                                     }
                                     processChunk(
                                         data: data,
                                         accumulator: &toolAccumulator,
+                                        finishReasonOut: &streamFinishReason,
+                                        usageOut: &streamUsage,
+                                        sawContentDelta: &sawContentDelta,
+                                        sawReasoningDelta: &sawReasoningDelta,
+                                        sawToolCallDelta: &sawToolCallDelta,
                                         continuation: continuation
                                     )
                                 }
@@ -104,20 +130,91 @@ public final class OpenAIProvider: Provider {
                         }
                     }
 
+                    // Handle any trailing buffered chunk (stream ended without final newline)
                     if !byteBuffer.isEmpty, let line = String(bytes: byteBuffer, encoding: .utf8) {
                         sseBuffer = line
                     }
                     if sseBuffer.hasPrefix("data: ") {
-                        let data = String(sseBuffer.dropFirst(6))
+                        let rawData = String(sseBuffer.dropFirst(6))
+                        let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
                         if data != "[DONE]" {
                             processChunk(
                                 data: data,
                                 accumulator: &toolAccumulator,
+                                finishReasonOut: &streamFinishReason,
+                                usageOut: &streamUsage,
+                                sawContentDelta: &sawContentDelta,
+                                sawReasoningDelta: &sawReasoningDelta,
+                                sawToolCallDelta: &sawToolCallDelta,
                                 continuation: continuation
                             )
                         }
                     }
 
+                    let streamedCalls = toolAccumulator.finalize()
+                    let shouldTryPatternAFallback = !tools.isEmpty
+                        && effectiveFallbackNeeded(
+                            finishReason: streamFinishReason,
+                            streamedCalls: streamedCalls,
+                            sawContentDelta: sawContentDelta,
+                            sawReasoningDelta: sawReasoningDelta,
+                            sawToolCallDelta: sawToolCallDelta
+                        )
+
+                    if shouldTryPatternAFallback,
+                        let fallbackCalls = await fetchNonStreamingToolCalls(
+                            model: model,
+                            messages: messages,
+                            tools: tools,
+                            options: options
+                        ), !fallbackCalls.isEmpty
+                    {
+                        streamFinishReason = "tool_calls"
+                        resolvedToolCalls = fallbackCalls
+                    }
+
+                    // Post-stream finalization: emit tool calls + usage + done.
+                    // Using "stop" as default in the unlikely event finish_reason was never sent.
+                    let effectiveFinishReason = streamFinishReason ?? "stop"
+
+                    if effectiveFinishReason == "tool_calls" {
+                        var calls = resolvedToolCalls ?? toolAccumulator.finalize()
+                        // Pattern A models (MiniMax, Kimi, GLM-5.1, etc.) stream empty
+                        // arguments and send complete args only in non-streaming mode.
+                        if resolvedToolCalls == nil, calls.contains(where: { $0.argumentsJSON.isEmpty }) {
+                            if let fallbackCalls = await fetchNonStreamingToolCalls(
+                                model: model,
+                                messages: messages,
+                                tools: tools,
+                                options: options
+                            ) {
+                                calls = fallbackCalls
+                            }
+                        }
+                        for call in calls {
+                            continuation.yield(.toolCallStart(id: call.id, name: call.name))
+                            continuation.yield(.toolCallDelta(delta: call.argumentsJSON))
+                            continuation.yield(.toolCallEnd)
+                        }
+                    }
+
+                    if let usage = streamUsage {
+                        continuation.yield(.usage(ChatUsage(
+                            promptTokens: usage.promptTokens,
+                            completionTokens: usage.completionTokens ?? 0,
+                            totalTokens: usage.totalTokens
+                        )))
+                    }
+
+                    let reason: FinishReason = switch effectiveFinishReason {
+                    case "stop": .stop
+                    case "length": .length
+                    case "tool_calls": .toolCalls
+                    case "content_filter": .contentFilter
+                    case "error": .error
+                    default: .stop
+                    }
+                    continuation.yield(.done(finishReason: reason))
                     continuation.finish()
                 } catch {
                     if !(error is CancellationError) {
@@ -133,18 +230,27 @@ public final class OpenAIProvider: Provider {
         }
     }
 
+    // MARK: - Request building
+
     private func buildRequest(
         model: String,
         messages: [Message],
         tools: [ToolDefinition],
-        options: StreamOptions
+        options: StreamOptions,
+        isStreaming: Bool = true
     ) throws -> URLRequest {
         let url = baseURL.appendingPathComponent("chat/completions")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        // Per-request timeout so each agent turn gets a fresh countdown.
+        request.timeoutInterval = timeoutInterval
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        if isStreaming {
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
+        } else {
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+        }
 
         if let token = authToken, !token.isEmpty {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -158,15 +264,64 @@ public final class OpenAIProvider: Provider {
             model: model,
             messages: messages,
             tools: tools,
-            options: options
+            options: options,
+            stream: isStreaming
         )
         request.httpBody = try JSONEncoder().encode(body)
         return request
     }
 
+    // MARK: - Non-streaming fallback (Pattern A models)
+
+    /// Makes a non-streaming request and returns complete tool call arguments.
+    /// Used when streaming produces empty `arguments` (Pattern A providers).
+    private func fetchNonStreamingToolCalls(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) async -> [AccumulatedToolCall]? {
+        guard let request = try? buildRequest(
+            model: model,
+            messages: messages,
+            tools: tools,
+            options: options,
+            isStreaming: false
+        ) else { return nil }
+
+        // Some providers do not fully tear down the SSE connection before [DONE]. If we reuse the
+        // same URLSession for the rescue request, the non-streaming fallback can stall behind the
+        // still-open streaming connection and silently fail the tool-call recovery path.
+        let fallbackSession = URLSession(configuration: session.configuration)
+        defer { fallbackSession.finishTasksAndInvalidate() }
+
+        guard let (data, response) = try? await fallbackSession.data(for: request) else { return nil }
+        guard
+            let http = response as? HTTPURLResponse,
+            (200 ... 299).contains(http.statusCode)
+        else { return nil }
+
+        guard
+            let completion = try? JSONDecoder().decode(NonStreamingCompletionResponse.self, from: data),
+            let toolCalls = completion.choices?.first?.message.toolCalls,
+            !toolCalls.isEmpty
+        else { return nil }
+
+        return toolCalls.map { tc in
+            AccumulatedToolCall(id: tc.id, name: tc.function.name, argumentsJSON: tc.function.arguments)
+        }
+    }
+
+    // MARK: - Chunk processing
+
     private func processChunk(
         data: String,
         accumulator: inout ToolCallAccumulator,
+        finishReasonOut: inout String?,
+        usageOut: inout RawUsage?,
+        sawContentDelta: inout Bool,
+        sawReasoningDelta: inout Bool,
+        sawToolCallDelta: inout Bool,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) {
         guard let raw = data.data(using: .utf8) else { return }
@@ -183,86 +338,92 @@ public final class OpenAIProvider: Provider {
         let delta = choice.delta
 
         if let reasoning = delta.reasoning {
+            if !reasoning.isEmpty {
+                sawReasoningDelta = true
+            }
             continuation.yield(.thinkingDelta(reasoning))
         }
 
-        if let content = delta.content {
+        // Guard against empty-string content deltas (some providers send content: "" in every chunk)
+        if let content = delta.content, !content.isEmpty {
+            sawContentDelta = true
             continuation.yield(.textDelta(content))
         }
 
         if let toolCallDeltas = delta.toolCalls {
+            if !toolCallDeltas.isEmpty {
+                sawToolCallDelta = true
+            }
             for tcDelta in toolCallDeltas {
                 accumulator.update(from: tcDelta)
             }
         }
 
         if let finishReason = choice.finishReason {
-            if finishReason == "tool_calls" {
-                let calls = accumulator.finalize()
-                for call in calls {
-                    continuation.yield(.toolCallStart(
-                        index: call.index,
-                        id: call.id,
-                        name: call.name
-                    ))
-                    continuation.yield(.toolCallDelta(
-                        index: call.index,
-                        delta: call.argumentsJSON
-                    ))
-                    continuation.yield(.toolCallEnd(index: call.index))
-                }
+            // Store for post-stream finalization; do not emit tool calls or .done here
+            // because Pattern A fallback requires an async network call.
+            // Don't overwrite a definitive "tool_calls" reason with a trailing "stop"
+            // chunk — some servers (e.g. llmserverplus/GLM) emit an extra empty chunk
+            // with finish_reason:"stop" immediately after the tool_calls chunk.
+            if finishReasonOut == nil || finishReason != "stop" {
+                finishReasonOut = finishReason
             }
-
             if let usage = chunk.usage {
-                continuation.yield(.usage(ChatUsage(
-                    promptTokens: usage.promptTokens,
-                    completionTokens: usage.completionTokens ?? 0,
-                    totalTokens: usage.totalTokens
-                )))
+                usageOut = usage
             }
-
-            let reason: FinishReason = switch finishReason {
-            case "stop": .stop
-            case "length": .length
-            case "tool_calls": .toolCalls
-            case "content_filter": .contentFilter
-            case "error": .error
-            default: .stop
-            }
-            continuation.yield(.done(finishReason: reason))
         }
     }
+}
+
+private func effectiveFallbackNeeded(
+    finishReason: String?,
+    streamedCalls: [AccumulatedToolCall],
+    sawContentDelta: Bool,
+    sawReasoningDelta: Bool,
+    sawToolCallDelta: Bool
+) -> Bool {
+    if finishReason == "tool_calls" {
+        return streamedCalls.isEmpty || streamedCalls.contains(where: { $0.argumentsJSON.isEmpty })
+    }
+
+    if !sawToolCallDelta {
+        return finishReason == nil && !sawReasoningDelta && !sawContentDelta
+    }
+
+    return finishReason == nil || streamedCalls.contains(where: { !$0.argumentsJSON.hasSuffix("}") })
 }
 
 // MARK: - Tool Call Accumulator
 
 private struct AccumulatedToolCall {
-    var index: Int
     var id: String
     var name: String
     var argumentsJSON: String
 }
 
 private struct ToolCallAccumulator {
-    private var calls: [Int: AccumulatedToolCall] = [:]
+    private var calls: [String: AccumulatedToolCall] = [:]
+    private var orderedIds: [String] = []
 
     mutating func update(from delta: ToolCallDelta) {
-        var call = calls[delta.index] ?? AccumulatedToolCall(
-            index: delta.index,
-            id: "",
-            name: "",
-            argumentsJSON: ""
-        )
-
-        if let id = delta.id { call.id += id }
-        if let name = delta.function?.name { call.name += name }
-        if let args = delta.function?.arguments { call.argumentsJSON += args }
-
-        calls[delta.index] = call
+        // id is always present on every model tested; use empty string as last-resort key
+        let key = delta.id ?? ""
+        if var call = calls[key] {
+            if let name = delta.function?.name, !name.isEmpty, call.name.isEmpty { call.name = name }
+            if let args = delta.function?.arguments { call.argumentsJSON += args }
+            calls[key] = call
+        } else {
+            orderedIds.append(key)
+            calls[key] = AccumulatedToolCall(
+                id: delta.id ?? "",
+                name: delta.function?.name ?? "",
+                argumentsJSON: delta.function?.arguments ?? ""
+            )
+        }
     }
 
     func finalize() -> [AccumulatedToolCall] {
-        calls.sorted { $0.key < $1.key }.map(\.value)
+        orderedIds.compactMap { calls[$0] }
     }
 }
 
@@ -285,14 +446,20 @@ private struct OpenAIRequestBody: Encodable {
         case toolChoice = "tool_choice"
     }
 
-    init(model: String, messages: [Message], tools: [ToolDefinition], options: StreamOptions) {
+    init(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions,
+        stream: Bool = true
+    ) {
         self.model = model
         self.messages = messages.map { message in
             OpenAIMessage(message: message)
         }
         maxTokens = options.maxTokens
         temperature = options.temperature
-        stream = true
+        self.stream = stream
         thinkingEnabled = options.thinkingEnabled ? true : nil
         if !tools.isEmpty {
             self.tools = tools.map(OpenAITool.init)
@@ -439,7 +606,7 @@ private struct OpenAITool: Encodable {
     }
 }
 
-// MARK: - Response Types
+// MARK: - Streaming Response Types
 
 private struct CompletionChunk: Decodable {
     let choices: [ChunkChoice]?
@@ -469,7 +636,6 @@ private struct ChunkDelta: Decodable {
 }
 
 private struct ToolCallDelta: Decodable {
-    let index: Int
     let id: String?
     let function: ToolCallFunctionDelta?
 }
@@ -478,6 +644,36 @@ private struct ToolCallFunctionDelta: Decodable {
     let name: String?
     let arguments: String?
 }
+
+// MARK: - Non-Streaming Response Types
+
+private struct NonStreamingCompletionResponse: Decodable {
+    let choices: [NonStreamingChoice]?
+}
+
+private struct NonStreamingChoice: Decodable {
+    let message: NonStreamingMessage
+}
+
+private struct NonStreamingMessage: Decodable {
+    let toolCalls: [NonStreamingToolCall]?
+
+    enum CodingKeys: String, CodingKey {
+        case toolCalls = "tool_calls"
+    }
+}
+
+private struct NonStreamingToolCall: Decodable {
+    let id: String
+    let function: NonStreamingFunction
+}
+
+private struct NonStreamingFunction: Decodable {
+    let name: String
+    let arguments: String
+}
+
+// MARK: - Shared Response Types
 
 private struct RawUsage: Decodable {
     let promptTokens: Int

@@ -65,6 +65,8 @@ struct AppStateFactoryTests {
 
         state.syncLegacySession(session, from: vm)
 
+        defer { SessionStore.delete(session.id) }
+
         #expect(session.viewModel.selectedModel == "test-model")
         #expect(session.viewModel.messages.count == 2)
         #expect(session.viewModel.messages[0].content == "updated")
@@ -77,7 +79,9 @@ struct AppStateFactoryTests {
         let state = AppState()
         state.projectFolderURL = URL(fileURLWithPath: "/tmp/MyProject")
 
-        let prompt = state.agentSystemPrompt(for: "mlx-community/Qwen3.6-27B-8bit")
+        // Use a non-reasoning model; Qwen3.x has native reasoning_content and
+        // intentionally receives no <think> compatibility hint.
+        let prompt = state.agentSystemPrompt(for: "meta-llama/Llama-3-8B-Instruct")
 
         #expect(prompt.contains("/tmp/MyProject"))
         #expect(prompt.contains("Current working directory"))

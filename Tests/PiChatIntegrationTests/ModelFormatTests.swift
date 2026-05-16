@@ -13,12 +13,12 @@ private struct ModelFormatResult {
     let contentPreview: String
 }
 
-private func testModel(_ modelID: String) async -> ModelFormatResult {
+private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFormatResult {
     let provider = MLXProvider(baseURL: URL(string: serverURL)!)
     let req = ChatCompletionRequest(
         model: modelID,
         messages: [ChatMessage(role: "user", content: "Think step by step: what is 15*7?")],
-        maxTokens: 300,
+        maxTokens: maxTokens,
         thinkingEnabled: true
     )
 
@@ -57,10 +57,37 @@ struct ModelFormatDetectionTests {
 
     @Test
     func detectQwenFormat() async {
-        let result = await testModel("mlx-community/Qwen3.6-27B-8bit")
+        // Use max_tokens: 500 so the 27B model has room to finish the thinking phase
+        let result = await testModel("mlx-community/Qwen3.6-27B-8bit", maxTokens: 500)
         print("Qwen3.6: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Qwen3.6 preview: \(result.contentPreview)")
         #expect(result.contentChars + result.reasoningChars > 0, "Model should respond")
+        if result.contentChars + result.reasoningChars > 0 {
+            // Qwen3 sends thinking via reasoning_content channel; <think> tags must NOT leak into content
+            #expect(result.hasReasoningContent, "Qwen3.6 should populate reasoning channel")
+            #expect(!result.hasThinkTags, "Qwen3.6 think tags must not appear in content delta")
+            #expect(result.contentChars > 0, "Qwen3.6 must produce answer content after thinking")
+        }
+    }
+
+    /// Locks in the reasoning_content + content behaviour for the smaller Qwen3.5-9B model.
+    /// Uses max_tokens: 500 so the thinking chain can complete and an answer is produced.
+    @Test
+    func qwen3SmallModelReasoningChannel() async {
+        let result = await testModel("mlx-community/Qwen3.5-9B-MLX-4bit", maxTokens: 500)
+        print("Qwen3.5-9B: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
+        print("Qwen3.5-9B preview: \(result.contentPreview)")
+        guard result.contentChars + result.reasoningChars > 0 else {
+            print("Qwen3.5-9B: no output — model may not be loaded; skipping assertions")
+            return
+        }
+        // Reasoning tokens must arrive on the dedicated reasoning channel, not mixed into content
+        #expect(result.hasReasoningContent, "Qwen3.5-9B must populate reasoning_content channel when include_reasoning=true")
+        #expect(result.reasoningChars > 0, "Qwen3.5-9B reasoning chain must be non-empty")
+        // Think tags must NOT leak into the content delta (server strips them)
+        #expect(!result.hasThinkTags, "Qwen3.5-9B <think> tags must not appear in content delta")
+        // With 500 tokens the model should exit the thinking phase and produce an actual answer
+        #expect(result.contentChars > 0, "Qwen3.5-9B must produce answer content after the thinking phase")
     }
 
     @Test

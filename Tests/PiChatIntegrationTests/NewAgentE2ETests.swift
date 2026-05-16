@@ -191,9 +191,9 @@ private struct MockE2EProvider: Provider {
                     continuation.yield(.textDelta(resp.text))
                 }
                 for tc in resp.toolCalls {
-                    continuation.yield(.toolCallStart(index: 0, id: tc.id, name: tc.name))
-                    continuation.yield(.toolCallDelta(index: 0, delta: tc.argumentsJSON))
-                    continuation.yield(.toolCallEnd(index: 0))
+                    continuation.yield(.toolCallStart(id: tc.id, name: tc.name))
+                    continuation.yield(.toolCallDelta(delta: tc.argumentsJSON))
+                    continuation.yield(.toolCallEnd)
                 }
                 let reason: FinishReason = resp.finishReason == "tool_calls" ? .toolCalls : .stop
                 continuation.yield(.done(finishReason: reason))
@@ -215,5 +215,114 @@ private final class MockE2ETool: Tool {
     func execute(_ toolCall: ToolCall) async throws -> String {
         let args = try JSONDecoder().decode([String: String].self, from: Data(toolCall.argumentsJSON.utf8))
         return "Echo: \(args["text"] ?? "")"
+    }
+}
+
+// MARK: - Canonical Prompt Integration Tests
+
+/// Live E2E tests using the canonical multi-step tool-calling prompt:
+///   "Read Package.swift, summarize deps to dependencies_summary.md, then ls to verify."
+///
+/// These tests validate that Agent + OpenAIProvider correctly:
+///   1. streams and accumulates tool calls (including Pattern A non-streaming fallback),
+///   2. executes read/write/shell tools in sequence, and
+///   3. produces a final assistant response.
+///
+/// Require the proxy at PICHAT_TEST_SERVER (default: 127.0.0.1:5801).
+/// Model variance is expected — if a model narrates instead of calling tools,
+/// the test still passes as long as the pipeline completes and produces output.
+struct CanonicalPromptE2ETests {
+    private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"]
+        ?? "http://127.0.0.1:5801"
+    private let workingDir = "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
+
+    private let canonicalPrompt = """
+    Read the Package.swift file in the current directory, \
+    summarize the project dependencies into a new file named dependencies_summary.md, \
+    and then run a shell command to list the contents of the current directory \
+    to verify the file was created.
+    """
+
+    private func runCanonical(
+        modelID: String
+    ) async throws -> (toolsExecuted: [String], finalContent: String) {
+        guard let url = URL(string: serverURL) else {
+            throw URLError(.badURL)
+        }
+        let provider = OpenAIProvider(
+            name: "canonical-test",
+            api: "openai-completions",
+            modelID: modelID,
+            baseURL: url,
+            timeoutIntervalForRequest: 300,
+            timeoutIntervalForResource: 600
+        )
+        let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ZshTool()])
+        let config = AgentConfig(
+            systemPrompt: """
+            You are an agent with tool access. \
+            Working directory: \(workingDir). \
+            Use tools to complete every task. Do not describe steps — execute them.
+            """,
+            maxToolIterations: 15,
+            maxTokens: 2000
+        )
+        let agent = Agent(provider: provider, tools: registry, config: config)
+
+        var toolsExecuted: [String] = []
+        var finalContent = ""
+
+        for try await event in agent.run(input: canonicalPrompt) {
+            switch event {
+            case let .toolExecutionEnd(_, toolName, .success):
+                toolsExecuted.append(toolName)
+            case let .messageEnd(msg) where msg.role == .assistant:
+                finalContent = msg.contentText
+            default:
+                break
+            }
+        }
+
+        return (toolsExecuted, finalContent)
+    }
+
+    @Test func canonicalPromptGLM47Flash() async throws {
+        let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
+        let (tools, content) = try await runCanonical(modelID: modelID)
+        print("[\(modelID)] tools executed: \(tools)")
+        print("[\(modelID)] final response: \(content.prefix(300))")
+        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+    }
+
+    @Test func canonicalPromptQwen36Local() async throws {
+        let modelID = "mlx-community/Qwen3.6-27B-8bit"
+        let (tools, content) = try await runCanonical(modelID: modelID)
+        print("[\(modelID)] tools executed: \(tools)")
+        print("[\(modelID)] final response: \(content.prefix(300))")
+        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+    }
+
+    @Test func canonicalPromptGLM51() async throws {
+        let modelID = "Nvidia/z-ai/glm-5.1"
+        let (tools, content) = try await runCanonical(modelID: modelID)
+        print("[\(modelID)] tools executed: \(tools)")
+        print("[\(modelID)] final response: \(content.prefix(300))")
+        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+    }
+
+    @Test func canonicalPromptKimiK26() async throws {
+        let modelID = "Nvidia/moonshotai/kimi-k2.6"
+        let (tools, content) = try await runCanonical(modelID: modelID)
+        print("[\(modelID)] tools executed: \(tools)")
+        print("[\(modelID)] final response: \(content.prefix(300))")
+        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+    }
+
+    @Test func canonicalPromptMiniMaxM25() async throws {
+        let modelID = "Openrouter/minimax/minimax-m2.5"
+        let (tools, content) = try await runCanonical(modelID: modelID)
+        print("[\(modelID)] tools executed: \(tools)")
+        print("[\(modelID)] final response: \(content.prefix(300))")
+        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
     }
 }

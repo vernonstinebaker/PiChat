@@ -5,13 +5,27 @@ import Testing
 struct SystemPromptTests {
     @Test @MainActor
     func thinkInstructionInjectedForNonReasoningModels() {
+        // Use a model that does not have native reasoning_content support.
         let vm = ChatViewModel()
-        vm.selectedModel = "mlx-community/Qwen3.6-27B-8bit"
+        vm.selectedModel = "meta-llama/Llama-3-8B-Instruct"
         vm.systemPrompt = "You are helpful."
         let messages = vm.buildSystemMessages()
         #expect(
             messages[0].content.contains("<think>"),
             "Non-reasoning models should get think instruction"
+        )
+    }
+
+    @Test @MainActor
+    func thinkInstructionNotInjectedForQwen3() {
+        // Qwen3.x natively emits reasoning_content — no <think> hint needed.
+        let vm = ChatViewModel()
+        vm.selectedModel = "mlx-community/Qwen3.6-27B-8bit"
+        vm.systemPrompt = "You are helpful."
+        let messages = vm.buildSystemMessages()
+        #expect(
+            !messages[0].content.contains("<think>"),
+            "Qwen3 uses native reasoning_content, should not get think instruction"
         )
     }
 
@@ -40,9 +54,20 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func qwenModelDoesNotSupportReasoningContent() {
+    func glm51ModelDoesNotRequireReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "Nvidia/z-ai/glm-5.1")
+        #expect(!format.supportsReasoningContent, "GLM-5.1 currently returns plain content, not reasoning_content")
+        #expect(!format.requiresReasoningContent, "GLM-5.1 tool streams break when include_reasoning=true is forced")
+    }
+
+    @Test @MainActor
+    func qwenModelSupportsAndRequiresReasoningContent() {
+        // Confirmed via live curl: Qwen3.x emits reasoning_content chunks followed by
+        // content chunks when include_reasoning: true is sent.  Both flags must be true
+        // so the thinking bubble is populated and the system prompt hint is suppressed.
         let format = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
-        #expect(!format.supportsReasoningContent, "Qwen3.6 on this server does not use reasoning_content API channel")
+        #expect(format.supportsReasoningContent, "Qwen3.x emits reasoning_content when include_reasoning is set")
+        #expect(format.requiresReasoningContent, "Qwen3.x always requests include_reasoning: true for the thinking bubble")
     }
 
     @Test @MainActor
