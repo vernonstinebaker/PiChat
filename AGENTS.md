@@ -3,7 +3,7 @@
 ## Project identity
 - Repo: `vds/PiChat` on `orangepi:3000`
 - Bundle ID prefix: `plus.agility`
-- Swift 6, macOS 26 / iOS 18 deployment target
+- Swift 6, macOS 26 / iOS 18 deployment target; Linux (via SPM), Android via official Swift SDK
 - DEVELOPMENT_TEAM: `5UA94R9MZH`
 
 ## Philosophy
@@ -80,7 +80,7 @@ xcodegen generate
 - [x] Set up `Package.swift` with PiSwift dependency
 - [x] Implement `LLMProvider` protocol
 - [x] Complete `MLXProvider.swift` (full streaming + tool call support for mlx-lm OpenAI-compatible endpoint)
-- [x] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ZshTool`)
+- [x] Implement basic 4 core tools (`ReadTool`, `WriteTool`, `EditTool`, `ShellTool`)
 - [x] Create `AGENTS.md` with system prompt and sub-agent definitions
 - [x] Basic CLI target (`PIChatCLI`) for quick testing
 - [x] Xcode project (PIChat framework + PIChatApp + test targets) via XcodeGen

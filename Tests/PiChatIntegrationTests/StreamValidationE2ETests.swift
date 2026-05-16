@@ -37,7 +37,7 @@ struct StreamValidationE2ETests {
     func glmProducesAllThreeStreams() async throws {
         let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
         let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
-        let registry = ToolRegistry(tools: [ZshTool()])
+        let registry = ToolRegistry(tools: [ShellTool()])
         let agent = AgentService(
             provider: provider, toolRegistry: registry,
             strategy: XMLToolCallStrategy(), maxRetriesOnDescription: 2

@@ -12,19 +12,19 @@ struct SubAgentTests {
 
         ### code-reviewer
         Reviews code for style, performance, and bugs.
-        Tools: read, zsh
+        Tools: read, shell
 
         ### test-writer
         Writes unit tests for existing code.
-        Tools: read, write, zsh
+        Tools: read, write, shell
         """
         let agents = SubAgentLoader.parse(markdown)
         #expect(agents.count == 2)
         #expect(agents[0].name == "code-reviewer")
         #expect(agents[0].description.contains("Reviews code"))
-        #expect(agents[0].tools == ["read", "zsh"])
+        #expect(agents[0].tools == ["read", "shell"])
         #expect(agents[1].name == "test-writer")
-        #expect(agents[1].tools == ["read", "write", "zsh"])
+        #expect(agents[1].tools == ["read", "write", "shell"])
     }
 
     @Test

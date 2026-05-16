@@ -6,7 +6,7 @@ let provider = MLXProvider(
         ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
 )
 
-let tools: [any Tool] = [ReadTool(), WriteTool(), EditTool(), ZshTool()]
+let tools: [any Tool] = [ReadTool(), WriteTool(), EditTool(), ShellTool()]
 let service = AgentService(
     provider: provider,
     toolRegistry: ToolRegistry(tools: tools)

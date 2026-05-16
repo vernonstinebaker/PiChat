@@ -33,12 +33,12 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func agentServiceExecutesZshTool() async throws {
+    func agentServiceExecutesShellTool() async throws {
         let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
         let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
 
         let format = ModelFormatConfig.detect(for: model)
-        let registry = ToolRegistry(tools: [ZshTool()])
+        let registry = ToolRegistry(tools: [ShellTool()])
         let agent = AgentService(provider: provider, toolRegistry: registry, strategy: format.toolCallStrategy)
 
         let req = ChatCompletionRequest(
@@ -81,7 +81,7 @@ struct PiChatE2ETests {
         let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
         let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
 
-        let registry = ToolRegistry(tools: [ZshTool()])
+        let registry = ToolRegistry(tools: [ShellTool()])
         let agent = AgentService(provider: provider, toolRegistry: registry, strategy: XMLToolCallStrategy())
 
         let req = ChatCompletionRequest(
@@ -114,7 +114,7 @@ struct PiChatE2ETests {
         let model = "mlx-community/Qwen3.6-27B-8bit"
         let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
 
-        let registry = ToolRegistry(tools: [ZshTool()])
+        let registry = ToolRegistry(tools: [ShellTool()])
         let agent = AgentService(provider: provider, toolRegistry: registry, strategy: NativeToolCallStrategy())
 
         let req = ChatCompletionRequest(
@@ -222,7 +222,7 @@ struct PiChatAgentRetryE2ETests {
         let model = "z.AI/glm-4.7"
         let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
 
-        let registry = ToolRegistry(tools: [ZshTool()])
+        let registry = ToolRegistry(tools: [ShellTool()])
         let agent = AgentService(
             provider: provider,
             toolRegistry: registry,

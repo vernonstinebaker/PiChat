@@ -42,7 +42,7 @@ public struct ToolRegistry: Sendable {
             ReadTool(),
             WriteTool(),
             EditTool(),
-            ZshTool()
+            ShellTool()
         ])
     }
 }

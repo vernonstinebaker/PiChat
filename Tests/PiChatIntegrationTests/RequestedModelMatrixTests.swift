@@ -131,7 +131,7 @@ private func requestedAgentProbe(_ modelID: String) async throws -> (toolsExecut
         timeoutIntervalForRequest: 300,
         timeoutIntervalForResource: 600
     )
-    let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ZshTool()])
+    let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
     let agent = Agent(
         provider: provider,
         tools: registry,

@@ -57,7 +57,7 @@ public final class AppState {
             ReadTool(),
             WriteTool(),
             EditTool(),
-            ZshTool()
+            ShellTool()
         ]
         let format = ModelFormatConfig.detect(for: modelID)
         return AgentService(
@@ -86,7 +86,7 @@ public final class AppState {
             ReadTool(),
             WriteTool(),
             EditTool(),
-            ZshTool()
+            ShellTool()
         ]
         let provider = makeAgentProvider(for: modelID)
         let systemPrompt = agentSystemPrompt(for: modelID)
