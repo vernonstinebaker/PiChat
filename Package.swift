@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PIChat",
-    platforms: [.macOS(.v15), .iOS(.v18), .linux()],
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "PIChat", targets: ["PIChat"]),
         .executable(name: "PIChatCLI", targets: ["PIChatCLI"])

@@ -3,7 +3,7 @@
 ## Project identity
 - Repo: `vds/PiChat` on `orangepi:3000`
 - Bundle ID prefix: `plus.agility`
-- Swift 6, macOS 26 / iOS 18 deployment target; Linux (via SPM), Android via official Swift SDK
+- Swift 6, macOS 26 / iOS 18 deployment target
 - DEVELOPMENT_TEAM: `5UA94R9MZH`
 
 ## Philosophy
