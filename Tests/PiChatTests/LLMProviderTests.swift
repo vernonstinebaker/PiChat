@@ -130,6 +130,8 @@ struct SessionStoreTests {
         let snapshot = session.snapshot()
         SessionStore.save(snapshot)
 
+        defer { SessionStore.delete(session.id) }
+
         guard let loaded = SessionStore.load(session.id) else {
             #expect(Bool(false), "Failed to load session")
             return
@@ -186,6 +188,36 @@ struct ToolCallParserTests {
         #expect(!stripped.contains("<tool_call>"))
         #expect(stripped.contains("Here is my response"))
         #expect(stripped.contains("That should do it."))
+    }
+
+    @Test
+    func extractToolCallsArrayMarkup() {
+        let text = #"""
+        <tool_calls>[{"arguments":"{\"command\":\"ls -la\",\"workdir\":\"/tmp\"}","id":"call_1","name":"zsh","type":"function"}]</tool_calls>
+        """#
+
+        let calls = ToolCallParser.extract(from: text)
+
+        #expect(calls.count == 1)
+        #expect(calls[0].name == "zsh")
+        #expect(calls[0].argumentsJSON.contains("ls -la"))
+        #expect(calls[0].argumentsJSON.contains("/tmp"))
+    }
+
+    @Test
+    func stripToolCallsArrayMarkup() {
+        let text = #"""
+        Working on it.
+        <tool_calls>[{"arguments":{"command":"ls -la"},"id":"call_1","name":"zsh"}]</tool_calls>
+        Done queuing the tool.
+        """#
+
+        let stripped = ToolCallParser.stripToolCalls(from: text)
+
+        #expect(!stripped.contains("<tool_calls>"))
+        #expect(!stripped.contains("\"name\":\"zsh\""))
+        #expect(stripped.contains("Working on it."))
+        #expect(stripped.contains("Done queuing the tool."))
     }
 
     @Test

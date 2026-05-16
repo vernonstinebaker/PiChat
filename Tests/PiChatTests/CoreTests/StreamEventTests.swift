@@ -37,17 +37,17 @@ struct StreamEventTests {
     }
 
     @Test func streamEventToolCallStart() {
-        let event = StreamEvent.toolCallStart(index: 0, id: "c1", name: "read")
+        let event = StreamEvent.toolCallStart(id: "c1", name: "read")
         #expect(event.description == "toolCallStart(read #c1)")
     }
 
     @Test func streamEventToolCallDelta() {
-        let event = StreamEvent.toolCallDelta(index: 0, delta: "{\"key\"")
+        let event = StreamEvent.toolCallDelta(delta: "{\"key\"")
         #expect(event.description == "toolCallDelta")
     }
 
     @Test func streamEventToolCallEnd() {
-        let event = StreamEvent.toolCallEnd(index: 0)
+        let event = StreamEvent.toolCallEnd
         #expect(event.description == "toolCallEnd")
     }
 

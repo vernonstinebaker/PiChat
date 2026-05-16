@@ -14,9 +14,9 @@ public enum StreamEvent: Sendable {
     case textDelta(String)
     case thinkingDelta(String)
     case thinkingEnd
-    case toolCallStart(index: Int, id: String, name: String)
-    case toolCallDelta(index: Int, delta: String)
-    case toolCallEnd(index: Int)
+    case toolCallStart(id: String, name: String)
+    case toolCallDelta(delta: String)
+    case toolCallEnd
     case usage(ChatUsage)
     case done(finishReason: FinishReason)
     case error(Error)
@@ -33,7 +33,7 @@ extension StreamEvent: CustomStringConvertible {
             "thinkingDelta"
         case .thinkingEnd:
             "thinkingEnd"
-        case let .toolCallStart(_, id, name):
+        case let .toolCallStart(id, name):
             "toolCallStart(\(name) #\(id))"
         case .toolCallDelta:
             "toolCallDelta"

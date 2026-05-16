@@ -23,6 +23,9 @@ struct AgentChatView: View {
         .onAppear {
             loadSelectedSession()
         }
+        .task(id: appState.selectedSession?.id) {
+            await validateAndAutoSelectModel()
+        }
         .onChange(of: appState.selectedSession?.id) { _, _ in
             loadSelectedSession()
         }
@@ -193,7 +196,7 @@ struct AgentChatView: View {
                 showModelPicker = true
                 return
             }
-            let text = inputText
+            let text = inputText.trimmingCharacters(in: .newlines)
             inputText = ""
             if viewModel == nil {
                 if let session = appState.selectedSession {
@@ -212,7 +215,7 @@ struct AgentChatView: View {
     }
 
     private var inputArea: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             if let error = viewModel?.lastError, !error.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -226,21 +229,23 @@ struct AgentChatView: View {
                 }
             }
 
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField("Send a message…", text: $inputText, axis: .vertical)
+            composerStatusRow
+
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("Send a message to the model…", text: $inputText, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .lineLimit(1 ... 8)
+                    .lineLimit(1 ... 6)
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .accessibilityIdentifier("chat.input")
+                    .padding(.vertical, 11)
                     .onSubmit { sendOrStop() }
+                    .accessibilityIdentifier("chat.input")
 
                 Button {
                     sendOrStop()
                 } label: {
                     Image(systemName: viewModel?.isStreaming == true ? "stop.fill" : "arrow.up")
                         .font(.body.bold())
-                        .frame(width: 28, height: 28)
+                        .frame(width: 38, height: 38)
                         .background(
                             viewModel?.isStreaming == true
                                 ? Color.red
@@ -251,53 +256,95 @@ struct AgentChatView: View {
                             viewModel?.isStreaming == true ? .white : (canSend ? .white : .secondary)
                         )
                 }
-                .buttonStyle(.plain)
                 .disabled(!canSend && viewModel?.isStreaming != true)
+                .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: [.command])
                 .accessibilityIdentifier("chat.send")
             }
 
-            HStack {
-                Button {
-                    showFolderPicker = true
-                } label: {
-                    Label(projectLabel, systemImage: appState.projectFolderURL == nil ? "folder" : "folder.fill")
-                        .font(.caption.weight(.medium))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(
-                            appState.projectFolderURL == nil ? Color.secondary.opacity(0.08) : Color.accentColor
-                                .opacity(0.16),
-                            in: Capsule()
-                        )
-                        .foregroundStyle(appState.projectFolderURL == nil ? .secondary : Color.accentColor)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("Project")
-                .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
-                    guard case let .success(url) = result else { return }
-                    appState.projectFolderURL = url
-                    appState.saveSettings()
-                    rebuildViewModelPreservingMessages()
-                }
-
-                Spacer()
-
-                if let vm = viewModel {
-                    Text("\(vm.messages.count) msgs")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-            }
+            composerFooterRow
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
-        .padding(.bottom, 12)
+        .padding(.bottom, 14)
         .background {
             Rectangle()
                 .fill(.bar)
                 .overlay(alignment: .top) { Divider() }
+        }
+    }
+
+    private var composerStatusRow: some View {
+        HStack(spacing: 10) {
+            Label(
+                selectedModelName.isEmpty ? "No model selected" : shortModelName(selectedModelName),
+                systemImage: "cpu"
+            )
+            .foregroundStyle(selectedModelName.isEmpty ? .secondary : .primary)
+
+            Spacer(minLength: 12)
+
+            Label(
+                viewModel?.isStreaming == true ? "Generating" : "Cmd-Return sends",
+                systemImage: viewModel?.isStreaming == true ? "ellipsis.message" : "command"
+            )
+            .foregroundStyle(.secondary)
+        }
+        .font(.caption)
+    }
+
+    private var composerFooterRow: some View {
+        HStack(spacing: 12) {
+            Button {
+                showFolderPicker = true
+            } label: {
+                Label(
+                    projectLabel,
+                    systemImage: appState.projectFolderURL == nil ? "folder.badge.plus" : "folder"
+                )
+                .font(.caption.weight(.medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    appState.projectFolderURL == nil
+                        ? Color.secondary.opacity(0.08)
+                        : Color.accentColor.opacity(0.14),
+                    in: Capsule()
+                )
+                .foregroundStyle(appState.projectFolderURL == nil ? .secondary : Color.accentColor)
+                .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("Project")
+            .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
+                guard case let .success(url) = result else { return }
+                appState.projectFolderURL = url
+                appState.saveSettings()
+                rebuildViewModelPreservingMessages()
+            }
+
+            if appState.projectFolderURL != nil {
+                Button {
+                    appState.projectFolderURL = nil
+                    appState.saveSettings()
+                    rebuildViewModelPreservingMessages()
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                }
+                .buttonStyle(.plain)
+                .help("Clear attached project")
+            }
+
+            Spacer()
+
+            if let vm = viewModel {
+                Text("\(vm.messages.count) msgs")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .monospacedDigit()
+            }
         }
     }
 
@@ -368,6 +415,50 @@ struct AgentChatView: View {
         syncSelectedSession()
     }
 
+    // MARK: - Startup model validation
+
+    /// Fetches the available model list and, if the currently selected model is absent
+    /// (e.g. a stale test value), auto-corrects to the first favourite or first available.
+    private func validateAndAutoSelectModel() async {
+        let current = selectedModelName
+        guard !current.isEmpty else { return }
+
+        let baseURL = appState.providerBaseURL
+
+        func fetchIDs(path: String) async -> [String] {
+            guard let url = URL(string: "\(baseURL)\(path)") else { return [] }
+            guard
+                let (data, response) = try? await URLSession.shared.data(from: url),
+                let http = response as? HTTPURLResponse,
+                (200 ... 299).contains(http.statusCode) else { return [] }
+            struct R: Decodable { var data: [M]?
+                var models: [M]?
+            }
+            struct M: Decodable { var id: String }
+            let decoded = try? JSONDecoder().decode(R.self, from: data)
+            return ((decoded?.data ?? decoded?.models) ?? []).map(\.id)
+        }
+
+        async let localFetch = fetchIDs(path: "/models/local")
+        async let remoteFetch = fetchIDs(path: "/models/remote")
+        var local = await localFetch
+        let remote = await remoteFetch
+
+        if local.isEmpty, remote.isEmpty {
+            local = await fetchIDs(path: "/v1/models")
+        }
+
+        let all = local + remote
+        guard !all.isEmpty, !all.contains(current) else { return }
+
+        let prefs = appState.modelPreferences
+        let replacement = all.first(where: { prefs.isFavorite($0) }) ?? local.first ?? remote.first
+        guard let replacement else { return }
+
+        updateSelectedModel(replacement)
+        UserDefaults.standard.set(replacement, forKey: "lastSelectedModel")
+    }
+
     private func rebuildViewModelPreservingMessages() {
         guard let session = appState.selectedSession else { return }
         let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
@@ -390,5 +481,3 @@ struct AgentChatView: View {
         appState.syncLegacySession(session, from: vm)
     }
 }
-
-

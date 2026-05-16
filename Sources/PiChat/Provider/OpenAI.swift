@@ -27,7 +27,7 @@ public final class OpenAIProvider: Provider {
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken
-        self.timeoutInterval = timeoutIntervalForRequest
+        timeoutInterval = timeoutIntervalForRequest
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
             c.timeoutIntervalForRequest = timeoutIntervalForRequest
@@ -161,7 +161,8 @@ public final class OpenAIProvider: Provider {
                             sawToolCallDelta: sawToolCallDelta
                         )
 
-                    if shouldTryPatternAFallback,
+                    if
+                        shouldTryPatternAFallback,
                         let fallbackCalls = await fetchNonStreamingToolCalls(
                             model: model,
                             messages: messages,
@@ -181,13 +182,15 @@ public final class OpenAIProvider: Provider {
                         var calls = resolvedToolCalls ?? toolAccumulator.finalize()
                         // Pattern A models (MiniMax, Kimi, GLM-5.1, etc.) stream empty
                         // arguments and send complete args only in non-streaming mode.
-                        if resolvedToolCalls == nil, calls.contains(where: { $0.argumentsJSON.isEmpty }) {
-                            if let fallbackCalls = await fetchNonStreamingToolCalls(
-                                model: model,
-                                messages: messages,
-                                tools: tools,
-                                options: options
-                            ) {
+                        if resolvedToolCalls == nil, calls.contains(where: \.argumentsJSON.isEmpty) {
+                            if
+                                let fallbackCalls = await fetchNonStreamingToolCalls(
+                                    model: model,
+                                    messages: messages,
+                                    tools: tools,
+                                    options: options
+                                )
+                            {
                                 calls = fallbackCalls
                             }
                         }
@@ -281,13 +284,14 @@ public final class OpenAIProvider: Provider {
         tools: [ToolDefinition],
         options: StreamOptions
     ) async -> [AccumulatedToolCall]? {
-        guard let request = try? buildRequest(
-            model: model,
-            messages: messages,
-            tools: tools,
-            options: options,
-            isStreaming: false
-        ) else { return nil }
+        guard
+            let request = try? buildRequest(
+                model: model,
+                messages: messages,
+                tools: tools,
+                options: options,
+                isStreaming: false
+            ) else { return nil }
 
         // Some providers do not fully tear down the SSE connection before [DONE]. If we reuse the
         // same URLSession for the rescue request, the non-streaming fallback can stall behind the
@@ -298,14 +302,12 @@ public final class OpenAIProvider: Provider {
         guard let (data, response) = try? await fallbackSession.data(for: request) else { return nil }
         guard
             let http = response as? HTTPURLResponse,
-            (200 ... 299).contains(http.statusCode)
-        else { return nil }
+            (200 ... 299).contains(http.statusCode) else { return nil }
 
         guard
             let completion = try? JSONDecoder().decode(NonStreamingCompletionResponse.self, from: data),
             let toolCalls = completion.choices?.first?.message.toolCalls,
-            !toolCalls.isEmpty
-        else { return nil }
+            !toolCalls.isEmpty else { return nil }
 
         return toolCalls.map { tc in
             AccumulatedToolCall(id: tc.id, name: tc.function.name, argumentsJSON: tc.function.arguments)
@@ -383,7 +385,7 @@ private func effectiveFallbackNeeded(
     sawToolCallDelta: Bool
 ) -> Bool {
     if finishReason == "tool_calls" {
-        return streamedCalls.isEmpty || streamedCalls.contains(where: { $0.argumentsJSON.isEmpty })
+        return streamedCalls.isEmpty || streamedCalls.contains(where: \.argumentsJSON.isEmpty)
     }
 
     if !sawToolCallDelta {

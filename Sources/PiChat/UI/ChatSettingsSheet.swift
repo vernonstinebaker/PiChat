@@ -7,7 +7,9 @@ import SwiftUI
 enum InspectorPane: String, CaseIterable, Identifiable {
     case settings, parameters, trace
 
-    var id: Self { self }
+    var id: Self {
+        self
+    }
 
     var title: String {
         switch self {
@@ -28,7 +30,7 @@ struct ChatSettingsSheet: View {
 
     // Settings pane local state
     @State private var serverURL = ""
-    @State private var requestTimeout = 60.0
+    @State private var requestTimeout = 120.0
     @State private var colorScheme = "system"
 
     var body: some View {
@@ -226,19 +228,19 @@ struct ChatSettingsSheet: View {
             switch msg.role {
             case .user:
                 let text = msg.content.compactMap {
-                    if case let .text(t) = $0 { return t.text } else { return nil }
+                    if case let .text(t) = $0 { t.text } else { nil }
                 }.joined()
                 if !text.isEmpty { entries.append(.user(content: text)) }
 
             case .assistant:
                 let text = msg.content.compactMap {
-                    if case let .text(t) = $0 { return t.text } else { return nil }
+                    if case let .text(t) = $0 { t.text } else { nil }
                 }.joined()
                 let reasoning = msg.content.compactMap {
-                    if case let .thinking(t) = $0 { return t.thinking } else { return nil }
+                    if case let .thinking(t) = $0 { t.thinking } else { nil }
                 }.joined()
                 let toolCalls = msg.content.compactMap {
-                    if case let .toolCall(tc) = $0 { return tc } else { return nil }
+                    if case let .toolCall(tc) = $0 { tc } else { nil }
                 }
                 for tc in toolCalls {
                     let data = try? JSONEncoder().encode(tc.arguments)
@@ -251,7 +253,7 @@ struct ChatSettingsSheet: View {
 
             case .tool:
                 let text = msg.content.compactMap {
-                    if case let .text(t) = $0 { return t.text } else { return nil }
+                    if case let .text(t) = $0 { t.text } else { nil }
                 }.joined()
                 entries.append(.toolResult(name: msg.toolName ?? "tool", content: text))
 
@@ -263,7 +265,7 @@ struct ChatSettingsSheet: View {
     }
 
     private func traceSubtitle(entries: [TraceEntry]) -> String {
-        let n = entries.filter { if case .toolCall = $0 { return true } else { return false } }.count
+        let n = entries.count(where: { if case .toolCall = $0 { true } else { false } })
         if n == 0 { return "No tool calls yet" }
         return "\(n) tool call\(n == 1 ? "" : "s")"
     }
@@ -404,13 +406,7 @@ private struct TraceEntryRow: View {
 private struct InspectorCard<Content: View>: View {
     let title: String
     let subtitle: String
-    let content: Content
-
-    init(title: String, subtitle: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.subtitle = subtitle
-        self.content = content()
-    }
+    @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

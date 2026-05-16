@@ -96,7 +96,7 @@ struct ToolCallStrategyTests {
         #expect(glm.toolCallStrategy is NativeToolCallStrategy)
 
         let qwen = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
-        #expect(!qwen.supportsReasoningContent)
+        #expect(qwen.supportsReasoningContent) // Qwen3.x confirmed to emit reasoning_content
         #expect(qwen.toolCallStrategy is NativeToolCallStrategy)
     }
 

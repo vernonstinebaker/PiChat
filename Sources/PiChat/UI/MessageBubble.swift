@@ -21,6 +21,8 @@ struct MessageBubble: View {
                 explicitReasoning += thinking.thinking
             case let .text(text):
                 response += text.text
+            case .toolCall:
+                break // tool calls are shown in Trace only, not in the chat bubble
             default:
                 extras.append(block)
             }
@@ -31,7 +33,7 @@ struct MessageBubble: View {
             if extracted.hasThinking {
                 return AssistantDisplayContent(
                     reasoning: extracted.thinking,
-                    response: extracted.mainContent,
+                    response: extracted.mainContent.trimmingCharacters(in: .newlines),
                     extras: extras
                 )
             }
@@ -39,7 +41,7 @@ struct MessageBubble: View {
 
         return AssistantDisplayContent(
             reasoning: explicitReasoning.isEmpty ? nil : explicitReasoning,
-            response: response,
+            response: response.trimmingCharacters(in: .newlines),
             extras: extras
         )
     }
@@ -87,7 +89,7 @@ struct MessageBubble: View {
         switch block {
         case let .text(text):
             if message.role == .user {
-                UserTextBubble(text: text.text)
+                UserTextBubble(text: text.text.trimmingCharacters(in: .newlines))
             }
         case let .thinking(thinking):
             ThinkingBubble(
@@ -95,8 +97,8 @@ struct MessageBubble: View {
                 copyText: thinking.thinking,
                 collapsible: true
             )
-        case let .toolCall(tc):
-            ToolCallChip(call: ToolCall(id: tc.id, name: tc.name, argumentsJSON: jsonString(from: tc.arguments)))
+        case .toolCall:
+            EmptyView() // tool calls shown in Trace only
         case let .image(img):
             if
                 let data = Data(base64Encoded: img.data),
