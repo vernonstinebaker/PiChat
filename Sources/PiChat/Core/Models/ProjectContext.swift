@@ -3,14 +3,14 @@ import Foundation
 public enum ProjectContext {
     public static func buildSystemPrompt(base: String, projectPath: String?) -> String {
         guard let path = projectPath else { return base }
-        let fileContext = listFiles(at: path, maxFiles: 30)
+        let folderName = URL(fileURLWithPath: path).lastPathComponent
+        let fileContext = listFiles(at: path, maxFiles: 20)
+        let filesSection = fileContext.isEmpty ? "" : "\nProject files:\n\(fileContext)"
         return """
         \(base)
 
-        You are working in the project at \(path).
-        Current working directory: \(path)
-        Available files:
-        \(fileContext)
+        Selected project folder: \(folderName)
+        Use this folder as the default location for project files unless the user says otherwise.\(filesSection)
         """
     }
 

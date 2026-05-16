@@ -90,13 +90,11 @@ struct SessionListView: View {
 
     private func sessionRow(_ session: AgentSession) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(session.title)
                     .font(.headline)
-                if appState.isSessionStreaming(session) {
-                    ProgressView()
-                        .scaleEffect(0.65)
-                }
+                Spacer(minLength: 8)
+                streamingIndicator(for: session)
             }
             HStack(spacing: 8) {
                 Text(session.updatedAt, style: .relative)
@@ -131,6 +129,17 @@ struct SessionListView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+        }
+    }
+
+    @ViewBuilder
+    private func streamingIndicator(for session: AgentSession) -> some View {
+        if appState.isSessionStreaming(session) {
+            ProgressView()
+                .controlSize(.small)
+                .scaleEffect(0.75)
+                .frame(width: 12, height: 12)
+                .padding(.trailing, 2)
         }
     }
 }

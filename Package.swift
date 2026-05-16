@@ -12,7 +12,7 @@ let package = Package(
         .target(
             name: "PIChat",
             path: "Sources/PiChat",
-            exclude: ["App/PiChatApp.swift"],
+            exclude: ["App", "UI"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(

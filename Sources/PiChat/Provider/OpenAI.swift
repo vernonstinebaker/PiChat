@@ -489,6 +489,11 @@ private struct OpenAIMessage: Encodable {
         role = message.role.rawValue
         toolCallID = message.toolCallID
 
+        let toolCallBlocks = message.content.compactMap { block -> ToolCallBlock? in
+            if case let .toolCall(tc) = block { return tc }
+            return nil
+        }
+
         let textParts = message.content.compactMap { block -> String? in
             if case let .text(t) = block { return t.text }
             return nil
@@ -500,7 +505,9 @@ private struct OpenAIMessage: Encodable {
             return nil
         }
 
-        if imageParts.isEmpty {
+        if imageParts.isEmpty, textParts.isEmpty, !toolCallBlocks.isEmpty {
+            content = .null
+        } else if imageParts.isEmpty {
             content = .text(textParts.joined(separator: "\n\n"))
         } else {
             var parts: [OpenAIContentPart] = []
@@ -511,10 +518,6 @@ private struct OpenAIMessage: Encodable {
             content = .parts(parts)
         }
 
-        let toolCallBlocks = message.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(tc) = block { return tc }
-            return nil
-        }
         if !toolCallBlocks.isEmpty {
             toolCalls = toolCallBlocks.map { tc in
                 OpenAIToolCallRef(
@@ -538,12 +541,15 @@ private func encodeArguments(_ args: [String: JSONValue]) -> String {
 }
 
 private enum OpenAIContent: Encodable {
+    case null
     case text(String)
     case parts([OpenAIContentPart])
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
+        case .null:
+            try container.encodeNil()
         case let .text(t):
             try container.encode(t)
         case let .parts(p):
