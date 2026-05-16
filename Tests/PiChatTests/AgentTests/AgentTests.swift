@@ -233,6 +233,49 @@ struct AgentTests {
         // We give some margin for test execution overhead (e.g. < 0.18s)
         #expect(duration < 0.18)
     }
+
+    @Test func agentParsesToolCallsMarkupWithoutShowingRawResponse() async throws {
+        let provider = TextToolCallsMarkupProvider()
+        let executed = Locked<[String]>([])
+        let zshTool = CustomTool(
+            definition: ToolDefinition(name: "zsh", description: "runs shell"),
+            handler: { call in
+                await executed.withLock { $0.append(call.argumentsJSON) }
+                return "ok"
+            }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [zshTool]),
+            config: AgentConfig(maxToolIterations: 1)
+        )
+
+        var finalAssistant: Message?
+        for try await event in agent.run(input: "Please inspect the folder") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                finalAssistant = message
+            }
+        }
+
+        let executedArguments = await executed.value
+        #expect(executedArguments.count == 1)
+        let executedArgument = try #require(executedArguments.first)
+        #expect(executedArgument.contains("ls -la"))
+
+        let textBlocks = finalAssistant?.content.compactMap { block -> String? in
+            if case let .text(content) = block { return content.text }
+            return nil
+        } ?? []
+        let toolCallBlocks = finalAssistant?.content.compactMap { block -> ToolCallBlock? in
+            if case let .toolCall(content) = block { return content }
+            return nil
+        } ?? []
+
+        #expect(textBlocks.joined(separator: "\n").isEmpty)
+        #expect(toolCallBlocks.count == 1)
+        let toolCallBlock = try #require(toolCallBlocks.first)
+        #expect(toolCallBlock.name == "zsh")
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -343,14 +386,49 @@ final class MultipleToolsProvider: Provider {
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(.start)
-            continuation.yield(.toolCallStart(index: 0, id: "call_1", name: "sleep1"))
-            continuation.yield(.toolCallDelta(index: 0, delta: "{}"))
-            continuation.yield(.toolCallEnd(index: 0))
-            continuation.yield(.toolCallStart(index: 1, id: "call_2", name: "sleep2"))
-            continuation.yield(.toolCallDelta(index: 1, delta: "{}"))
-            continuation.yield(.toolCallEnd(index: 1))
+            continuation.yield(.toolCallStart(id: "call_1", name: "sleep1"))
+            continuation.yield(.toolCallDelta(delta: "{}"))
+            continuation.yield(.toolCallEnd)
+            continuation.yield(.toolCallStart(id: "call_2", name: "sleep2"))
+            continuation.yield(.toolCallDelta(delta: "{}"))
+            continuation.yield(.toolCallEnd)
             continuation.yield(.done(finishReason: .toolCalls))
             continuation.finish()
         }
     }
+}
+
+final class TextToolCallsMarkupProvider: Provider {
+    let name = "text-tool-calls"
+    let api = "test"
+    let modelID = "glm-text-tool-calls"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.thinkingDelta("I should run a shell command."))
+            continuation.yield(.textDelta(#"<tool_calls>[{"arguments":{"command":"ls -la"},"id":"call_1","name":"zsh"}]</tool_calls>"#))
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
+        }
+    }
+}
+
+actor Locked<Value> {
+    private var valueStore: Value
+
+    init(_ value: Value) {
+        valueStore = value
+    }
+
+    func withLock(_ body: (inout Value) -> Void) {
+        body(&valueStore)
+    }
+
+    var value: Value { valueStore }
 }

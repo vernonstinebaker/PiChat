@@ -185,11 +185,12 @@ private struct ToolCallAccumulator {
         var arguments: String
     }
 
-    private var partials: [Int: Partial] = [:]
+    private var partials: [String: Partial] = [:]
+    private var orderedIds: [String] = []
 
     mutating func update(from delta: ToolCallDelta) {
-        let index = delta.index
-        if var existing = partials[index] {
+        let key = delta.id ?? ""
+        if var existing = partials[key] {
             existing.arguments += delta.function?.arguments ?? ""
             if let name = delta.function?.name, !name.isEmpty, existing.name.isEmpty {
                 existing.name = name
@@ -197,9 +198,10 @@ private struct ToolCallAccumulator {
             if let id = delta.id, !id.isEmpty, existing.id.isEmpty {
                 existing.id = id
             }
-            partials[index] = existing
+            partials[key] = existing
         } else {
-            partials[index] = Partial(
+            orderedIds.append(key)
+            partials[key] = Partial(
                 id: delta.id ?? "",
                 name: delta.function?.name ?? "",
                 arguments: delta.function?.arguments ?? ""
@@ -208,9 +210,8 @@ private struct ToolCallAccumulator {
     }
 
     func finalize() -> [ToolCall] {
-        partials
-            .sorted { $0.key < $1.key }
-            .map { _, v in ToolCall(id: v.id, name: v.name, argumentsJSON: v.arguments) }
+        orderedIds.compactMap { partials[$0] }
+            .map { ToolCall(id: $0.id, name: $0.name, argumentsJSON: $0.arguments) }
     }
 }
 
@@ -297,7 +298,6 @@ private struct ChunkDelta: Decodable {
 }
 
 private struct ToolCallDelta: Decodable {
-    let index: Int
     let id: String?
     let function: ToolCallFunctionDelta?
 }

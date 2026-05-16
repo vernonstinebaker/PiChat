@@ -9,7 +9,7 @@ public final class AppState {
     public var modelName: String = ""
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
-    public var requestTimeout: Double = 60.0
+    public var requestTimeout: Double = 120.0
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
     private let defaultSystemPrompt = "You are a helpful assistant."
@@ -246,7 +246,7 @@ public final class AppState {
         maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
         requestTimeout = UserDefaults.standard.double(forKey: "requestTimeout")
-        if requestTimeout == 0 { requestTimeout = 60.0 }
+        if requestTimeout == 0 { requestTimeout = 120.0 }
         if
             let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
             !projectFolderPath.isEmpty

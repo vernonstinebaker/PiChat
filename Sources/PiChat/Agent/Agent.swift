@@ -209,9 +209,9 @@ public actor Agent {
                     emitAssistantUpdate()
                 case .thinkingEnd:
                     break
-                case let .toolCallStart(_, id, name):
+                case let .toolCallStart(id, name):
                     streamToolCalls.append(StreamToolCall(id: id, name: name, argumentsJSON: ""))
-                case let .toolCallDelta(_, delta):
+                case let .toolCallDelta(delta):
                     if var last = streamToolCalls.popLast() {
                         last.argumentsJSON += delta
                         streamToolCalls.append(last)
@@ -222,7 +222,18 @@ public actor Agent {
                     continuation.yield(.usageUpdate(usage))
                 case let .done(reason):
                     if reason == .toolCalls {
+                        // Some models (e.g. GLM-4.7-Flash) stream a text preamble ("I'll call the
+                        // tool for you…") before emitting the actual tool_calls chunk.  That text
+                        // must NOT appear in the stored assistant message — it would confuse the
+                        // model's context on subsequent turns.  Discard it here; the UI has already
+                        // shown it live via .messageUpdate, and .messageEnd below will clear it.
+                        assistantMessage.content.removeAll {
+                            if case .text = $0 { return true }
+                            return false
+                        }
                         appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
+                    } else {
+                        normalizeTextToolCalls(in: &assistantMessage.content)
                     }
                     normalizeAssistantContent(&assistantMessage.content)
                     guard !assistantMessage.content.isEmpty else { break }
@@ -313,11 +324,58 @@ public actor Agent {
                 if case let .text(text) = block {
                     let parsed = ToolCallParser.extract(from: text.text)
                     result.append(contentsOf: parsed)
+                } else if case let .toolCall(toolCall) = block {
+                    result.append(ToolCall(
+                        id: toolCall.id,
+                        name: toolCall.name,
+                        argumentsJSON: encodeToolCallArguments(toolCall.arguments)
+                    ))
                 }
             }
         }
         return result
     }
+
+    private func normalizeTextToolCalls(in content: inout [MessageContent]) {
+        var normalizedContent: [MessageContent] = []
+        var extractedToolCalls: [ToolCallBlock] = []
+
+        for block in content {
+            guard case let .text(text) = block else {
+                normalizedContent.append(block)
+                continue
+            }
+
+            let parsed = ToolCallParser.extract(from: text.text)
+            guard !parsed.isEmpty else {
+                normalizedContent.append(block)
+                continue
+            }
+
+            extractedToolCalls.append(contentsOf: parsed.map {
+                ToolCallBlock(id: $0.id, name: $0.name, arguments: parseArgumentsJSON($0.argumentsJSON))
+            })
+
+            let stripped = ToolCallParser.stripToolCalls(from: text.text)
+            if !stripped.isEmpty {
+                normalizedContent.append(.text(TextContent(text: stripped, textSignature: text.textSignature)))
+            }
+        }
+
+        if !extractedToolCalls.isEmpty {
+            normalizedContent.removeAll { block in
+                if case .toolCall = block { return true }
+                return false
+            }
+            normalizedContent.append(contentsOf: extractedToolCalls.map(MessageContent.toolCall))
+            content = normalizedContent
+        }
+    }
+}
+
+private func encodeToolCallArguments(_ args: [String: JSONValue]) -> String {
+    guard let data = try? JSONEncoder().encode(args) else { return "{}" }
+    return String(data: data, encoding: .utf8) ?? "{}"
 }
 
 private struct StreamToolCall {

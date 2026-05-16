@@ -4,7 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @Environment(AppState.self) private var appState
     #if !os(macOS)
-    @State private var showSettings = false
+        @State private var showSettings = false
     #endif
 
     var body: some View {
@@ -17,22 +17,22 @@ struct ContentView: View {
         }
         .navigationSplitViewStyle(.prominentDetail)
         #if !os(macOS)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
                 }
             }
-        }
-        .sheet(isPresented: $showSettings) {
-            SettingsView()
-                .frame(minWidth: 420, minHeight: 320)
-        }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
+                    .frame(minWidth: 420, minHeight: 320)
+            }
         #endif
-        .onChange(of: appState.selectedSession?.id) { _, _ in
-            appState.autoTitleIfNeeded()
-        }
+            .onChange(of: appState.selectedSession?.id) { _, _ in
+                appState.autoTitleIfNeeded()
+            }
     }
 }

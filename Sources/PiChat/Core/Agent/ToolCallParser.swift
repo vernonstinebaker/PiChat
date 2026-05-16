@@ -4,6 +4,8 @@ public enum ToolCallParser {
     public static func extract(from text: String) -> [ToolCall] {
         var calls: [ToolCall] = []
 
+        calls.append(contentsOf: extractToolCallsArray(from: text))
+
         let patterns = ["<tool_call>", "<|function_call|>", "<tool>"]
         let endPatterns = ["</tool_call>", "<|/function_call|>", "</tool>"]
 
@@ -50,6 +52,7 @@ public enum ToolCallParser {
     public static func stripToolCalls(from text: String) -> String {
         var result = text
         let patterns = [
+            ("<tool_calls>", "</tool_calls>"),
             ("<tool_call>", "</tool_call>"),
             ("<|function_call|>", "<|/function_call|>"),
             ("<arg_key>", "</arg_key>"),
@@ -74,6 +77,55 @@ public enum ToolCallParser {
             }
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func extractToolCallsArray(from text: String) -> [ToolCall] {
+        guard
+            let start = text.range(of: "<tool_calls>"),
+            let end = text.range(of: "</tool_calls>", range: start.upperBound ..< text.endIndex) else { return [] }
+
+        let payload = String(text[start.upperBound ..< end.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let data = payload.data(using: .utf8) else { return [] }
+
+        struct RawArrayCall: Decodable {
+            let arguments: ToolCallArguments
+            let id: String?
+            let name: String
+        }
+
+        enum ToolCallArguments: Decodable {
+            case string(String)
+            case object([String: JSONValue])
+
+            init(from decoder: Decoder) throws {
+                let container = try decoder.singleValueContainer()
+                if let stringValue = try? container.decode(String.self) {
+                    self = .string(stringValue)
+                } else {
+                    self = try .object(container.decode([String: JSONValue].self))
+                }
+            }
+
+            var jsonString: String {
+                switch self {
+                case let .string(value):
+                    value
+                case let .object(value):
+                    (try? String(data: JSONEncoder().encode(value), encoding: .utf8)) ?? "{}"
+                }
+            }
+        }
+
+        guard let rawCalls = try? JSONDecoder().decode([RawArrayCall].self, from: data) else { return [] }
+
+        return rawCalls.map { raw in
+            ToolCall(
+                id: raw.id ?? "call_\(UUID().uuidString.prefix(8))",
+                name: raw.name,
+                argumentsJSON: raw.arguments.jsonString
+            )
+        }
     }
 
     public static func buildToolPrompt(tools: [ToolDefinition]) -> String {

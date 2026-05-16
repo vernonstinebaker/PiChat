@@ -218,9 +218,8 @@ struct ModelPickerView: View {
             localModels = try await localFetch
             remoteModels = try await remoteFetch
 
-            if modelName.isEmpty, !localModels.isEmpty {
-                modelName = localModels[0]
-            }
+            autoSelectModel(local: localModels, remote: remoteModels)
+
             if !modelName.isEmpty, remoteModels.contains(modelName), !localModels.contains(modelName) {
                 showLocal = false
             }
@@ -229,12 +228,24 @@ struct ModelPickerView: View {
             if let combined, !combined.isEmpty {
                 localModels = combined
                 remoteModels = []
-                if modelName.isEmpty, let first = combined.first {
-                    modelName = first
-                }
+                autoSelectModel(local: combined, remote: [])
             } else {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    /// Select the best available model.
+    /// - If `modelName` is already in the fetched list, keep it.
+    /// - If `modelName` is empty or stale (not in list), pick the first favorite, then first local, then first remote.
+    private func autoSelectModel(local: [String], remote: [String]) {
+        let all = local + remote
+        guard !all.isEmpty else { return }
+        if !modelName.isEmpty, all.contains(modelName) { return }
+        if let fav = all.first(where: { modelPreferences.isFavorite($0) }) {
+            modelName = fav
+        } else if let first = local.first ?? remote.first {
+            modelName = first
         }
     }
 
