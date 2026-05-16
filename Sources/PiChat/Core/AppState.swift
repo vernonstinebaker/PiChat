@@ -5,6 +5,7 @@ import Foundation
 public final class AppState {
     public var sessions: [AgentSession] = []
     public var selectedSession: AgentSession?
+    public var agentViewModels: [UUID: AgentViewModel] = [:]
     public var providerBaseURL: String = "http://127.0.0.1:5801"
     public var modelName: String = ""
     public var temperature: Double = 0.7
@@ -111,6 +112,24 @@ public final class AppState {
         )
     }
 
+    public func agentViewModel(for session: AgentSession) -> AgentViewModel {
+        if let existing = agentViewModels[session.id] {
+            return existing
+        }
+        let modelID = resolvedModelID(for: session)
+        let viewModel = makeAgentViewModel(for: modelID)
+        viewModel.restoreSession(id: session.id, messages: session.messages.map(Message.init))
+        viewModel.onStreamingComplete = { [weak self] vm in
+            guard let self else { return }
+            if let s = sessions.first(where: { $0.id == vm.sessionID }) {
+                syncLegacySession(s, from: vm)
+            }
+            evictFinishedViewModel(for: vm.sessionID)
+        }
+        agentViewModels[session.id] = viewModel
+        return viewModel
+    }
+
     public func makeAgentViewModel(for session: AgentSession) -> AgentViewModel {
         let modelID = resolvedModelID(for: session)
         let viewModel = makeAgentViewModel(for: modelID)
@@ -175,9 +194,19 @@ public final class AppState {
         return dir
     }
 
+    public func isSessionStreaming(_ session: AgentSession) -> Bool {
+        agentViewModels[session.id]?.isStreaming ?? false
+    }
+
+    public func evictFinishedViewModel(for sessionID: UUID) {
+        guard sessions.first(where: { $0.id == sessionID })?.id != selectedSession?.id else { return }
+        agentViewModels.removeValue(forKey: sessionID)
+    }
+
     public func deleteSession(at index: Int) {
         guard sessions.indices.contains(index) else { return }
         let removed = sessions.remove(at: index)
+        agentViewModels.removeValue(forKey: removed.id)
         SessionStore.delete(removed.id)
         if selectedSession?.id == removed.id {
             selectedSession = sessions.first

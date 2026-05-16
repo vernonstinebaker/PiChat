@@ -75,6 +75,28 @@ xcodegen generate
 - `../LLMChat/LLMChatKit/Sources/LLMChatKit/Models/ChatMessage.swift` — Message model pattern
 - `../llmservercontrol/project.yml` — XcodeGen pattern to mirror
 
+## Verified model list (run `SystemPromptTests` before committing)
+When adding or updating model support, add a test case to `SystemPromptTests` and verify
+the model's format config detection. The following models are verified:
+
+- **US models** (OpenRouter / x.ai / Anthropic)
+  - Grok 3.4 (x.ai) — reasoning_content + native tool calls
+  - Claude Sonnet 4.6 (OpenRouter / GitHub Copilot) — no reasoning_content, native tool calls
+- **Chinese models** (various providers)
+  - MiniMax-m2.5, m2.7 (Infini-ai) — reasoning_content + native tool calls
+  - DeepSeek-v4-flash (SiliconFlow) — no reasoning_content, native tool calls
+  - DeepSeek-v4-pro (DeepSeek) — reasoning_content + native tool calls
+  - GLM-5.1 (z.ai) — no reasoning_content, native tool calls
+  - GLM-4.x (z.ai) — reasoning_content (inverted) + native tool calls
+  - Ling-flash-2.0 (SiliconFlow/InclusionAI) — reasoning_content + native tool calls
+  - Kimi-K2.6 (SiliconFlow/Pro/moonshotai) — reasoning_content + native tool calls
+  - MiMo-V2.5-Pro (OpenCode Go) — reasoning_content + native tool calls
+- **Local models** (MLX / Ollama / etc.)
+  - Phi-4 (reasoning) — reasoning_content + native tool calls
+  - Qwen3.x — reasoning_content + native tool calls
+  - Gemma — no reasoning_content, XML tool calls
+  - Default fallback — no reasoning_content, XML tool calls
+
 ## Phase 0 — Foundation
 - [x] Create project folder structure
 - [x] Set up `Package.swift` with PiSwift dependency

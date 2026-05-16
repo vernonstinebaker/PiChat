@@ -200,7 +200,7 @@ struct AgentChatView: View {
             inputText = ""
             if viewModel == nil {
                 if let session = appState.selectedSession {
-                    viewModel = appState.makeAgentViewModel(for: session)
+                    viewModel = appState.agentViewModel(for: session)
                     currentSessionID = session.id
                 } else {
                     viewModel = appState.makeAgentViewModel(for: selectedModelName)
@@ -389,11 +389,12 @@ struct AgentChatView: View {
             currentSessionID = nil
             return
         }
-        let newViewModel = appState.makeAgentViewModel(for: session)
-        viewModel = newViewModel
+        let cached = appState.agentViewModel(for: session)
+        appState.syncLegacySession(session, from: cached)
+        viewModel = cached
         currentSessionID = session.id
-        if !newViewModel.modelID.isEmpty {
-            appState.modelName = newViewModel.modelID
+        if !cached.modelID.isEmpty {
+            appState.modelName = cached.modelID
         }
     }
 
@@ -469,6 +470,7 @@ struct AgentChatView: View {
             newViewModel.maxTokens = viewModel.maxTokens
             newViewModel.systemPrompt = viewModel.systemPrompt
         }
+        appState.agentViewModels[session.id] = newViewModel
         viewModel = newViewModel
         currentSessionID = session.id
         syncSelectedSession()

@@ -90,8 +90,14 @@ struct SessionListView: View {
 
     private func sessionRow(_ session: AgentSession) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(session.title)
-                .font(.headline)
+            HStack(spacing: 6) {
+                Text(session.title)
+                    .font(.headline)
+                if appState.isSessionStreaming(session) {
+                    ProgressView()
+                        .scaleEffect(0.65)
+                }
+            }
             HStack(spacing: 8) {
                 Text(session.updatedAt, style: .relative)
                     .font(.caption)

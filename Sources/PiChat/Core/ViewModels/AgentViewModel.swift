@@ -27,7 +27,8 @@ public final class AgentViewModel {
     private var abortSignal = AbortSignal()
     private var streamTask: Task<Void, Never>?
 
-    private var sessionID = UUID()
+    public var onStreamingComplete: ((AgentViewModel) -> Void)?
+    public private(set) var sessionID = UUID()
 
     public var liveThinking: String {
         liveStructuredDisplay.reasoning
@@ -103,8 +104,10 @@ public final class AgentViewModel {
                 }
             }
             await MainActor.run { [weak self] in
-                self?.isStreaming = false
-                self?.saveToPersistence()
+                guard let self else { return }
+                isStreaming = false
+                saveToPersistence()
+                onStreamingComplete?(self)
             }
         }
     }
