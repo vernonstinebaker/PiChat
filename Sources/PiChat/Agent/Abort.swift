@@ -1,5 +1,5 @@
 import Foundation
-import os
+import Synchronization
 
 public final class AbortSignal: Sendable {
     private let aborted = LockedValue(false)
@@ -31,10 +31,10 @@ public final class AbortSignal: Sendable {
 }
 
 private final class LockedValue<T: Sendable>: Sendable {
-    private let lock: OSAllocatedUnfairLock<T>
+    private let lock: Mutex<T>
 
     init(_ value: T) {
-        lock = OSAllocatedUnfairLock(initialState: value)
+        lock = Mutex(value)
     }
 
     var value: T {
