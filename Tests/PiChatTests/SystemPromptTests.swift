@@ -98,6 +98,94 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Flash")
         #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash has no reasoning_content channel")
         #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash must not receive include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "DeepSeek-V4-Flash uses native tool calls")
+    }
+
+    @Test @MainActor
+    func minimaxModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "minimax-m2.5")
+        #expect(format.supportsReasoningContent, "MiniMax emits reasoning_content")
+        #expect(format.requiresReasoningContent, "MiniMax requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "MiniMax uses native tool calls")
+    }
+
+    @Test @MainActor
+    func minimaxModelDetectsMultipleVersions() {
+        #expect(ModelFormatConfig.detect(for: "MiniMax-m2.7").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "minimax-m2.5").requiresReasoningContent)
+    }
+
+    @Test @MainActor
+    func grokModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "x-ai/grok-3.4")
+        #expect(format.supportsReasoningContent, "Grok emits reasoning_content")
+        #expect(format.requiresReasoningContent, "Grok requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Grok uses native tool calls")
+    }
+
+    @Test @MainActor
+    func claudeModelUsesNativeToolCallsWithoutReasoning() {
+        let format = ModelFormatConfig.detect(for: "anthropic/claude-sonnet-4.6")
+        #expect(!format.supportsReasoningContent, "Claude via OpenRouter has no reasoning_content")
+        #expect(!format.requiresReasoningContent, "Claude should not receive include_reasoning")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Claude uses native tool calls via OpenRouter")
+    }
+
+    @Test @MainActor
+    func sonnetModelDetectedAsClaude() {
+        let format = ModelFormatConfig.detect(for: "openrouter/sonnet-4.6")
+        #expect(!format.supportsReasoningContent)
+        #expect(format.toolCallStrategy is NativeToolCallStrategy)
+    }
+
+    @Test @MainActor
+    func lingFlashModelSupportsReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "siliconflow/Ling-flash-2.0")
+        #expect(format.supportsReasoningContent, "Ling-flash emits reasoning_content")
+        #expect(format.requiresReasoningContent, "Ling-flash requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Ling-flash uses native tool calls")
+    }
+
+    @Test @MainActor
+    func mimoModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "OpenCode-Go/MiMo-V2.5-Pro")
+        #expect(format.supportsReasoningContent, "MiMo emits reasoning_content")
+        #expect(format.requiresReasoningContent, "MiMo requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "MiMo uses native tool calls")
+    }
+
+    @Test @MainActor
+    func glm5Non51ModelSupportsReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5")
+        #expect(format.supportsReasoningContent, "GLM-5 (non-5.1) uses reasoning_content like GLM-4")
+        #expect(format.requiresReasoningContent, "GLM-5 requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "GLM-5 uses native tool calls")
+    }
+
+    @Test @MainActor
+    func glm5DetectsMultipleVariants() {
+        #expect(ModelFormatConfig.detect(for: "infini-ai/glm-5").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "Nvidia/z-ai/glm5").requiresReasoningContent, "glm5 (no hyphen) variant")
+        #expect(ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5-turbo").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "SiliconFlow/Pro/zai-org/GLM-5").supportsReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "OpenCode Go/glm-5").supportsReasoningContent)
+    }
+
+    @Test @MainActor
+    func deepseekV3ModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3")
+        #expect(format.supportsReasoningContent, "DeepSeek-V3 emits reasoning_content")
+        #expect(format.requiresReasoningContent, "DeepSeek-V3 requires include_reasoning: true")
+        #expect(format.toolCallStrategy is NativeToolCallStrategy, "DeepSeek V3 uses native tool calls")
+    }
+
+    @Test @MainActor
+    func deepseekV3DetectsMultipleVariants() {
+        #expect(ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3.1-Terminus").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3.2").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "Openrouter/deepseek/deepseek-chat-v3-0324").requiresReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "infini-ai/deepseek-v3.2").supportsReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "infini-ai/deepseek-v3.2-thinking").supportsReasoningContent)
     }
 
     @Test @MainActor
