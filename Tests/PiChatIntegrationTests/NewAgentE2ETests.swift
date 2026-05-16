@@ -257,7 +257,7 @@ struct CanonicalPromptE2ETests {
             timeoutIntervalForRequest: 300,
             timeoutIntervalForResource: 600
         )
-        let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ZshTool()])
+        let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
         let config = AgentConfig(
             systemPrompt: """
             You are an agent with tool access. \

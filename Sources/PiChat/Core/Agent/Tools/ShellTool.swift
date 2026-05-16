@@ -1,9 +1,9 @@
 import Foundation
 
-public struct ZshTool: Tool {
+public struct ShellTool: Tool {
     public let definition = ToolDefinition(
-        name: "zsh",
-        description: "Execute a shell command using zsh. Returns stdout and stderr.",
+        name: "shell",
+        description: "Execute a shell command. Returns stdout and stderr.",
         inputSchema: [
             "type": "object",
             "properties": [
@@ -29,9 +29,10 @@ public struct ZshTool: Tool {
         }
 
         let workdir = args["workdir"] as? String
+        let shellPath = Self.detectShell()
 
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        process.executableURL = URL(fileURLWithPath: shellPath)
         process.arguments = ["-c", command]
 
         if let workdir {
@@ -69,6 +70,15 @@ public struct ZshTool: Tool {
         } catch {
             return "Error executing command: \(error.localizedDescription)"
         }
+    }
+
+    private static let cachedShell: String = {
+        let candidates = ["/bin/zsh", "/bin/bash", "/bin/sh"]
+        return candidates.first { FileManager.default.fileExists(atPath: $0) } ?? "/bin/sh"
+    }()
+
+    private static func detectShell() -> String {
+        cachedShell
     }
 
     private func parseArgs(_ json: String) throws -> [String: Any] {

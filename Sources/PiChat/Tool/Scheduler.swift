@@ -26,7 +26,7 @@ private let defaultToolEffects: [String: ToolEffects] = [
     "write": [.write],
     "edit": [.write],
     "bash": [.process],
-    "zsh": [.process]
+    "shell": [.process]
 ]
 
 public struct ToolScheduler: Sendable {
