@@ -129,7 +129,268 @@ struct ProviderProtocolTests {
     }
 }
 
+// MARK: - OpenAIProvider: double finish_reason regression test
+
+/// Regression test for the GLM-4.7-Flash (Pattern B) streaming bug:
+/// the server emits finish_reason:"tool_calls" in the tool-call chunk, then
+/// immediately follows with a trailing empty chunk finish_reason:"stop".
+/// The old code overwrote the first reason with "stop", silently dropping
+/// all tool calls. This test verifies the fix: "tool_calls" is preserved.
+@Suite(.serialized)
+struct OpenAIProviderFinishReasonTests {
+    private static let sseBody = """
+    data: {"object":"chat.completion.chunk","id":"test1","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"I'll look into that."}}]}
+
+    data: {"object":"chat.completion.chunk","id":"test1","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_1","function":{"name":"get_weather","arguments":"{\\"city\\":\\"Paris\\"}"}}]},"finish_reason":"tool_calls"}]}
+
+    data: {"object":"chat.completion.chunk","id":"test1","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+    data: [DONE]
+
+    """
+
+    private static let patternAStreamingBodyWithoutFinishReason = """
+    data: {"object":"chat.completion.chunk","id":"test2","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}
+
+    data: {"object":"chat.completion.chunk","id":"test2","created":1,"model":"m","choices":[]}
+
+    data: [DONE]
+
+    """
+
+    private static let patternANonStreamingToolCallBody = """
+    {"id":"chatcmpl-test2","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_2","type":"function","function":{"name":"echo","arguments":"{\\"text\\":\\"hello\\"}"}}]}}]}
+    """
+
+    private static let partialToolDeltaWithoutFinishReasonBody = """
+    data: {"object":"chat.completion.chunk","id":"test3","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}
+
+    data: {"object":"chat.completion.chunk","id":"test3","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call_3","function":{"name":"echo","arguments":"{\\"text\\":\\"hel"}}]}}]}
+
+    data: {"object":"chat.completion.chunk","id":"test3","created":1,"model":"m","choices":[]}
+
+    data: [DONE]
+
+    """
+
+    private static let partialToolDeltaNonStreamingBody = """
+    {"id":"chatcmpl-test3","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_3","type":"function","function":{"name":"echo","arguments":"{\\"text\\":\\"hello\\"}"}}]}}]}
+    """
+
+    private static let toolCallsFinishWithoutStreamedCallsBody = """
+    data: {"object":"chat.completion.chunk","id":"test4","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}
+
+    data: [DONE]
+
+    """
+
+    private static let toolCallsFinishWithoutStreamedCallsNonStreamingBody = """
+    {"id":"chatcmpl-test4","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_4","type":"function","function":{"name":"read","arguments":"{\\"filePath\\":\\"/tmp/Package.swift\\"}"}}]}}]}
+    """
+
+    @Test func toolCallsNotDroppedByTrailingStopChunk() async throws {
+        let baseURL = URL(string: "http://mock-host/trailing-stop")!
+        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.sseBody
+        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = nil
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        var toolCallStarted = false
+        var toolCallArgs = ""
+        var finishReason: FinishReason?
+
+        for try await event in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "weather?"))])],
+            tools: [ToolDefinition(
+                name: "get_weather",
+                description: "Get weather",
+                inputSchema: ["type": .string("object"), "properties": .object([:]), "required": .array([])]
+            )],
+            options: StreamOptions()
+        ) {
+            switch event {
+            case .toolCallStart: toolCallStarted = true
+            case let .toolCallDelta(delta): toolCallArgs += delta
+            case let .done(reason): finishReason = reason
+            default: break
+            }
+        }
+
+        #expect(toolCallStarted, "Tool call should have been emitted despite trailing stop chunk")
+        #expect(toolCallArgs.contains("Paris"), "Tool call arguments should be present")
+        #expect(finishReason == .toolCalls, "Finish reason should be toolCalls, not overwritten by trailing stop")
+    }
+
+    @Test func fallsBackToNonStreamingToolCallsWhenStreamingEndsEmpty() async throws {
+        let baseURL = URL(string: "http://mock-host/pattern-a-empty")!
+        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.patternAStreamingBodyWithoutFinishReason
+        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.patternANonStreamingToolCallBody
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        var toolCallStarted = false
+        var toolCallArgs = ""
+        var finishReason: FinishReason?
+
+        for try await event in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "use echo"))])],
+            tools: [ToolDefinition(
+                name: "echo",
+                description: "Echo text",
+                inputSchema: ["type": .string("object"), "properties": .object([:]), "required": .array([])]
+            )],
+            options: StreamOptions()
+        ) {
+            switch event {
+            case .toolCallStart: toolCallStarted = true
+            case let .toolCallDelta(delta): toolCallArgs += delta
+            case let .done(reason): finishReason = reason
+            default: break
+            }
+        }
+
+        #expect(toolCallStarted, "Fallback should emit tool call when streaming returns no usable chunks")
+        #expect(toolCallArgs.contains("hello"), "Fallback tool call arguments should be present")
+        #expect(finishReason == .toolCalls, "Fallback should convert the empty stream into toolCalls completion")
+    }
+
+    @Test func fallsBackToNonStreamingToolCallsWhenToolDeltaIsPartialAndNoFinishReasonArrives() async throws {
+        let baseURL = URL(string: "http://mock-host/pattern-a-partial")!
+        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.partialToolDeltaWithoutFinishReasonBody
+        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.partialToolDeltaNonStreamingBody
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        var toolCallStarted = false
+        var toolCallStartCount = 0
+        var toolCallArgs = ""
+        var finishReason: FinishReason?
+
+        for try await event in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "use echo"))])],
+            tools: [ToolDefinition(
+                name: "echo",
+                description: "Echo text",
+                inputSchema: ["type": .string("object"), "properties": .object([:]), "required": .array([])]
+            )],
+            options: StreamOptions()
+        ) {
+            switch event {
+            case .toolCallStart:
+                toolCallStarted = true
+                toolCallStartCount += 1
+            case let .toolCallDelta(delta): toolCallArgs += delta
+            case let .done(reason): finishReason = reason
+            default: break
+            }
+        }
+
+        #expect(toolCallStarted, "Partial streamed tool delta should still trigger fallback tool emission")
+        #expect(toolCallStartCount == 1, "Fallback should emit exactly one resolved tool call")
+        #expect(toolCallArgs == #"{"text":"hello"}"#, "Fallback should replace partial streamed args with complete non-streaming args")
+        #expect(finishReason == .toolCalls, "Missing finish_reason after partial tool delta should still end as toolCalls")
+    }
+
+    @Test func fallsBackToNonStreamingToolCallsWhenFinishReasonIsToolCallsButNoCallsWereStreamed() async throws {
+        let baseURL = URL(string: "http://mock-host/tool-calls-no-deltas")!
+        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.toolCallsFinishWithoutStreamedCallsBody
+        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.toolCallsFinishWithoutStreamedCallsNonStreamingBody
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        var toolCallStarted = false
+        var toolCallArgs = ""
+        var finishReason: FinishReason?
+
+        for try await event in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "use read"))])],
+            tools: [ToolDefinition(
+                name: "read",
+                description: "Read file",
+                inputSchema: ["type": .string("object"), "properties": .object([:]), "required": .array([])]
+            )],
+            options: StreamOptions()
+        ) {
+            switch event {
+            case .toolCallStart: toolCallStarted = true
+            case let .toolCallDelta(delta): toolCallArgs += delta
+            case let .done(reason): finishReason = reason
+            default: break
+            }
+        }
+
+        #expect(toolCallStarted, "tool_calls finish without streamed deltas should still fallback to non-streaming tool calls")
+        #expect(toolCallArgs.contains("/tmp/Package.swift"), "Fallback should recover tool arguments from non-streaming response")
+        #expect(finishReason == .toolCalls, "Recovered tool-calls finish should stay as toolCalls")
+    }
+}
+
+// MARK: - Mock URLProtocol for OpenAIProvider tests
+
+/// Injects a canned SSE response body into URLSession without a real network.
+private final class MockSSEURLProtocol: URLProtocol {
+    // nonisolated(unsafe): test-only maps keyed by absolute URL so parallel tests do not bleed state.
+    nonisolated(unsafe) static var streamingBodies: [String: String] = [:]
+    nonisolated(unsafe) static var nonStreamingBodies: [String: String?] = [:]
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        let accept = request.value(forHTTPHeaderField: "Accept") ?? ""
+        let isNonStreaming = accept == "application/json"
+        let key = request.url!.absoluteString
+        let body = if isNonStreaming, let nonStreaming = MockSSEURLProtocol.nonStreamingBodies[key] ?? nil {
+            nonStreaming
+        } else {
+            MockSSEURLProtocol.streamingBodies[key] ?? ""
+        }
+        let contentType = isNonStreaming ? "application/json" : "text/event-stream"
+        let data = Data(body.utf8)
+        let response = HTTPURLResponse(
+            url: request.url!,
+            statusCode: 200,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": contentType]
+        )!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
 // MARK: - Mock Provider for Testing
+
 
 final class MockProvider: Provider {
     let name: String

@@ -13,6 +13,14 @@ public struct ModelFormatConfig: Sendable {
     public static func detect(for modelID: String) -> ModelFormatConfig {
         let lower = modelID.lowercased()
 
+        if lower.contains("glm-5.1") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false,
+                toolCallStrategy: NativeToolCallStrategy()
+            )
+        }
+
         if lower.contains("phi-4") || lower.contains("phi4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
@@ -21,9 +29,12 @@ public struct ModelFormatConfig: Sendable {
             )
         }
         if lower.contains("qwen3.") || lower.contains("qwen3-") {
+            // Qwen3.x is a thinking-first model family: all variants produce `reasoning_content`
+            // followed by `content` when `include_reasoning: true` is sent.  Always request it
+            // so the thinking bubble is populated and the system prompt hint is suppressed.
             return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
+                supportsReasoningContent: true,
+                requiresReasoningContent: true,
                 toolCallStrategy: NativeToolCallStrategy()
             )
         }
