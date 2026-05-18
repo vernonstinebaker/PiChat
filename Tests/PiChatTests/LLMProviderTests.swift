@@ -122,6 +122,7 @@ struct SessionStoreTests {
     func saveAndLoadRoundtrip() {
         let session = AgentSession(title: "Test Session")
         session.viewModel.selectedModel = "test-model"
+        session.viewModel.selectedProviderID = "remote"
         session.viewModel.messages = [
             ChatMessage(role: "user", content: "Hello"),
             ChatMessage(role: "assistant", content: "Hi there!")
@@ -139,6 +140,7 @@ struct SessionStoreTests {
 
         #expect(loaded.title == "Test Session")
         #expect(loaded.selectedModel == "test-model")
+        #expect(loaded.selectedProviderID == "remote")
         #expect(loaded.messages.count == 2)
         #expect(loaded.messages[0].role == "user")
         #expect(loaded.messages[1].content == "Hi there!")

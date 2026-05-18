@@ -175,4 +175,34 @@ struct MultiSessionTests {
         // New session should also have been created
         #expect(state.sessions.count == beforeCount + 1)
     }
+
+    @MainActor
+    @Test func differentSessionsCanRetainDifferentProviderSelections() {
+        let state = AppState()
+        state.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            ),
+            ProviderProfile(
+                id: "remote",
+                name: "Remote",
+                kind: .openAICompatible,
+                baseURL: "https://example.com/v1"
+            )
+        ]
+
+        let sessionA = AgentSession(title: "A")
+        sessionA.viewModel.selectedProviderID = "local"
+        let sessionB = AgentSession(title: "B")
+        sessionB.viewModel.selectedProviderID = "remote"
+
+        let vmA = state.makeAgentViewModel(for: "test-model", session: sessionA)
+        let vmB = state.makeAgentViewModel(for: "test-model", session: sessionB)
+
+        #expect(vmA.providerProfileID == "local")
+        #expect(vmB.providerProfileID == "remote")
+    }
 }
