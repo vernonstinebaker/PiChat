@@ -4,13 +4,117 @@ import Testing
 
 struct AppStateFactoryTests {
     @MainActor
+    @Test func migratesLegacyProviderURLIntoDefaultProfile() {
+        let defaults = UserDefaults.standard
+        let previousBaseURL = defaults.object(forKey: "providerBaseURL")
+        let previousProfiles = defaults.object(forKey: "providerProfiles")
+        let previousSelected = defaults.object(forKey: "selectedProviderProfileID")
+        let previousLastUsed = defaults.object(forKey: "lastUsedProviderProfileID")
+
+        defer {
+            restore(defaults, value: previousBaseURL, key: "providerBaseURL")
+            restore(defaults, value: previousProfiles, key: "providerProfiles")
+            restore(defaults, value: previousSelected, key: "selectedProviderProfileID")
+            restore(defaults, value: previousLastUsed, key: "lastUsedProviderProfileID")
+        }
+
+        defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
+        defaults.removeObject(forKey: "providerProfiles")
+        defaults.removeObject(forKey: "selectedProviderProfileID")
+        defaults.removeObject(forKey: "lastUsedProviderProfileID")
+
+        let state = AppState()
+
+        #expect(state.providerProfiles.count == 1)
+        #expect(state.providerProfiles[0].name == "Local Server")
+        #expect(state.providerProfiles[0].baseURL == "http://127.0.0.1:5801")
+        #expect(state.selectedProviderProfileID == state.providerProfiles[0].id)
+        #expect(state.lastUsedProviderProfileID == state.providerProfiles[0].id)
+    }
+
+    @MainActor
     @Test func makeAgentProviderReturnsCorrectType() {
         let state = AppState()
-        state.providerBaseURL = "http://127.0.0.1:5801"
+        state.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            )
+        ]
+        state.selectedProviderProfileID = "local"
         let provider = state.makeAgentProvider(for: "test-model")
-        #expect(provider.name == "local")
+        #expect(provider.name == "Local Server")
         #expect(provider.modelID == "test-model")
         #expect(provider.api == "openai-completions")
+    }
+
+    @MainActor
+    @Test func newSessionUsesLastUsedProviderWhenMultipleProfilesExist() {
+        let state = AppState()
+        state.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            ),
+            ProviderProfile(
+                id: "remote",
+                name: "Remote",
+                kind: .openAICompatible,
+                baseURL: "https://example.com/v1"
+            )
+        ]
+        state.lastUsedProviderProfileID = "remote"
+
+        state.newSession()
+
+        #expect(state.selectedSession?.viewModel.selectedProviderID == "remote")
+    }
+
+    @MainActor
+    @Test func newSessionUsesOnlyProviderWhenSingleProfileExists() {
+        let state = AppState()
+        state.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            )
+        ]
+        state.lastUsedProviderProfileID = nil
+
+        state.newSession()
+
+        #expect(state.selectedSession?.viewModel.selectedProviderID == "local")
+    }
+
+    @MainActor
+    @Test func makeAgentProviderUsesSessionProviderProfile() {
+        let state = AppState()
+        state.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            ),
+            ProviderProfile(
+                id: "remote",
+                name: "Remote",
+                kind: .openAICompatible,
+                baseURL: "https://example.com/v1"
+            )
+        ]
+        let session = AgentSession(title: "Remote Session")
+        session.viewModel.selectedProviderID = "remote"
+
+        let provider = state.makeAgentProvider(for: "test-model", session: session)
+
+        #expect(provider.name == "Remote")
     }
 
     @MainActor
@@ -87,5 +191,13 @@ struct AppStateFactoryTests {
         #expect(prompt.contains("Use this folder as the default project context"))
         #expect(!prompt.contains("Project files:"))
         #expect(prompt.contains("<think>brief reasoning</think>"))
+    }
+}
+
+private func restore(_ defaults: UserDefaults, value: Any?, key: String) {
+    if let value {
+        defaults.set(value, forKey: key)
+    } else {
+        defaults.removeObject(forKey: key)
     }
 }

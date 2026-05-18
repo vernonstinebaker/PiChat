@@ -4,6 +4,7 @@ import Foundation
 @Observable
 public final class ChatViewModel {
     public var selectedModel: String = ""
+    public var selectedProviderID: String = ""
     public var systemPrompt: String = "You are a helpful assistant."
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192

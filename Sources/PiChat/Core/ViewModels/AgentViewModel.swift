@@ -14,6 +14,7 @@ public final class AgentViewModel {
     public var temperature: Double
     public var maxTokens: Int
     public var systemPrompt: String
+    public var providerProfileID: String
     public var modelID: String {
         agent.provider.modelID
     }
@@ -62,12 +63,14 @@ public final class AgentViewModel {
         systemPrompt: String = "You are a helpful assistant.",
         temperature: Double = 0.7,
         maxTokens: Int = 8192,
+        providerProfileID: String = "",
         persistence: SessionPersistence? = nil
     ) {
         self.agent = agent
         self.systemPrompt = systemPrompt
         self.temperature = temperature
         self.maxTokens = maxTokens
+        self.providerProfileID = providerProfileID
         self.persistence = persistence
     }
 

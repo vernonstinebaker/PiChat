@@ -128,6 +128,37 @@ struct ProviderProtocolTests {
         #expect(!events.isEmpty)
     }
 
+    @Test func openAICompatibleProviderAddsBearerHeaderWhenTokenPresent() async throws {
+        let baseURL = URL(string: "http://mock-host/auth")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        MockSSEURLProtocol.capturedHeaders = [:]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAICompatibleProvider(
+            baseURL: baseURL,
+            authToken: "secret-token",
+            sessionConfiguration: config
+        )
+
+        let request = ChatCompletionRequest(
+            model: "test-model",
+            messages: [ChatMessage(role: "user", content: "Hello")],
+            stream: true
+        )
+
+        for try await _ in provider.stream(request) {}
+
+        #expect(MockSSEURLProtocol.capturedHeaders[endpoint]?["Authorization"] == "Bearer secret-token")
+    }
+
 }
 
 // MARK: - OpenAIProvider: double finish_reason regression test
@@ -421,6 +452,7 @@ private final class MockSSEURLProtocol: URLProtocol {
     nonisolated(unsafe) static var streamingBodies: [String: String] = [:]
     nonisolated(unsafe) static var nonStreamingBodies: [String: String?] = [:]
     nonisolated(unsafe) static var capturedRequestBodies: [String: String] = [:]
+    nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -432,6 +464,7 @@ private final class MockSSEURLProtocol: URLProtocol {
         if let bodyString = requestBodyString() {
             MockSSEURLProtocol.capturedRequestBodies[key] = bodyString
         }
+        MockSSEURLProtocol.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
         let body = if isNonStreaming, let nonStreaming = MockSSEURLProtocol.nonStreamingBodies[key] ?? nil {
             nonStreaming
         } else {
