@@ -6,12 +6,12 @@ private let requestedMatrixServerURL = ProcessInfo.processInfo.environment["PICH
 private let requestedMatrixWorkingDir = "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
 private let requestedCanonicalPrompt = "Read the Package.swift file in the current directory, summarize the project dependencies into a new file named dependencies_summary.md, and then run a shell command to list the contents of the current directory to verify the file was created."
 
-private struct RequestedModelCase: Sendable {
+private struct RequestedModelCase {
     let modelID: String
     let category: String
 }
 
-private enum ReasoningExpectation: Sendable {
+private enum ReasoningExpectation {
     case structured
     case compatibilityTags
     case none
@@ -39,19 +39,19 @@ private let requestedLocalModelCases: [RequestedModelCase] = [
 private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpectation {
     switch modelID {
     case "Openrouter/anthropic/claude-sonnet-4.6",
-        "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash",
-        "SiliconFlow/inclusionAI/Ling-flash-2.0",
-        "OpenCode Go/mimo-v2.5-pro",
-        "Nvidia/z-ai/glm-5.1",
-        "Nvidia/moonshotai/kimi-k2.6":
+         "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash",
+         "SiliconFlow/inclusionAI/Ling-flash-2.0",
+         "OpenCode Go/mimo-v2.5-pro",
+         "Nvidia/z-ai/glm-5.1",
+         "Nvidia/moonshotai/kimi-k2.6":
         .none
     case "infini-ai/minimax-m2.5":
         .compatibilityTags
     case "OpenCode Go/deepseek-v4-pro",
-        "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
-        "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
-        "mlx-community/Qwen3.5-9B-MLX-4bit",
-        "mlx-community/Qwen3.6-27B-8bit":
+         "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
+         "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
+         "mlx-community/Qwen3.5-9B-MLX-4bit",
+         "mlx-community/Qwen3.6-27B-8bit":
         .structured
     default:
         .none
@@ -75,7 +75,7 @@ private func requestedChatProbe(
     maxTokens: Int = 160,
     thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
-    let provider = MLXProvider(baseURL: try #require(URL(string: requestedMatrixServerURL)))
+    let provider = try MLXProvider(baseURL: #require(URL(string: requestedMatrixServerURL)))
     let req = ChatCompletionRequest(
         model: modelID,
         messages: [ChatMessage(role: "user", content: prompt)],
@@ -117,12 +117,14 @@ private func requestedChatProbeWithRetry(
     return last
 }
 
-private func requestedAgentProbe(_ modelID: String) async throws -> (toolsExecuted: [String], finalContent: String, reasoningContent: String) {
-    let provider = OpenAIProvider(
+private func requestedAgentProbe(_ modelID: String) async throws
+    -> (toolsExecuted: [String], finalContent: String, reasoningContent: String)
+{
+    let provider = try OpenAIProvider(
         name: "requested-matrix",
         api: "openai-completions",
         modelID: modelID,
-        baseURL: try #require(URL(string: requestedMatrixServerURL)),
+        baseURL: #require(URL(string: requestedMatrixServerURL)),
         timeoutIntervalForRequest: 300,
         timeoutIntervalForResource: 600
     )
@@ -166,35 +168,43 @@ private func requestedAgentProbe(_ modelID: String) async throws -> (toolsExecut
 struct RequestedModelMatrixChatTests {
     @Test("requested remote models produce response or reasoning on chat path")
     func requestedRemoteModelsChatPath() async throws {
-        let catalog = try await requestedModelCatalog()
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
 
-        for entry in requestedRemoteModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured remote model: \(entry.modelID)")
-                continue
+            for entry in requestedRemoteModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    continue
+                }
+
+                let result = try await requestedChatProbeWithRetry(entry.modelID)
+                let total = result.content.count + result.reasoning.count
+                print(
+                    "[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)"
+                )
+                #expect(total > 0, "\(entry.modelID) should produce chat output")
             }
-
-            let result = try await requestedChatProbeWithRetry(entry.modelID)
-            let total = result.content.count + result.reasoning.count
-            print("[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)")
-            #expect(total > 0, "\(entry.modelID) should produce chat output")
         }
     }
 
     @Test("requested local models produce response or reasoning on chat path")
     func requestedLocalModelsChatPath() async throws {
-        let catalog = try await requestedModelCatalog()
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
 
-        for entry in requestedLocalModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured local model: \(entry.modelID)")
-                continue
+            for entry in requestedLocalModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured local model: \(entry.modelID)")
+                    continue
+                }
+
+                let result = try await requestedChatProbeWithRetry(entry.modelID)
+                let total = result.content.count + result.reasoning.count
+                print(
+                    "[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)"
+                )
+                #expect(total > 0, "\(entry.modelID) should produce chat output")
             }
-
-            let result = try await requestedChatProbeWithRetry(entry.modelID)
-            let total = result.content.count + result.reasoning.count
-            print("[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)")
-            #expect(total > 0, "\(entry.modelID) should produce chat output")
         }
     }
 }
@@ -203,37 +213,56 @@ struct RequestedModelMatrixChatTests {
 struct RequestedModelMatrixAgentTests {
     @Test("requested remote models can parse tool use on agent path")
     func requestedRemoteModelsAgentPath() async throws {
-        let catalog = try await requestedModelCatalog()
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
 
-        for entry in requestedRemoteModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured remote model: \(entry.modelID)")
-                continue
+            for entry in requestedRemoteModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    continue
+                }
+
+                let result = try await requestedAgentProbe(entry.modelID)
+                print(
+                    "[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
+                )
+                #expect(
+                    !result.toolsExecuted.isEmpty || !result.finalContent.isEmpty,
+                    "\(entry.modelID) should execute a tool or return final content"
+                )
             }
-
-            let result = try await requestedAgentProbe(entry.modelID)
-            print("[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))")
-            #expect(!result.toolsExecuted.isEmpty || !result.finalContent.isEmpty, "\(entry.modelID) should execute a tool or return final content")
         }
     }
 
     @Test("requested local models can parse tool use on agent path")
     func requestedLocalModelsAgentPath() async throws {
-        let catalog = try await requestedModelCatalog()
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
 
-        for entry in requestedLocalModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured local model: \(entry.modelID)")
-                continue
-            }
+            for entry in requestedLocalModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured local model: \(entry.modelID)")
+                    continue
+                }
 
-            let result = try await requestedAgentProbe(entry.modelID)
-            print("[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))")
-            if entry.modelID == "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", result.toolsExecuted.isEmpty, result.finalContent.isEmpty {
-                print("[agent][\(entry.category)] \(entry.modelID): no tool/final output under canonical prompt — treating as local model limitation")
-                continue
+                let result = try await requestedAgentProbe(entry.modelID)
+                print(
+                    "[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
+                )
+                if
+                    entry.modelID == "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", result.toolsExecuted.isEmpty,
+                    result.finalContent.isEmpty
+                {
+                    print(
+                        "[agent][\(entry.category)] \(entry.modelID): no tool/final output under canonical prompt — treating as local model limitation"
+                    )
+                    continue
+                }
+                #expect(
+                    !result.toolsExecuted.isEmpty || !result.finalContent.isEmpty,
+                    "\(entry.modelID) should execute a tool or return final content"
+                )
             }
-            #expect(!result.toolsExecuted.isEmpty || !result.finalContent.isEmpty, "\(entry.modelID) should execute a tool or return final content")
         }
     }
 }
@@ -242,78 +271,94 @@ struct RequestedModelMatrixAgentTests {
 struct RequestedModelReasoningSemanticsTests {
     @Test("requested remote models match expected reasoning semantics")
     func requestedRemoteReasoningSemantics() async throws {
-        let catalog = try await requestedModelCatalog()
-        let reasoningPrompt = "Think step by step: what is 15*7?"
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
+            let reasoningPrompt = "Think step by step: what is 15*7?"
 
-        for entry in requestedRemoteModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured remote model: \(entry.modelID)")
-                continue
-            }
+            for entry in requestedRemoteModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    continue
+                }
 
-            let result = try await requestedChatProbeWithRetry(
-                entry.modelID,
-                prompt: reasoningPrompt,
-                maxTokens: 500,
-                thinkingEnabled: true
-            )
-            let content = result.content
-            let reasoning = result.reasoning
-            let extracted = ThinkingContentExtractor.extract(from: content)
-            let expectation = requestedReasoningExpectation(for: entry.modelID)
+                let result = try await requestedChatProbeWithRetry(
+                    entry.modelID,
+                    prompt: reasoningPrompt,
+                    maxTokens: 500,
+                    thinkingEnabled: true
+                )
+                let content = result.content
+                let reasoning = result.reasoning
+                let extracted = ThinkingContentExtractor.extract(from: content)
+                let expectation = requestedReasoningExpectation(for: entry.modelID)
 
-            print("[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)")
+                print(
+                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
+                )
 
-            switch expectation {
-            case .structured:
-                #expect(reasoning.count > 0, "\(entry.modelID) should produce structured reasoning_content")
-            case .compatibilityTags:
-                #expect(extracted.hasThinking, "\(entry.modelID) should expose compatibility <think> content")
-                #expect(!extracted.mainContent.isEmpty, "\(entry.modelID) should still produce final response after compatibility thinking")
-            case .none:
-                #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
-            case .unavailable:
-                break
+                switch expectation {
+                case .structured:
+                    #expect(reasoning.count > 0, "\(entry.modelID) should produce structured reasoning_content")
+                case .compatibilityTags:
+                    #expect(extracted.hasThinking, "\(entry.modelID) should expose compatibility <think> content")
+                    #expect(
+                        !extracted.mainContent.isEmpty,
+                        "\(entry.modelID) should still produce final response after compatibility thinking"
+                    )
+                case .none:
+                    #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
+                case .unavailable:
+                    break
+                }
             }
         }
     }
 
     @Test("requested local models match expected reasoning semantics")
     func requestedLocalReasoningSemantics() async throws {
-        let catalog = try await requestedModelCatalog()
-        let reasoningPrompt = "Think step by step: what is 15*7?"
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
+            let reasoningPrompt = "Think step by step: what is 15*7?"
 
-        for entry in requestedLocalModelCases {
-            guard catalog.contains(entry.modelID) else {
-                Issue.record("Missing configured local model: \(entry.modelID)")
-                continue
-            }
-
-            let result = try await requestedChatProbeWithRetry(
-                entry.modelID,
-                prompt: reasoningPrompt,
-                maxTokens: 500,
-                thinkingEnabled: true
-            )
-            let content = result.content
-            let reasoning = result.reasoning
-            let extracted = ThinkingContentExtractor.extract(from: content)
-            let expectation = requestedReasoningExpectation(for: entry.modelID)
-
-            print("[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)")
-
-            switch expectation {
-            case .structured:
-                #expect(reasoning.count > 0, "\(entry.modelID) should produce structured reasoning_content")
-            case .compatibilityTags:
-                #expect(extracted.hasThinking, "\(entry.modelID) should expose compatibility <think> content")
-                #expect(!extracted.mainContent.isEmpty, "\(entry.modelID) should still produce final response after compatibility thinking")
-            case .none:
-                #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
-            case .unavailable:
-                if reasoning.isEmpty, content.isEmpty {
-                    print("[reasoning][\(entry.category)] \(entry.modelID): no output received — treating as unavailable/not loaded")
+            for entry in requestedLocalModelCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured local model: \(entry.modelID)")
                     continue
+                }
+
+                let result = try await requestedChatProbeWithRetry(
+                    entry.modelID,
+                    prompt: reasoningPrompt,
+                    maxTokens: 500,
+                    thinkingEnabled: true
+                )
+                let content = result.content
+                let reasoning = result.reasoning
+                let extracted = ThinkingContentExtractor.extract(from: content)
+                let expectation = requestedReasoningExpectation(for: entry.modelID)
+
+                print(
+                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
+                )
+
+                switch expectation {
+                case .structured:
+                    #expect(reasoning.count > 0, "\(entry.modelID) should produce structured reasoning_content")
+                case .compatibilityTags:
+                    #expect(extracted.hasThinking, "\(entry.modelID) should expose compatibility <think> content")
+                    #expect(
+                        !extracted.mainContent.isEmpty,
+                        "\(entry.modelID) should still produce final response after compatibility thinking"
+                    )
+                case .none:
+                    #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
+                case .unavailable:
+                    if reasoning.isEmpty, content.isEmpty {
+                        print(
+                            "[reasoning][\(entry.category)] \(entry.modelID): no output received — treating as unavailable/not loaded"
+                        )
+                        continue
+                    }
                 }
             }
         }

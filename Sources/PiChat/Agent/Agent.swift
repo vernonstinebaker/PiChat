@@ -223,6 +223,9 @@ public actor Agent {
                     continuation.yield(.usageUpdate(usage))
                 case let .done(reason):
                     if reason == .toolCalls {
+                        // Preserve compatibility-style <think>...</think> reasoning before removing
+                        // any text preamble that should not be sent back on the tool follow-up turn.
+                        normalizeAssistantContent(&assistantMessage.content)
                         // Some models (e.g. GLM-4.7-Flash) stream a text preamble ("I'll call the
                         // tool for you…") before emitting the actual tool_calls chunk.  That text
                         // must NOT appear in the stored assistant message — it would confuse the
@@ -340,6 +343,7 @@ public actor Agent {
     private func normalizeTextToolCalls(in content: inout [MessageContent]) {
         var normalizedContent: [MessageContent] = []
         var extractedToolCalls: [ToolCallBlock] = []
+        var didSanitizeMarkup = false
 
         for block in content {
             guard case let .text(text) = block else {
@@ -348,7 +352,20 @@ public actor Agent {
             }
 
             let parsed = ToolCallParser.extract(from: text.text)
-            guard !parsed.isEmpty else {
+            let containsToolMarkup = ToolCallParser.containsToolMarkup(text.text)
+            let stripped = ToolCallParser.stripToolCalls(from: text.text)
+            let sanitized = containsToolMarkup && ToolCallParser.containsToolMarkup(stripped)
+                ? stripOrphanToolMarkup(from: stripped)
+                : stripped
+
+            if parsed.isEmpty {
+                if containsToolMarkup {
+                    didSanitizeMarkup = true
+                    if !sanitized.isEmpty {
+                        normalizedContent.append(.text(TextContent(text: sanitized, textSignature: text.textSignature)))
+                    }
+                    continue
+                }
                 normalizedContent.append(block)
                 continue
             }
@@ -357,9 +374,11 @@ public actor Agent {
                 ToolCallBlock(id: $0.id, name: $0.name, arguments: parseArgumentsJSON($0.argumentsJSON))
             })
 
-            let stripped = ToolCallParser.stripToolCalls(from: text.text)
-            if !stripped.isEmpty {
-                normalizedContent.append(.text(TextContent(text: stripped, textSignature: text.textSignature)))
+            if !sanitized.isEmpty {
+                if sanitized != text.text {
+                    didSanitizeMarkup = true
+                }
+                normalizedContent.append(.text(TextContent(text: sanitized, textSignature: text.textSignature)))
             }
         }
 
@@ -369,6 +388,8 @@ public actor Agent {
                 return false
             }
             normalizedContent.append(contentsOf: extractedToolCalls.map(MessageContent.toolCall))
+            content = normalizedContent
+        } else if didSanitizeMarkup {
             content = normalizedContent
         }
     }
@@ -393,6 +414,29 @@ private func parseArgumentsJSON(_ json: String) -> [String: JSONValue] {
         return [:]
     }
     return dict
+}
+
+private func stripOrphanToolMarkup(from text: String) -> String {
+    let markers = [
+        "<tool_calls>",
+        "</tool_calls>",
+        "<tool_call>",
+        "</tool_call>",
+        "<|function_call|>",
+        "<|/function_call|>",
+        "<tool>",
+        "</tool>",
+        "<arg_key>",
+        "</arg_key>",
+        "<arg_value>",
+        "</arg_value>"
+    ]
+
+    guard let firstMarker = markers.compactMap({ text.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else {
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    return String(text[..<firstMarker.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 private func invertChannels(thinkingText: String, in content: inout [MessageContent]) {

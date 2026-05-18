@@ -79,6 +79,24 @@ public enum ToolCallParser {
         return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    public static func containsToolMarkup(_ text: String) -> Bool {
+        let markers = [
+            "<tool_calls>",
+            "</tool_calls>",
+            "<tool_call>",
+            "</tool_call>",
+            "<|function_call|>",
+            "<|/function_call|>",
+            "<tool>",
+            "</tool>",
+            "<arg_key>",
+            "</arg_key>",
+            "<arg_value>",
+            "</arg_value>"
+        ]
+        return markers.contains(where: { text.contains($0) })
+    }
+
     private static func extractToolCallsArray(from text: String) -> [ToolCall] {
         guard
             let start = text.range(of: "<tool_calls>"),
@@ -145,10 +163,7 @@ public enum ToolCallParser {
     }
 
     public static func containsToolDescription(text: String, tools: [ToolDefinition]) -> Bool {
-        let hasToolCallMarkup = text.contains("<tool>")
-            || text.contains("<tool_call>")
-            || text.contains("<|function_call|>")
-            || text.contains("<arg_key>")
+        let hasToolCallMarkup = containsToolMarkup(text)
         if hasToolCallMarkup { return false }
 
         let lower = text.lowercased()

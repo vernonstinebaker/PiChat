@@ -9,10 +9,11 @@ struct ProjectContextTests {
             base: "You are a helpful assistant.",
             projectPath: "/Users/user/MyProject"
         )
-        #expect(prompt.contains("Selected project folder: MyProject"))
+        #expect(prompt.contains("Selected project folder: /Users/user/MyProject"))
         #expect(prompt.contains("You are a helpful assistant"))
-        #expect(prompt.contains("Use this folder as the default location"))
+        #expect(prompt.contains("Use this folder as the default project context"))
         #expect(!prompt.contains("Current working directory"))
+        #expect(!prompt.contains("Project files:"))
     }
 
     @Test
@@ -26,7 +27,7 @@ struct ProjectContextTests {
     }
 
     @Test
-    func listFilesInProject() throws {
+    func systemPromptDoesNotEnumerateProjectFiles() throws {
         let tmp = FileManager.default.temporaryDirectory
             .appendingPathComponent("PiChatTest_\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -35,9 +36,14 @@ struct ProjectContextTests {
         try "test content".write(to: tmp.appendingPathComponent("test.swift"), atomically: true, encoding: .utf8)
         try "another".write(to: tmp.appendingPathComponent("readme.md"), atomically: true, encoding: .utf8)
 
-        let context = ProjectContext.listFiles(at: tmp.path, maxFiles: 10)
-        #expect(context.contains("test.swift"))
-        #expect(context.contains("readme.md"))
+        let prompt = ProjectContext.buildSystemPrompt(
+            base: "You are a helpful assistant.",
+            projectPath: tmp.path
+        )
+        #expect(prompt.contains("Selected project folder: \(tmp.path)"))
+        #expect(!prompt.contains("test.swift"))
+        #expect(!prompt.contains("readme.md"))
+        #expect(!prompt.contains("Project files:"))
     }
 }
 

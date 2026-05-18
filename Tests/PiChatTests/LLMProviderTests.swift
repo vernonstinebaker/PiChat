@@ -221,6 +221,25 @@ struct ToolCallParserTests {
     }
 
     @Test
+    func malformedToolCallsArrayMarkupIsDetected() {
+        let text = #"""
+        <tool_calls>[{"arguments":{"content":"# PiChat Dependencies Summary","filePath":"/tmp/dependencies_summary.md"}, {"arguments":{"command":"ls -la dependencies_summary.md"}, {"name":"shell"}]</arg_value>
+        """#
+
+        #expect(ToolCallParser.containsToolMarkup(text))
+        #expect(ToolCallParser.extract(from: text).isEmpty)
+    }
+
+    @Test
+    func containsToolMarkupDetectsMalformedPayloads() {
+        let text = #"""
+        random preamble <tool_calls>[{"arguments":{"command":"ls"}}]</arg_value>
+        """#
+
+        #expect(ToolCallParser.containsToolMarkup(text))
+    }
+
+    @Test
     func noToolCalls() {
         let text = "Plain response with no tool calls at all."
         #expect(ToolCallParser.extract(from: text).isEmpty)

@@ -94,7 +94,7 @@ struct NewAgentE2ETests {
 
         #expect(assistantMessages.count == 2)
         #expect(assistantMessages.last == "The task has been completed successfully.")
-        #expect(assistantMessages.filter { $0 == "The task has been completed successfully." }.count == 1)
+        #expect(assistantMessages.count(where: { $0 == "The task has been completed successfully." }) == 1)
     }
 
     @Test func agentStreamsLifecycleEvents() async throws {
@@ -314,43 +314,172 @@ struct CanonicalPromptE2ETests {
         return (toolsExecuted, finalContent)
     }
 
+    private func makeCanonicalAgent(modelID: String) throws -> Agent {
+        guard let url = URL(string: serverURL) else {
+            throw URLError(.badURL)
+        }
+        let provider = OpenAIProvider(
+            name: "canonical-test",
+            api: "openai-completions",
+            modelID: modelID,
+            baseURL: url,
+            timeoutIntervalForRequest: 300,
+            timeoutIntervalForResource: 600
+        )
+        let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
+        let config = AgentConfig(
+            systemPrompt: """
+            You are an agent with tool access. \
+            Working directory: \(workingDir). \
+            Use tools to complete every task. Do not describe steps — execute them.
+            """,
+            maxToolIterations: 15,
+            maxTokens: 2000
+        )
+        return Agent(provider: provider, tools: registry, config: config)
+    }
+
+    private func expectedAssistantTimelineEntries(from messages: [Message]) -> [(content: String, reasoning: String?)] {
+        messages
+            .filter { $0.role == .assistant }
+            .flatMap { message in
+                message.content.compactMap { block -> (String, String?)? in
+                    switch block {
+                    case let .thinking(thinking):
+                        guard !thinking.thinking.isEmpty else { return nil }
+                        return ("", thinking.thinking)
+                    case let .text(text):
+                        let extracted = ThinkingContentExtractor.extract(from: text.text)
+                        var values: [(String, String?)] = []
+                        if extracted.hasThinking, !extracted.thinking.isEmpty {
+                            values.append(("", extracted.thinking))
+                        }
+                        if !extracted.mainContent.isEmpty {
+                            values.append((extracted.mainContent, nil))
+                        } else if !extracted.hasThinking, !text.text.isEmpty {
+                            values.append((text.text, nil))
+                        }
+                        return values.first
+                    case .toolCall, .image:
+                        return nil
+                    }
+                }
+            }
+    }
+
     @Test func canonicalPromptGLM47Flash() async throws {
-        let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-        let (tools, content) = try await runCanonical(modelID: modelID)
-        print("[\(modelID)] tools executed: \(tools)")
-        print("[\(modelID)] final response: \(content.prefix(300))")
-        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        try await withLiveServerLock {
+            let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
+            let (tools, content) = try await runCanonical(modelID: modelID)
+            print("[\(modelID)] tools executed: \(tools)")
+            print("[\(modelID)] final response: \(content.prefix(300))")
+            #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        }
+    }
+
+    @Test func canonicalPromptGLM47FlashPreservesTimelineThinkingAcrossToolTurn() async throws {
+        try await withLiveServerLock {
+            let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
+            let agent = try makeCanonicalAgent(modelID: modelID)
+
+            for try await _ in agent.run(input: canonicalPrompt) {}
+
+            let messages = await agent.messages
+            let runs = AgentTimelineBuilder.build(
+                from: messages,
+                isStreaming: false,
+                currentToolName: nil,
+                lastError: nil
+            )
+
+            let run = try #require(runs.first)
+            let actualAssistantEntries = run.entries.compactMap { entry -> (String, String?)? in
+                guard case let .assistant(_, content, reasoning) = entry else { return nil }
+                return (content, reasoning)
+            }
+            let expectedAssistantEntries = messages
+                .filter { $0.role == .assistant }
+                .flatMap { message in
+                    message.content.flatMap { block -> [(String, String?)] in
+                        switch block {
+                        case let .thinking(thinking):
+                            return thinking.thinking.isEmpty ? [] : [("", thinking.thinking)]
+                        case let .text(text):
+                            let extracted = ThinkingContentExtractor.extract(from: text.text)
+                            var values: [(String, String?)] = []
+                            if extracted.hasThinking, !extracted.thinking.isEmpty {
+                                values.append(("", extracted.thinking))
+                            }
+                            if !extracted.mainContent.isEmpty {
+                                values.append((extracted.mainContent, nil))
+                            } else if !extracted.hasThinking, !text.text.isEmpty {
+                                values.append((text.text, nil))
+                            }
+                            return values
+                        case .toolCall, .image:
+                            return []
+                        }
+                    }
+                }
+
+            print("[\(modelID)] timeline assistant entries: \(actualAssistantEntries)")
+            #expect(!run.entries.filter {
+                if case .toolCall = $0 { return true }
+                return false
+            }.isEmpty, "\(modelID) should produce tool call entries in the timeline")
+            #expect(
+                actualAssistantEntries.count == expectedAssistantEntries.count,
+                "Timeline should preserve assistant reasoning/response order across tool turns"
+            )
+            for (actual, expected) in zip(actualAssistantEntries, expectedAssistantEntries) {
+                #expect(actual.0 == expected.0)
+                #expect(actual.1 == expected.1)
+            }
+            #expect(!actualAssistantEntries.contains(where: {
+                $0.0.contains("<think>") || $0.0
+                    .contains("</think>") || ($0.1?.contains("<think>") ?? false) ||
+                    ($0.1?.contains("</think>") ?? false)
+            }), "Timeline should not leak raw <think> tags")
+        }
     }
 
     @Test func canonicalPromptQwen36Local() async throws {
-        let modelID = "mlx-community/Qwen3.6-27B-8bit"
-        let (tools, content) = try await runCanonical(modelID: modelID)
-        print("[\(modelID)] tools executed: \(tools)")
-        print("[\(modelID)] final response: \(content.prefix(300))")
-        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        try await withLiveServerLock {
+            let modelID = "mlx-community/Qwen3.6-27B-8bit"
+            let (tools, content) = try await runCanonical(modelID: modelID)
+            print("[\(modelID)] tools executed: \(tools)")
+            print("[\(modelID)] final response: \(content.prefix(300))")
+            #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        }
     }
 
     @Test func canonicalPromptGLM51() async throws {
-        let modelID = "Nvidia/z-ai/glm-5.1"
-        let (tools, content) = try await runCanonical(modelID: modelID)
-        print("[\(modelID)] tools executed: \(tools)")
-        print("[\(modelID)] final response: \(content.prefix(300))")
-        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        try await withLiveServerLock {
+            let modelID = "Nvidia/z-ai/glm-5.1"
+            let (tools, content) = try await runCanonical(modelID: modelID)
+            print("[\(modelID)] tools executed: \(tools)")
+            print("[\(modelID)] final response: \(content.prefix(300))")
+            #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        }
     }
 
     @Test func canonicalPromptKimiK26() async throws {
-        let modelID = "Nvidia/moonshotai/kimi-k2.6"
-        let (tools, content) = try await runCanonical(modelID: modelID)
-        print("[\(modelID)] tools executed: \(tools)")
-        print("[\(modelID)] final response: \(content.prefix(300))")
-        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        try await withLiveServerLock {
+            let modelID = "Nvidia/moonshotai/kimi-k2.6"
+            let (tools, content) = try await runCanonical(modelID: modelID)
+            print("[\(modelID)] tools executed: \(tools)")
+            print("[\(modelID)] final response: \(content.prefix(300))")
+            #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        }
     }
 
     @Test func canonicalPromptMiniMaxM25() async throws {
-        let modelID = "Openrouter/minimax/minimax-m2.5"
-        let (tools, content) = try await runCanonical(modelID: modelID)
-        print("[\(modelID)] tools executed: \(tools)")
-        print("[\(modelID)] final response: \(content.prefix(300))")
-        #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        try await withLiveServerLock {
+            let modelID = "Openrouter/minimax/minimax-m2.5"
+            let (tools, content) = try await runCanonical(modelID: modelID)
+            print("[\(modelID)] tools executed: \(tools)")
+            print("[\(modelID)] final response: \(content.prefix(300))")
+            #expect(!content.isEmpty || !tools.isEmpty, "\(modelID) should produce output or execute tools")
+        }
     }
 }
