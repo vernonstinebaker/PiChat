@@ -90,34 +90,62 @@ public enum AgentTimelineBuilder {
 
     private static func entries(from message: Message) -> [AgentTimelineEntry] {
         var entries: [AgentTimelineEntry] = []
-        let textContent = text(from: message)
-        let reasoning = message.content.compactMap {
-            if case let .thinking(thinking) = $0 { thinking.thinking } else { nil }
-        }.joined()
-        let toolCalls = message.content.compactMap {
-            if case let .toolCall(toolCall) = $0 { toolCall } else { nil }
-        }
 
-        for (index, toolCall) in toolCalls.enumerated() {
-            let data = try? JSONEncoder().encode(toolCall.arguments)
-            let arguments = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
-            entries.append(
-                .toolCall(
-                    id: "\(message.id.uuidString)-tool-\(index)",
-                    name: toolCall.name,
-                    arguments: arguments
+        for (index, block) in message.content.enumerated() {
+            switch block {
+            case let .thinking(thinking):
+                guard !thinking.thinking.isEmpty else { continue }
+                entries.append(
+                    .assistant(
+                        id: "\(message.id.uuidString)-thinking-\(index)",
+                        content: "",
+                        reasoning: thinking.thinking
+                    )
                 )
-            )
-        }
 
-        if !textContent.isEmpty || !reasoning.isEmpty {
-            entries.append(
-                .assistant(
-                    id: "\(message.id.uuidString)-assistant",
-                    content: textContent,
-                    reasoning: reasoning.isEmpty ? nil : reasoning
+            case let .text(text):
+                let extracted = ThinkingContentExtractor.extract(from: text.text)
+                if extracted.hasThinking, !extracted.thinking.isEmpty {
+                    entries.append(
+                        .assistant(
+                            id: "\(message.id.uuidString)-thinking-\(index)",
+                            content: "",
+                            reasoning: extracted.thinking
+                        )
+                    )
+                }
+                if !extracted.mainContent.isEmpty {
+                    entries.append(
+                        .assistant(
+                            id: "\(message.id.uuidString)-text-\(index)",
+                            content: extracted.mainContent,
+                            reasoning: nil
+                        )
+                    )
+                } else if !extracted.hasThinking, !text.text.isEmpty {
+                    entries.append(
+                        .assistant(
+                            id: "\(message.id.uuidString)-text-\(index)",
+                            content: text.text,
+                            reasoning: nil
+                        )
+                    )
+                }
+
+            case let .toolCall(toolCall):
+                let data = try? JSONEncoder().encode(toolCall.arguments)
+                let arguments = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                entries.append(
+                    .toolCall(
+                        id: "\(message.id.uuidString)-tool-\(index)",
+                        name: toolCall.name,
+                        arguments: arguments
+                    )
                 )
-            )
+
+            case .image:
+                continue
+            }
         }
 
         return entries
@@ -125,7 +153,10 @@ public enum AgentTimelineBuilder {
 
     private static func text(from message: Message) -> String {
         message.content.compactMap {
-            if case let .text(text) = $0 { text.text } else { nil }
+            if case let .text(text) = $0 {
+                return ThinkingContentExtractor.extract(from: text.text).mainContent
+            }
+            return nil
         }.joined()
     }
 }

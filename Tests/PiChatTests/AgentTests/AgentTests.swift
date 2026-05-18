@@ -297,6 +297,67 @@ struct AgentTests {
         let executedArguments = await executed.value
         #expect(executedArguments.count == 1)
     }
+
+    @Test func agentDropsMalformedRawToolMarkupFromAssistantOutput() async throws {
+        let provider = MalformedToolMarkupProvider()
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(maxToolIterations: 1)
+        )
+
+        var assistantMessages: [Message] = []
+        for try await event in agent.run(input: "Inspect project") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                assistantMessages.append(message)
+            }
+        }
+
+        #expect(assistantMessages.isEmpty)
+    }
+
+    @Test func agentPreservesCompatibilityThinkingOnNativeToolCallTurn() async throws {
+        let provider = CompatibilityThinkingToolCallProvider()
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "echo", description: "echoes text")
+        ) { _ in
+            "Echo: hello"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 2)
+        )
+
+        var assistantMessages: [Message] = []
+        for try await event in agent.run(input: "Use echo") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                assistantMessages.append(message)
+            }
+        }
+
+        #expect(assistantMessages.count == 2)
+
+        let toolTurnAssistant = try #require(assistantMessages.first)
+        let toolTurnThinking = toolTurnAssistant.content.compactMap { block -> String? in
+            if case let .thinking(content) = block { return content.thinking }
+            return nil
+        }.joined(separator: "")
+        let toolTurnText = toolTurnAssistant.content.compactMap { block -> String? in
+            if case let .text(content) = block { return content.text }
+            return nil
+        }.joined(separator: "")
+        let toolCalls = toolTurnAssistant.content.compactMap { block -> ToolCallBlock? in
+            if case let .toolCall(call) = block { return call }
+            return nil
+        }
+
+        #expect(toolTurnThinking == "Need to call echo first")
+        #expect(toolTurnText.isEmpty)
+        #expect(toolCalls.count == 1)
+        #expect(toolCalls.first?.name == "echo")
+        #expect(toolCalls.first?.arguments["text"] == .string("hello"))
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -459,6 +520,60 @@ final class ReplayLoopProvider: Provider {
                 if turn == 1 {
                     continuation.yield(.textDelta(#"<tool>{"name":"zsh","arguments":{"command":"ls"}}</tool>"#))
                     continuation.yield(.done(finishReason: .stop))
+                } else {
+                    continuation.yield(.textDelta("Done."))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
+final class MalformedToolMarkupProvider: Provider {
+    let name = "malformed-tool-markup"
+    let api = "test"
+    let modelID = "glm-malformed-tool-markup"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.textDelta(#"""
+            <tool_calls>[{"arguments":{"content":"# PiChat Dependencies Summary","filePath":"/tmp/dependencies_summary.md"}, {"arguments":{"command":"ls -la dependencies_summary.md"}, {"name":"shell"}]</arg_value>
+            """#))
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
+        }
+    }
+}
+
+final class CompatibilityThinkingToolCallProvider: Provider {
+    let name = "compat-thinking-tool-call"
+    let api = "test"
+    let modelID = "compat-thinking-tool-call"
+    private let turns = Locked(0)
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await turns.next()
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.textDelta("<think>Need to call echo first</think>Calling tool now."))
+                    continuation.yield(.toolCallStart(id: "call_1", name: "echo"))
+                    continuation.yield(.toolCallDelta(delta: #"{"text":"hello"}"#))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
                 } else {
                     continuation.yield(.textDelta("Done."))
                     continuation.yield(.done(finishReason: .stop))

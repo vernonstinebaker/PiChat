@@ -7,7 +7,9 @@ struct AgentChatView: View {
         case agent
         case chat
 
-        var id: Self { self }
+        var id: Self {
+            self
+        }
 
         var title: String {
             switch self {
@@ -72,7 +74,9 @@ struct AgentChatView: View {
             }
         }
     }
+}
 
+private extension AgentChatView {
     private var messagesArea: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -85,9 +89,12 @@ struct AgentChatView: View {
                         }
 
                         if conversationMode == .agent {
-                            ForEach(runs) { run in
-                                TimelineRunView(run: run)
-                                    .id(run.id)
+                            ForEach(Array(runs.enumerated()), id: \.element.id) { runIndex, run in
+                                TimelineRunView(
+                                    run: run,
+                                    isMostRecentRun: runIndex == runs.indices.last
+                                )
+                                .id(run.id)
                             }
                         } else {
                             ForEach(visibleMessages) { message in
@@ -346,13 +353,31 @@ struct AgentChatView: View {
 
             Spacer()
 
-            Picker("View Mode", selection: $conversationMode) {
-                ForEach(ConversationMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
+            if let vm = viewModel {
+                Text("\(vm.messages.count) msgs")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("chat.messageCount")
             }
-            .pickerStyle(.segmented)
-            .frame(width: 140)
+
+            Button {
+                conversationMode = conversationMode == .agent ? .chat : .agent
+            } label: {
+                Label(conversationMode.title, systemImage: conversationMode == .agent ? "sparkles" : "bubble.left")
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        conversationMode == .agent
+                            ? Color.accentColor.opacity(0.14)
+                            : Color.secondary.opacity(0.08),
+                        in: Capsule()
+                    )
+                    .foregroundStyle(conversationMode == .agent ? Color.accentColor : Color.secondary)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
             .accessibilityIdentifier("chat.viewMode")
         }
     }
@@ -419,6 +444,10 @@ struct AgentChatView: View {
     /// Fetches the available model list and, if the currently selected model is absent
     /// (e.g. a stale test value), auto-corrects to the first favourite or first available.
     private func validateAndAutoSelectModel() async {
+        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
+            return
+        }
+
         let current = selectedModelName
         guard !current.isEmpty else { return }
 
@@ -480,9 +509,7 @@ struct AgentChatView: View {
         }
         appState.syncLegacySession(session, from: vm)
     }
-}
 
-private extension AgentChatView {
     var selectedModelName: String {
         if let session = appState.selectedSession, !session.viewModel.selectedModel.isEmpty {
             return session.viewModel.selectedModel
@@ -495,260 +522,5 @@ private extension AgentChatView {
 
     var projectLabel: String {
         appState.projectFolderURL?.lastPathComponent ?? "Project"
-    }
-}
-
-private struct TimelineRunView: View {
-    let run: AgentTimelineRun
-    @State private var isExpanded = true
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Label(promptTitle, systemImage: "text.bubble")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    Text("\(run.entries.count) event\(run.entries.count == 1 ? "" : "s")")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.bold())
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                }
-                .padding(14)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("timeline.run.toggle")
-
-            if isExpanded {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let prompt = run.prompt {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                Label("Prompt", systemImage: "person.crop.circle")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                Spacer()
-                            }
-
-                            Text(promptText(from: prompt))
-                                .font(.subheadline)
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.leading)
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .accessibilityIdentifier("timeline.run.prompt")
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.accentColor.opacity(0.06))
-                    }
-
-                    if !run.entries.isEmpty {
-                        Divider()
-                            .overlay(.white.opacity(0.12))
-
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(run.entries.enumerated()), id: \.element.id) { idx, entry in
-                                TimelineEntryRow(entry: entry)
-
-                                if idx < run.entries.count - 1 {
-                                    Divider()
-                                        .padding(.vertical, 6)
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier("timeline.run.entries")
-                        .padding(14)
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.white.opacity(0.06))
-        }
-    }
-
-    private var promptTitle: String {
-        guard let prompt = run.prompt else { return "Run" }
-        let text = promptText(from: prompt).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return "Run" }
-        return String(text.prefix(60))
-    }
-
-    private func promptText(from message: Message) -> String {
-        message.content.compactMap {
-            if case let .text(content) = $0 { content.text } else { nil }
-        }.joined()
-    }
-}
-
-private struct TimelineEntryRow: View {
-    let entry: AgentTimelineEntry
-    @State private var isExpanded = false
-
-    var body: some View {
-        switch entry {
-        case let .assistant(_, content, reasoning):
-            assistantRow(content: content, reasoning: reasoning)
-
-        case let .toolCall(_, name, arguments):
-            expandableRow(label: name, systemImage: "hammer", detail: prettyPrinted(arguments))
-
-        case let .toolResult(_, name, content):
-            expandableRow(
-                label: "\(name) result",
-                systemImage: "arrow.triangle.merge",
-                detail: content.isEmpty ? "(empty)" : content
-            )
-
-        case let .runningTool(_, name):
-            HStack(spacing: 8) {
-                ProgressView()
-                    .scaleEffect(0.7)
-                Label(name, systemImage: "hammer")
-                    .font(.caption.weight(.medium))
-                Spacer()
-            }
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 4)
-
-        case .pendingAssistant:
-            HStack(spacing: 8) {
-                TypingIndicatorView()
-                Text("Waiting for the model...")
-                    .font(.caption)
-                Spacer()
-            }
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 4)
-
-        case let .error(_, content):
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                Text(content)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Spacer()
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private func assistantRow(content: String, reasoning: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Assistant", systemImage: "sparkles")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-
-            if let reasoning, !reasoning.isEmpty {
-                Button {
-                    withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "brain")
-                            .font(.caption)
-                        Text("Thinking")
-                            .font(.caption.weight(.medium))
-                        Spacer()
-                        Image(systemName: "chevron.down")
-                            .font(.caption2.bold())
-                            .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                    }
-                    .foregroundStyle(.secondary)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-
-                if isExpanded {
-                    Text(reasoning)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-            }
-
-            if !content.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
-                    CodeBlockView(content: content)
-                    CopyButton(text: content)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func expandableRow(label: String, systemImage: String, detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button {
-                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: systemImage)
-                        .font(.caption)
-                    Text(label)
-                        .font(.caption.weight(.medium))
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.bold())
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            if isExpanded {
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            }
-        }
-        .padding(.vertical, 4)
-    }
-
-    private func prettyPrinted(_ value: String) -> String {
-        guard let data = value.data(using: .utf8) else {
-            return value
-        }
-
-        guard let object = try? JSONSerialization.jsonObject(with: data) else {
-            return value
-        }
-
-        guard let pretty = try? JSONSerialization.data(withJSONObject: object, options: .prettyPrinted) else {
-            return value
-        }
-
-        guard let string = String(data: pretty, encoding: .utf8) else {
-            return value
-        }
-
-        return string
     }
 }

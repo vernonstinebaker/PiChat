@@ -12,6 +12,14 @@ public final class OpenAIProvider: Provider {
     private let session: URLSession
     private let timeoutInterval: TimeInterval
 
+    private struct ChunkStreamState {
+        var finishReason: String?
+        var usage: RawUsage?
+        var sawContentDelta = false
+        var sawReasoningDelta = false
+        var sawToolCallDelta = false
+    }
+
     public init(
         name: String = "openai",
         api: String = "openai-completions",
@@ -72,12 +80,8 @@ public final class OpenAIProvider: Provider {
                     }
 
                     var toolAccumulator = ToolCallAccumulator()
-                    var streamFinishReason: String?
-                    var streamUsage: RawUsage?
+                    var streamState = ChunkStreamState()
                     var resolvedToolCalls: [AccumulatedToolCall]?
-                    var sawContentDelta = false
-                    var sawReasoningDelta = false
-                    var sawToolCallDelta = false
 
                     var byteBuffer: [UInt8] = []
                     var lineBuffer = ""
@@ -112,11 +116,7 @@ public final class OpenAIProvider: Provider {
                                     processChunk(
                                         data: data,
                                         accumulator: &toolAccumulator,
-                                        finishReasonOut: &streamFinishReason,
-                                        usageOut: &streamUsage,
-                                        sawContentDelta: &sawContentDelta,
-                                        sawReasoningDelta: &sawReasoningDelta,
-                                        sawToolCallDelta: &sawToolCallDelta,
+                                        streamState: &streamState,
                                         continuation: continuation
                                     )
                                 }
@@ -141,11 +141,7 @@ public final class OpenAIProvider: Provider {
                             processChunk(
                                 data: data,
                                 accumulator: &toolAccumulator,
-                                finishReasonOut: &streamFinishReason,
-                                usageOut: &streamUsage,
-                                sawContentDelta: &sawContentDelta,
-                                sawReasoningDelta: &sawReasoningDelta,
-                                sawToolCallDelta: &sawToolCallDelta,
+                                streamState: &streamState,
                                 continuation: continuation
                             )
                         }
@@ -154,11 +150,11 @@ public final class OpenAIProvider: Provider {
                     let streamedCalls = toolAccumulator.finalize()
                     let shouldTryPatternAFallback = !tools.isEmpty
                         && effectiveFallbackNeeded(
-                            finishReason: streamFinishReason,
+                            finishReason: streamState.finishReason,
                             streamedCalls: streamedCalls,
-                            sawContentDelta: sawContentDelta,
-                            sawReasoningDelta: sawReasoningDelta,
-                            sawToolCallDelta: sawToolCallDelta
+                            sawContentDelta: streamState.sawContentDelta,
+                            sawReasoningDelta: streamState.sawReasoningDelta,
+                            sawToolCallDelta: streamState.sawToolCallDelta
                         )
 
                     if
@@ -170,13 +166,13 @@ public final class OpenAIProvider: Provider {
                             options: options
                         ), !fallbackCalls.isEmpty
                     {
-                        streamFinishReason = "tool_calls"
+                        streamState.finishReason = "tool_calls"
                         resolvedToolCalls = fallbackCalls
                     }
 
                     // Post-stream finalization: emit tool calls + usage + done.
                     // Using "stop" as default in the unlikely event finish_reason was never sent.
-                    let effectiveFinishReason = streamFinishReason ?? "stop"
+                    let effectiveFinishReason = streamState.finishReason ?? "stop"
 
                     if effectiveFinishReason == "tool_calls" {
                         var calls = resolvedToolCalls ?? toolAccumulator.finalize()
@@ -201,7 +197,7 @@ public final class OpenAIProvider: Provider {
                         }
                     }
 
-                    if let usage = streamUsage {
+                    if let usage = streamState.usage {
                         continuation.yield(.usage(ChatUsage(
                             promptTokens: usage.promptTokens,
                             completionTokens: usage.completionTokens ?? 0,
@@ -319,11 +315,7 @@ public final class OpenAIProvider: Provider {
     private func processChunk(
         data: String,
         accumulator: inout ToolCallAccumulator,
-        finishReasonOut: inout String?,
-        usageOut: inout RawUsage?,
-        sawContentDelta: inout Bool,
-        sawReasoningDelta: inout Bool,
-        sawToolCallDelta: inout Bool,
+        streamState: inout ChunkStreamState,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) {
         guard let raw = data.data(using: .utf8) else { return }
@@ -341,20 +333,20 @@ public final class OpenAIProvider: Provider {
 
         if let reasoning = delta.reasoning {
             if !reasoning.isEmpty {
-                sawReasoningDelta = true
+                streamState.sawReasoningDelta = true
             }
             continuation.yield(.thinkingDelta(reasoning))
         }
 
         // Guard against empty-string content deltas (some providers send content: "" in every chunk)
         if let content = delta.content, !content.isEmpty {
-            sawContentDelta = true
+            streamState.sawContentDelta = true
             continuation.yield(.textDelta(content))
         }
 
         if let toolCallDeltas = delta.toolCalls {
             if !toolCallDeltas.isEmpty {
-                sawToolCallDelta = true
+                streamState.sawToolCallDelta = true
             }
             for tcDelta in toolCallDeltas {
                 accumulator.update(from: tcDelta)
@@ -367,11 +359,11 @@ public final class OpenAIProvider: Provider {
             // Don't overwrite a definitive "tool_calls" reason with a trailing "stop"
             // chunk — some servers (e.g. llmserverplus/GLM) emit an extra empty chunk
             // with finish_reason:"stop" immediately after the tool_calls chunk.
-            if finishReasonOut == nil || finishReason != "stop" {
-                finishReasonOut = finishReason
+            if streamState.finishReason == nil || finishReason != "stop" {
+                streamState.finishReason = finishReason
             }
             if let usage = chunk.usage {
-                usageOut = usage
+                streamState.usage = usage
             }
         }
     }

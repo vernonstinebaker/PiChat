@@ -7,17 +7,19 @@ private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"
 private func streamModel(
     _ model: String, prompt: String, thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
-    let provider = MLXProvider(baseURL: URL(string: serverURL)!)
-    let req = ChatCompletionRequest(
-        model: model, messages: [ChatMessage(role: "user", content: prompt)],
-        maxTokens: 300, thinkingEnabled: thinkingEnabled
-    )
-    var content = "", reasoning = ""
-    for try await chunk in provider.stream(req) {
-        if let r = chunk.deltaReasoning { reasoning += r }
-        if let c = chunk.deltaContent { content += c }
+    try await withLiveServerLock {
+        let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+        let req = ChatCompletionRequest(
+            model: model, messages: [ChatMessage(role: "user", content: prompt)],
+            maxTokens: 300, thinkingEnabled: thinkingEnabled
+        )
+        var content = "", reasoning = ""
+        for try await chunk in provider.stream(req) {
+            if let r = chunk.deltaReasoning { reasoning += r }
+            if let c = chunk.deltaContent { content += c }
+        }
+        return (content, reasoning)
     }
-    return (content, reasoning)
 }
 
 struct StreamValidationE2ETests {
@@ -35,42 +37,44 @@ struct StreamValidationE2ETests {
 
     @Test
     func glmProducesAllThreeStreams() async throws {
-        let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-        let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
-        let registry = ToolRegistry(tools: [ShellTool()])
-        let agent = AgentService(
-            provider: provider, toolRegistry: registry,
-            strategy: XMLToolCallStrategy(), maxRetriesOnDescription: 2
-        )
-        let req = ChatCompletionRequest(
-            model: model,
-            messages: [ChatMessage(role: "user", content: "Use zsh to echo glm-three-stream")],
-            maxTokens: 300, thinkingEnabled: true
-        )
+        try await withLiveServerLock {
+            let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
+            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let registry = ToolRegistry(tools: [ShellTool()])
+            let agent = AgentService(
+                provider: provider, toolRegistry: registry,
+                strategy: XMLToolCallStrategy(), maxRetriesOnDescription: 2
+            )
+            let req = ChatCompletionRequest(
+                model: model,
+                messages: [ChatMessage(role: "user", content: "Use zsh to echo glm-three-stream")],
+                maxTokens: 300, thinkingEnabled: true
+            )
 
-        var gotReasoning = false, gotToolCall = false, gotResponse = false
-        var streamsSeen: [String] = []
-        do {
-            for try await chunk in agent.stream(req) {
-                if chunk.deltaReasoning != nil {
-                    gotReasoning = true
-                    streamsSeen.append("reasoning")
-                }
-                if let c = chunk.deltaContent {
-                    if c.hasPrefix("Calling tool:") {
-                        gotToolCall = true
-                        streamsSeen.append("tool")
-                    } else if !c.isEmpty {
-                        gotResponse = true
-                        streamsSeen.append("response")
+            var gotReasoning = false, gotToolCall = false, gotResponse = false
+            var streamsSeen: [String] = []
+            do {
+                for try await chunk in agent.stream(req) {
+                    if chunk.deltaReasoning != nil {
+                        gotReasoning = true
+                        streamsSeen.append("reasoning")
                     }
+                    if let c = chunk.deltaContent {
+                        if c.hasPrefix("Calling tool:") {
+                            gotToolCall = true
+                            streamsSeen.append("tool")
+                        } else if !c.isEmpty {
+                            gotResponse = true
+                            streamsSeen.append("response")
+                        }
+                    }
+                    if chunk.toolCalls != nil { gotToolCall = true }
                 }
-                if chunk.toolCalls != nil { gotToolCall = true }
-            }
-        } catch { Issue.record("Stream failed: \(error)") }
-        print("GLM streams: \(streamsSeen)")
-        print("GLM: reasoning=\(gotReasoning) tool=\(gotToolCall) response=\(gotResponse)")
-        #expect(gotResponse, "GLM must produce response (stream 3)")
+            } catch { Issue.record("Stream failed: \(error)") }
+            print("GLM streams: \(streamsSeen)")
+            print("GLM: reasoning=\(gotReasoning) tool=\(gotToolCall) response=\(gotResponse)")
+            #expect(gotResponse, "GLM must produce response (stream 3)")
+        }
     }
 
     @Test

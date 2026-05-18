@@ -45,29 +45,36 @@ struct AgentTimelineTests {
 
         #expect(runs.count == 2)
         #expect(runs[0].prompt?.contentText == "First prompt")
-        #expect(runs[0].entries.count == 3)
+        #expect(runs[0].entries.count == 4)
         #expect(runs[1].prompt?.contentText == "Second prompt")
         #expect(runs[1].entries.count == 1)
 
-        if case let .toolCall(_, name, arguments) = runs[0].entries[0] {
+        if case let .assistant(_, content, reasoning) = runs[0].entries[0] {
+            #expect(content.isEmpty)
+            #expect(reasoning == "Plan A")
+        } else {
+            Issue.record("Expected first timeline entry to be assistant reasoning")
+        }
+
+        if case let .toolCall(_, name, arguments) = runs[0].entries[1] {
             #expect(name == "read")
             #expect(arguments.contains("Package.swift"))
         } else {
-            Issue.record("Expected first timeline entry to be a tool call")
+            Issue.record("Expected second timeline entry to be a tool call")
         }
 
-        if case let .assistant(_, content, reasoning) = runs[0].entries[1] {
+        if case let .assistant(_, content, reasoning) = runs[0].entries[2] {
             #expect(content == "First answer")
-            #expect(reasoning == "Plan A")
+            #expect(reasoning == nil)
         } else {
-            Issue.record("Expected second timeline entry to be assistant output")
+            Issue.record("Expected third timeline entry to be assistant output")
         }
 
-        if case let .toolResult(_, name, content) = runs[0].entries[2] {
+        if case let .toolResult(_, name, content) = runs[0].entries[3] {
             #expect(name == "read")
             #expect(content == "tool output")
         } else {
-            Issue.record("Expected third timeline entry to be a tool result")
+            Issue.record("Expected fourth timeline entry to be a tool result")
         }
     }
 
@@ -124,6 +131,117 @@ struct AgentTimelineTests {
         if case .pendingAssistant = runs[0].entries[0] {
         } else {
             Issue.record("Expected pending assistant entry")
+        }
+    }
+
+    @Test
+    func builderSplitsThinkTagsIntoReasoningAndResponseEntries() {
+        let prompt = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000031")!,
+            role: .user,
+            content: [.text(TextContent(text: "Hello"))]
+        )
+        let assistant = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000032")!,
+            role: .assistant,
+            content: [.text(TextContent(text: "<think>Plan first</think>Final answer"))]
+        )
+
+        let runs = AgentTimelineBuilder.build(
+            from: [prompt, assistant],
+            isStreaming: false,
+            currentToolName: nil,
+            lastError: nil
+        )
+
+        #expect(runs.count == 1)
+        #expect(runs[0].entries.count == 2)
+
+        if case let .assistant(_, content, reasoning) = runs[0].entries[0] {
+            #expect(content.isEmpty)
+            #expect(reasoning == "Plan first")
+        } else {
+            Issue.record("Expected first timeline entry to be extracted reasoning")
+        }
+
+        if case let .assistant(_, content, reasoning) = runs[0].entries[1] {
+            #expect(content == "Final answer")
+            #expect(reasoning == nil)
+        } else {
+            Issue.record("Expected second timeline entry to be extracted response")
+        }
+    }
+
+    @Test
+    func builderPreservesMultipleThinkingStepsAcrossToolTurns() {
+        let prompt = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000041")!,
+            role: .user,
+            content: [.text(TextContent(text: "Do the thing"))]
+        )
+        let firstAssistant = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000042")!,
+            role: .assistant,
+            content: [
+                .thinking(ThinkingContent(thinking: "First thinking")),
+                .toolCall(ToolCallBlock(id: "tool-1", name: "read", arguments: [:]))
+            ]
+        )
+        let toolResult = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000043")!,
+            role: .tool,
+            content: [.text(TextContent(text: "read output"))],
+            toolName: "read"
+        )
+        let secondAssistant = Message(
+            id: UUID(uuidString: "00000000-0000-0000-0000-000000000044")!,
+            role: .assistant,
+            content: [
+                .thinking(ThinkingContent(thinking: "Second thinking")),
+                .text(TextContent(text: "Final answer"))
+            ]
+        )
+
+        let runs = AgentTimelineBuilder.build(
+            from: [prompt, firstAssistant, toolResult, secondAssistant],
+            isStreaming: false,
+            currentToolName: nil,
+            lastError: nil
+        )
+
+        #expect(runs.count == 1)
+        #expect(runs[0].entries.count == 5)
+
+        if case let .assistant(_, _, reasoning) = runs[0].entries[0] {
+            #expect(reasoning == "First thinking")
+        } else {
+            Issue.record("Expected first thinking entry")
+        }
+
+        if case let .toolCall(_, name, _) = runs[0].entries[1] {
+            #expect(name == "read")
+        } else {
+            Issue.record("Expected tool call entry")
+        }
+
+        if case let .toolResult(_, name, content) = runs[0].entries[2] {
+            #expect(name == "read")
+            #expect(content == "read output")
+        } else {
+            Issue.record("Expected tool result entry")
+        }
+
+        if case let .assistant(_, _, reasoning) = runs[0].entries[3] {
+            #expect(reasoning == "Second thinking")
+        } else {
+            Issue.record("Expected second thinking entry")
+        }
+
+        if case let .assistant(_, content, reasoning) = runs[0].entries[4] {
+            #expect(content == "Final answer")
+            #expect(reasoning == nil)
+        } else {
+            Issue.record("Expected final response entry")
         }
     }
 }

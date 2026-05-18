@@ -1,39 +1,49 @@
-# PIChat – Dependencies Summary
+# PIChat Project Dependencies Summary
 
-## Package Overview
+## Package Information
+- **Package Name**: PIChat
+- **Swift Tools Version**: 6.0
 
-- **Package Name:** PIChat
-- **Swift Tools Version:** 6.0
-- **Supported Platforms:** macOS 15+, iOS 18+
-
----
-
-## External Dependencies
-
-**None.** This package does not declare any external (third-party) dependencies. All targets depend only on other targets within the same package.
-
----
+## Supported Platforms
+- macOS v15
+- iOS v18
 
 ## Products
 
-| Name         | Type        | Target(s)   |
-|--------------|-------------|-------------|
-| PIChat       | Library     | PIChat      |
-| PIChatCLI    | Executable  | PIChatCLI   |
+| Product | Type | Targets |
+|---------|------|---------|
+| PIChat | Library | PIChat |
+| PIChatCLI | Executable | PIChatCLI |
 
----
+## Targets and Dependencies
 
-## Targets & Internal Dependencies
+### PIChat
+- **Type**: Library Target
+- **Path**: Sources/PiChat
+- **Excludes**: App, UI
+- **Swift Language Mode**: Swift 6
+- **Dependencies**: None (internal library)
 
-| Target Name                | Type             | Dependencies          | Path                              |
-|---------------------------|------------------|-----------------------|-----------------------------------|
-| PIChat                    | Library (target) | — (none)              | `Sources/PiChat`                  |
-| PIChatCLI                 | Executable       | PIChat                | `Sources/PiChatCLI`               |
-| PIChatTests               | Test             | PIChat                | `Tests/PiChatTests`               |
-| PIChatIntegrationTests    | Test             | PIChat                | `Tests/PiChatIntegrationTests`    |
+### PIChatCLI
+- **Type**: Executable Target
+- **Path**: Sources/PiChatCLI
+- **Swift Language Mode**: Swift 6
+- **Dependencies**: PIChat
 
-### Notes
+### PIChatTests
+- **Type**: Test Target
+- **Path**: Tests/PIChatTests
+- **Swift Language Mode**: Swift 6
+- **Dependencies**: PIChat
 
-- The `PIChat` target excludes `App/PiChatApp.swift` from its sources.
-- All targets use **Swift Language Mode v6**.
-- The internal dependency graph is linear: `PIChatCLI`, `PIChatTests`, and `PIChatIntegrationTests` all depend on the core `PIChat` library target, which has no dependencies of its own.
+### PIChatIntegrationTests
+- **Type**: Test Target
+- **Path**: Tests/PiChatIntegrationTests
+- **Swift Language Mode**: Swift 6
+- **Dependencies**: PIChat
+
+## Summary
+
+This project has **no external dependencies**. All dependencies are internal:
+- `PIChatCLI` depends on the `PIChat` library
+- Test targets (`PIChatTests` and `PIChatIntegrationTests`) depend on the `PIChat` library
