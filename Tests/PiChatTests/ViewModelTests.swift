@@ -4,6 +4,22 @@ import Testing
 
 struct AgentViewModelTests {
     @MainActor
+    private func waitForCondition(
+        timeoutNanoseconds: UInt64 = 1_000_000_000,
+        pollIntervalNanoseconds: UInt64 = 10_000_000,
+        condition: @escaping @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + .nanoseconds(Int64(timeoutNanoseconds))
+        while ContinuousClock.now < deadline {
+            if condition() {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: pollIntervalNanoseconds)
+        }
+        return condition()
+    }
+
+    @MainActor
     @Test func initialViewModelState() {
         let provider = MockProvider(name: "test", api: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
@@ -55,8 +71,11 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        try? await Task.sleep(nanoseconds: 40_000_000)
+        let observedThinking = await waitForCondition {
+            vm.isStreaming && vm.liveThinking == "Planning the response"
+        }
 
+        #expect(observedThinking)
         #expect(vm.isStreaming)
         #expect(vm.liveThinking == "Planning the response")
         #expect(vm.liveResponse.isEmpty)

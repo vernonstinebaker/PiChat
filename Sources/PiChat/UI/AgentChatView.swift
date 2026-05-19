@@ -82,7 +82,15 @@ struct AgentChatView: View {
         }
         .inspector(isPresented: $showChatSettings) {
             if let viewModel {
-                ChatSettingsSheet(viewModel: viewModel, selectedPane: $inspectorPane)
+                ChatSettingsSheet(
+                    viewModel: viewModel,
+                    selectedPane: $inspectorPane,
+                    selectedModelName: selectedModelName,
+                    onSelectModel: {
+                        inspectorPane = .settings
+                        showModelPicker = true
+                    }
+                )
             }
         }
     }
@@ -215,7 +223,7 @@ private extension AgentChatView {
             .buttonStyle(.plain)
             .disabled(viewModel == nil)
             .accessibilityIdentifier("chat.settings")
-            .accessibilityLabel("Settings")
+            .accessibilityLabel("Session Settings")
         }
         .background(.bar)
         .padding(.trailing, 12)
