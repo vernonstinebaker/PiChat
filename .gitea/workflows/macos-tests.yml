@@ -1,0 +1,160 @@
+name: macOS Tests
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+      - "fix/**"
+      - "phase/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode-beta.app/Contents/Developer
+  XCODEGEN_VERSION: 2.45.4
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: a MacBook Air
+    steps:
+      - name: Check out repository
+        env:
+          GITEA_REPOSITORY_URL: ${{ gitea.server_url }}/${{ gitea.repository }}.git
+          GITEA_CHECKOUT_REF: ${{ gitea.ref }}
+          GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
+          GITEA_USER: ${{ gitea.actor }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          ASKPASS_SCRIPT="$RUNNER_TEMP/git-askpass.sh"
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+
+          cat > "$ASKPASS_SCRIPT" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "$GITEA_USER" ;;
+            *Password*) printf '%s\n' "$GITEA_TOKEN" ;;
+          esac
+          EOF
+          chmod 700 "$ASKPASS_SCRIPT"
+
+          git init .
+          git remote add origin "$GITEA_REPOSITORY_URL"
+          GIT_ASKPASS="$ASKPASS_SCRIPT" git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
+          git checkout --force "$GITEA_CHECKOUT_SHA"
+          GIT_ASKPASS="$ASKPASS_SCRIPT" git submodule update --init --recursive --depth=1
+
+      - name: Install XcodeGen locally
+        run: |
+          set -euo pipefail
+
+          TOOL_DIR="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}"
+          ARCHIVE_PATH="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}.zip"
+
+          rm -rf "$TOOL_DIR"
+          mkdir -p "$TOOL_DIR"
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$ARCHIVE_PATH"
+          ditto -x -k "$ARCHIVE_PATH" "$TOOL_DIR"
+          echo "$TOOL_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+          "$TOOL_DIR/xcodegen/bin/xcodegen" version
+
+      - name: Show toolchain versions
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          xcodegen version
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Run macOS unit tests
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project "PIChat.xcodeproj" \
+            -scheme "PIChat" \
+            -destination 'platform=macOS' \
+            -only-testing:PIChatUnitTests
+
+  ui-tests:
+    name: UI Tests
+    runs-on: a MacBook Air
+    steps:
+      - name: Check out repository
+        env:
+          GITEA_REPOSITORY_URL: ${{ gitea.server_url }}/${{ gitea.repository }}.git
+          GITEA_CHECKOUT_REF: ${{ gitea.ref }}
+          GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
+          GITEA_USER: ${{ gitea.actor }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          ASKPASS_SCRIPT="$RUNNER_TEMP/git-askpass.sh"
+          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
+
+          cat > "$ASKPASS_SCRIPT" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "$GITEA_USER" ;;
+            *Password*) printf '%s\n' "$GITEA_TOKEN" ;;
+          esac
+          EOF
+          chmod 700 "$ASKPASS_SCRIPT"
+
+          git init .
+          git remote add origin "$GITEA_REPOSITORY_URL"
+          GIT_ASKPASS="$ASKPASS_SCRIPT" git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
+          git checkout --force "$GITEA_CHECKOUT_SHA"
+          GIT_ASKPASS="$ASKPASS_SCRIPT" git submodule update --init --recursive --depth=1
+
+      - name: Install XcodeGen locally
+        run: |
+          set -euo pipefail
+
+          TOOL_DIR="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}"
+          ARCHIVE_PATH="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}.zip"
+
+          rm -rf "$TOOL_DIR"
+          mkdir -p "$TOOL_DIR"
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$ARCHIVE_PATH"
+          ditto -x -k "$ARCHIVE_PATH" "$TOOL_DIR"
+          echo "$TOOL_DIR/xcodegen/bin" >> "$GITHUB_PATH"
+          "$TOOL_DIR/xcodegen/bin/xcodegen" version
+
+      - name: Show toolchain versions
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swift --version
+          xcodegen version
+
+      - name: Verify GUI session exists
+        run: |
+          set -euo pipefail
+          launchctl print "gui/$(id -u)" >/dev/null
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Run macOS UI tests
+        env:
+          PICHAT_UI_TEST_MODE: "1"
+        run: |
+          set -euo pipefail
+          xcodebuild test \
+            -project "PIChat.xcodeproj" \
+            -scheme "PIChat" \
+            -destination 'platform=macOS' \
+            -only-testing:PIChatUITests/ChatViewUITests
