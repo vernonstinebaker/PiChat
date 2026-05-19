@@ -28,31 +28,19 @@ jobs:
     steps:
       - name: Check out repository
         env:
-          GITEA_REPOSITORY_URL: ${{ gitea.server_url }}/${{ gitea.repository }}.git
+          GITEA_REPOSITORY_URL: git@orangepi:${{ gitea.repository }}.git
           GITEA_CHECKOUT_REF: ${{ gitea.ref }}
           GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
-          GITEA_USER: ${{ gitea.actor }}
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
         run: |
           set -euo pipefail
 
-          ASKPASS_SCRIPT="$RUNNER_TEMP/git-askpass.sh"
-          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
-
-          cat > "$ASKPASS_SCRIPT" <<'EOF'
-          #!/bin/sh
-          case "$1" in
-            *Username*) printf '%s\n' "$GITEA_USER" ;;
-            *Password*) printf '%s\n' "$GITEA_TOKEN" ;;
-          esac
-          EOF
-          chmod 700 "$ASKPASS_SCRIPT"
+          export GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=accept-new'
 
           git init .
           git remote add origin "$GITEA_REPOSITORY_URL"
-          GIT_ASKPASS="$ASKPASS_SCRIPT" git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
+          git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
           git checkout --force "$GITEA_CHECKOUT_SHA"
-          GIT_ASKPASS="$ASKPASS_SCRIPT" git submodule update --init --recursive --depth=1
+          git submodule update --init --recursive --depth=1
 
       - name: Install XcodeGen locally
         run: |
@@ -93,31 +81,19 @@ jobs:
     steps:
       - name: Check out repository
         env:
-          GITEA_REPOSITORY_URL: ${{ gitea.server_url }}/${{ gitea.repository }}.git
+          GITEA_REPOSITORY_URL: git@orangepi:${{ gitea.repository }}.git
           GITEA_CHECKOUT_REF: ${{ gitea.ref }}
           GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
-          GITEA_USER: ${{ gitea.actor }}
-          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
         run: |
           set -euo pipefail
 
-          ASKPASS_SCRIPT="$RUNNER_TEMP/git-askpass.sh"
-          trap 'rm -f "$ASKPASS_SCRIPT"' EXIT
-
-          cat > "$ASKPASS_SCRIPT" <<'EOF'
-          #!/bin/sh
-          case "$1" in
-            *Username*) printf '%s\n' "$GITEA_USER" ;;
-            *Password*) printf '%s\n' "$GITEA_TOKEN" ;;
-          esac
-          EOF
-          chmod 700 "$ASKPASS_SCRIPT"
+          export GIT_SSH_COMMAND='ssh -o StrictHostKeyChecking=accept-new'
 
           git init .
           git remote add origin "$GITEA_REPOSITORY_URL"
-          GIT_ASKPASS="$ASKPASS_SCRIPT" git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
+          git fetch --depth=1 origin "$GITEA_CHECKOUT_REF"
           git checkout --force "$GITEA_CHECKOUT_SHA"
-          GIT_ASKPASS="$ASKPASS_SCRIPT" git submodule update --init --recursive --depth=1
+          git submodule update --init --recursive --depth=1
 
       - name: Install XcodeGen locally
         run: |
