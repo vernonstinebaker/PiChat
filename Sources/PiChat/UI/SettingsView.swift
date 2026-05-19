@@ -8,9 +8,12 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
-    @State private var serverURL: String = ""
     @State private var requestTimeout: Double = 60.0
     @State private var colorScheme: String = "system"
+    @State private var selectedProviderID: String = ""
+    @State private var draftName: String = ""
+    @State private var draftBaseURL: String = ""
+    @State private var draftAuthToken: String = ""
 
     var body: some View {
         #if os(macOS)
@@ -23,11 +26,13 @@ struct SettingsView: View {
     #if os(macOS)
         private var macSettingsBody: some View {
             Form {
+                providerSection
                 serverSection
                 appearanceSection
             }
             .formStyle(.grouped)
             .frame(width: 420)
+            .accessibilityIdentifier("settings.root")
             .onAppear { loadFromAppState() }
             .onDisappear { applySettings() }
         }
@@ -35,9 +40,11 @@ struct SettingsView: View {
         private var iOSSettingsBody: some View {
             NavigationStack {
                 Form {
+                    providerSection
                     serverSection
                     appearanceSection
                 }
+                .accessibilityIdentifier("settings.root")
                 .navigationTitle("Settings")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -55,18 +62,79 @@ struct SettingsView: View {
 
     // MARK: - Sections
 
-    private var serverSection: some View {
+    private var providerSection: some View {
         Section {
-            LabeledContent("URL") {
-                TextField("http://127.0.0.1:5801", text: $serverURL)
+            Picker("Profile", selection: $selectedProviderID) {
+                ForEach(appState.providerProfiles) { profile in
+                    Text(profile.name).tag(profile.id)
+                }
+            }
+            .accessibilityIdentifier("settings.provider.profile")
+            .onChange(of: selectedProviderID) { _, newValue in
+                loadDraft(for: newValue)
+            }
+
+            LabeledContent("Name") {
+                TextField("Provider name", text: $draftName)
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("settings.provider.name")
+            }
+
+            LabeledContent("Base URL") {
+                TextField("https://example.com/v1", text: $draftBaseURL)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .accessibilityIdentifier("settings.provider.baseURL")
                 #if os(iOS)
                     .textInputAutocapitalization(.never)
                     .keyboardType(.URL)
                 #endif
                     .autocorrectionDisabled()
             }
+
+            LabeledContent("API Key") {
+                SecureField("Optional", text: $draftAuthToken)
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("settings.provider.apiKey")
+            }
+
+            HStack {
+                Button("New Profile") {
+                    let profile = ProviderProfile(name: "New Provider", kind: .openAICompatible, baseURL: "")
+                    appState.saveProviderProfile(profile, authToken: nil)
+                    selectedProviderID = profile.id
+                    loadDraft(for: profile.id)
+                }
+                .accessibilityIdentifier("settings.provider.new")
+
+                Button("Delete") {
+                    guard appState.deleteProviderProfile(selectedProviderID) else { return }
+                    selectedProviderID = appState.selectedProviderProfileID
+                    loadDraft(for: selectedProviderID)
+                }
+                .disabled(appState.providerProfiles.count <= 1)
+                .accessibilityIdentifier("settings.provider.delete")
+
+                Spacer()
+
+                Button("Save Profile") {
+                    saveDraftProvider()
+                }
+                .disabled(draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityIdentifier("settings.provider.save")
+            }
+        } header: {
+            Text("Providers")
+        } footer: {
+            Text("Provider profiles store connection details. API keys are saved securely outside normal settings data.")
+        }
+    }
+
+    private var serverSection: some View {
+        Section {
             LabeledContent("Timeout") {
                 HStack(spacing: 8) {
                     Slider(value: $requestTimeout, in: 10 ... 600, step: 10)
@@ -79,7 +147,7 @@ struct SettingsView: View {
         } header: {
             Text("Network")
         } footer: {
-            Text("The base URL of your OpenAI-compatible inference server and the request timeout interval.")
+            Text("Request timeout applies to all configured providers.")
         }
     }
 
@@ -105,15 +173,36 @@ struct SettingsView: View {
     // MARK: - Helpers
 
     private func loadFromAppState() {
-        serverURL = appState.providerBaseURL
         requestTimeout = appState.requestTimeout
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
+        selectedProviderID = appState.selectedProviderProfileID.isEmpty
+            ? appState.providerProfiles.first?.id ?? ""
+            : appState.selectedProviderProfileID
+        loadDraft(for: selectedProviderID)
     }
 
     private func applySettings() {
-        appState.providerBaseURL = serverURL
+        saveDraftProvider()
         appState.requestTimeout = requestTimeout
         appState.saveSettings()
+    }
+
+    private func loadDraft(for providerID: String) {
+        guard let profile = appState.providerProfiles.first(where: { $0.id == providerID }) else { return }
+        draftName = profile.name
+        draftBaseURL = profile.baseURL
+        draftAuthToken = appState.authToken(for: profile.id) ?? ""
+    }
+
+    private func saveDraftProvider() {
+        guard let existing = appState.providerProfiles.first(where: { $0.id == selectedProviderID }) else { return }
+        let updated = ProviderProfile(
+            id: existing.id,
+            name: draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? existing.name : draftName,
+            kind: existing.kind,
+            baseURL: draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+        appState.saveProviderProfile(updated, authToken: draftAuthToken.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }
 

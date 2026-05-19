@@ -1,5 +1,6 @@
 import XCTest
 
+@MainActor
 final class ChatViewUITests: XCTestCase {
     var app: XCUIApplication!
     private var interruptionMonitor: NSObjectProtocol?
@@ -24,6 +25,13 @@ final class ChatViewUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return condition()
+    }
+
+    private func clearAndType(_ element: XCUIElement, text: String) {
+        element.click()
+        app.typeKey("a", modifierFlags: .command)
+        app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        app.typeText(text)
     }
 
     override func setUp() {
@@ -94,7 +102,10 @@ final class ChatViewUITests: XCTestCase {
         settingsButton.click()
 
         XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["System Prompt"].exists)
+        XCTAssertTrue(waitForEither([
+            app.staticTexts["Session Provider"],
+            app.staticTexts["Request Timeout"]
+        ], timeout: 2))
         XCTAssertTrue(waitForEither([
             app.buttons["Settings"],
             app.buttons["Parameters"],
@@ -221,6 +232,50 @@ final class ChatViewUITests: XCTestCase {
         let modelSelector = app.buttons.matching(identifier: "Model Selector").firstMatch
         XCTAssertTrue(modelSelector.waitForExistence(timeout: 5))
         XCTAssertFalse((modelSelector.label).isEmpty)
+    }
+
+    func testAppSettingsCanCreateProviderProfile() {
+        app.typeKey(",", modifierFlags: .command)
+
+        let newButton = app.buttons["settings.provider.new"]
+        XCTAssertTrue(newButton.waitForExistence(timeout: 5))
+        newButton.click()
+
+        let nameField = app.textFields["settings.provider.name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        clearAndType(nameField, text: "UI Provider")
+
+        let baseURLField = app.textFields["settings.provider.baseURL"]
+        XCTAssertTrue(baseURLField.waitForExistence(timeout: 5))
+        clearAndType(baseURLField, text: "https://example.com/ui")
+
+        let saveButton = app.buttons["settings.provider.save"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
+        saveButton.click()
+
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+
+        let reopenedNameField = app.textFields["settings.provider.name"]
+        XCTAssertTrue(reopenedNameField.waitForExistence(timeout: 5))
+        XCTAssertTrue((reopenedNameField.value as? String ?? "").contains("UI Provider"))
+
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testChatInspectorShowsSessionSettingsPane() {
+        let settingsButton = app.buttons["chat.settings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        settingsButton.click()
+
+        XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
+        XCTAssertTrue(waitForEither([
+            app.staticTexts["Session Provider"],
+            app.staticTexts["Request Timeout"]
+        ], timeout: 5))
+
+        settingsButton.click()
+        XCTAssertFalse(app.staticTexts["Configuration"].waitForExistence(timeout: 2))
     }
 
     func testSendButtonExists() {

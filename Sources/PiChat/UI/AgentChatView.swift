@@ -46,6 +46,12 @@ struct AgentChatView: View {
         .onChange(of: appState.selectedSession?.id) { _, _ in
             loadSelectedSession()
         }
+        .onChange(of: appState.selectedSession?.viewModel.selectedProviderID) { _, _ in
+            loadSelectedSession()
+            Task {
+                await validateAndAutoSelectModel()
+            }
+        }
         .onChange(of: viewModel?.messages.count ?? 0) { _, _ in
             syncSelectedSession()
         }
@@ -55,18 +61,24 @@ struct AgentChatView: View {
             }
         }
         .sheet(isPresented: $showModelPicker) {
-            ModelPickerView(
-                modelName: Binding(
-                    get: { selectedModelName },
-                    set: {
-                        updateSelectedModel($0)
-                        UserDefaults.standard.set($0, forKey: "lastSelectedModel")
-                    }
-                ),
-                serverURL: appState.providerBaseURL,
-                modelPreferences: appState.modelPreferences
-            )
-            .frame(width: 340, height: 440)
+            if let providerProfile = selectedProviderProfile {
+                ModelPickerView(
+                    modelName: Binding(
+                        get: { selectedModelName },
+                        set: {
+                            updateSelectedModel($0)
+                            UserDefaults.standard.set($0, forKey: "lastSelectedModel")
+                        }
+                    ),
+                    preferredModelID: { catalog, currentModelID in
+                        appState.preferredModelID(for: catalog, currentModelID: currentModelID)
+                    },
+                    providerProfile: providerProfile,
+                    authToken: appState.authToken(for: providerProfile.id),
+                    modelPreferences: appState.modelPreferences
+                )
+                .frame(width: 340, height: 440)
+            }
         }
         .inspector(isPresented: $showChatSettings) {
             if let viewModel {
@@ -133,6 +145,27 @@ private extension AgentChatView {
 
     private var modelSelectorBar: some View {
         HStack(spacing: 12) {
+            if let providerProfile = selectedProviderProfile {
+                Menu {
+                    ForEach(appState.providerProfiles) { profile in
+                        Button(profile.name) {
+                            guard let session = appState.selectedSession else { return }
+                            appState.selectProviderProfile(profile.id, for: session)
+                            viewModel = appState.agentViewModel(for: session)
+                            currentSessionID = session.id
+                        }
+                    }
+                } label: {
+                    Label(providerProfile.name, systemImage: "network")
+                        .lineLimit(1)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(Color.secondary.opacity(0.08), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("Provider Selector")
+            }
+
             Button {
                 showModelPicker = true
             } label: {
@@ -170,7 +203,7 @@ private extension AgentChatView {
                 if showChatSettings {
                     showChatSettings = false
                 } else {
-                    inspectorPane = .parameters
+                    inspectorPane = .settings
                     showChatSettings = true
                 }
             } label: {
@@ -432,9 +465,10 @@ private extension AgentChatView {
         }
 
         let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
-        let newViewModel = appState.makeAgentViewModel(for: modelID)
+        let newViewModel = appState.makeAgentViewModel(for: modelID, session: session)
         newViewModel.restoreSession(id: session.id, messages: existingMessages)
         viewModel = newViewModel
+        appState.agentViewModels[session.id] = newViewModel
         currentSessionID = session.id
         syncSelectedSession()
     }
@@ -451,37 +485,14 @@ private extension AgentChatView {
         let current = selectedModelName
         guard !current.isEmpty else { return }
 
-        let baseURL = appState.providerBaseURL
-
-        func fetchIDs(path: String) async -> [String] {
-            guard let url = URL(string: "\(baseURL)\(path)") else { return [] }
-            guard
-                let (data, response) = try? await URLSession.shared.data(from: url),
-                let http = response as? HTTPURLResponse,
-                (200 ... 299).contains(http.statusCode) else { return [] }
-            struct ModelListResponse: Decodable { var data: [ModelIdentifier]?
-                var models: [ModelIdentifier]?
-            }
-            struct ModelIdentifier: Decodable { var id: String }
-            let decoded = try? JSONDecoder().decode(ModelListResponse.self, from: data)
-            return ((decoded?.data ?? decoded?.models) ?? []).map(\.id)
-        }
-
-        async let localFetch = fetchIDs(path: "/models/local")
-        async let remoteFetch = fetchIDs(path: "/models/remote")
-        var local = await localFetch
-        let remote = await remoteFetch
-
-        if local.isEmpty, remote.isEmpty {
-            local = await fetchIDs(path: "/v1/models")
-        }
-
-        let all = local + remote
-        guard !all.isEmpty, !all.contains(current) else { return }
-
-        let prefs = appState.modelPreferences
-        let replacement = all.first(where: { prefs.isFavorite($0) }) ?? local.first ?? remote.first
-        guard let replacement else { return }
+        guard let providerProfile = selectedProviderProfile else { return }
+        let catalog = try? await ModelCatalogService().fetchCatalog(
+            for: providerProfile,
+            authToken: appState.authToken(for: providerProfile.id)
+        )
+        guard let catalog,
+              let replacement = appState.preferredModelID(for: catalog, currentModelID: current) else { return }
+        guard replacement != current else { return }
 
         updateSelectedModel(replacement)
         UserDefaults.standard.set(replacement, forKey: "lastSelectedModel")
@@ -508,6 +519,10 @@ private extension AgentChatView {
             return
         }
         appState.syncLegacySession(session, from: vm)
+    }
+
+    var selectedProviderProfile: ProviderProfile? {
+        appState.resolvedProviderProfile(for: appState.selectedSession)
     }
 
     var selectedModelName: String {

@@ -25,7 +25,9 @@ struct TypingIndicatorView: View {
 
 struct ModelPickerView: View {
     @Binding var modelName: String
-    let serverURL: String
+    let preferredModelID: (ModelCatalog, String) -> String?
+    let providerProfile: ProviderProfile
+    let authToken: String?
     let modelPreferences: ModelPreferences
     @State private var customModel: String = ""
     @State private var localModels: [String] = []
@@ -212,11 +214,13 @@ struct ModelPickerView: View {
         defer { isLoading = false }
 
         do {
-            async let localFetch = fetchModels(path: "/models/local")
-            async let remoteFetch = fetchModels(path: "/models/remote")
+            let catalog = try await ModelCatalogService().fetchCatalog(
+                for: providerProfile,
+                authToken: authToken
+            )
 
-            localModels = try await localFetch
-            remoteModels = try await remoteFetch
+            localModels = catalog.local
+            remoteModels = catalog.remote
 
             autoSelectModel(local: localModels, remote: remoteModels)
 
@@ -224,49 +228,17 @@ struct ModelPickerView: View {
                 showLocal = false
             }
         } catch {
-            let combined = try? await fetchModels(path: "/v1/models")
-            if let combined, !combined.isEmpty {
-                localModels = combined
-                remoteModels = []
-                autoSelectModel(local: combined, remote: [])
-            } else {
-                errorMessage = error.localizedDescription
-            }
+            errorMessage = error.localizedDescription
         }
     }
 
     /// Select the best available model.
-    /// - If `modelName` is already in the fetched list, keep it.
-    /// - If `modelName` is empty or stale (not in list), pick the first favorite, then first local, then first remote.
     private func autoSelectModel(local: [String], remote: [String]) {
-        let all = local + remote
-        guard !all.isEmpty else { return }
-        if !modelName.isEmpty, all.contains(modelName) { return }
-        if let fav = all.first(where: { modelPreferences.isFavorite($0) }) {
-            modelName = fav
-        } else if let first = local.first ?? remote.first {
-            modelName = first
-        }
+        let catalog = ModelCatalog(local: local, remote: remote)
+        guard let preferred = preferredModelID(catalog, modelName) else { return }
+        modelName = preferred
     }
 
-    private func fetchModels(path: String) async throws -> [String] {
-        guard let url = URL(string: "\(serverURL)\(path)") else {
-            throw URLError(.badURL)
-        }
-        let (data, response) = try await URLSession.shared.data(from: url)
-        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
-            throw URLError(.badServerResponse)
-        }
-        struct ModelResponse: Decodable {
-            var data: [ModelItem]?
-            var models: [ModelItem]?
-        }
-        struct ModelItem: Decodable {
-            var id: String
-        }
-        let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
-        return (decoded.data ?? decoded.models ?? []).map(\.id)
-    }
 }
 
 struct LiveThinkingBubble: View {

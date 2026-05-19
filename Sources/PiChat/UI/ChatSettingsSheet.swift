@@ -28,7 +28,6 @@ struct ChatSettingsSheet: View {
     @Binding var selectedPane: InspectorPane
 
     // Settings pane local state
-    @State private var serverURL = ""
     @State private var requestTimeout = 120.0
     @State private var colorScheme = "system"
 
@@ -69,15 +68,25 @@ struct ChatSettingsSheet: View {
 
     @ViewBuilder
     private var settingsPane: some View {
-        InspectorCard(title: "Network", subtitle: "OpenAI-compatible inference server.") {
+        Text("Session Settings Pane")
+            .font(.system(size: 1))
+            .foregroundStyle(.clear)
+
+        InspectorCard(title: "Provider", subtitle: "Choose the provider for this session.") {
             VStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Server URL")
+                    Text("Session Provider")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    TextField("http://127.0.0.1:5801", text: $serverURL)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
+                    Picker("Session Provider", selection: providerSelection) {
+                        ForEach(appState.providerProfiles) { profile in
+                            VStack(alignment: .leading) {
+                                Text(profile.name).tag(profile.id)
+                            }
+                        }
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("chat.provider.session")
                 }
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -161,15 +170,29 @@ struct ChatSettingsSheet: View {
     // MARK: - Helpers
 
     private func loadSettings() {
-        serverURL = appState.providerBaseURL
         requestTimeout = appState.requestTimeout
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
     }
 
     private func applySettings() {
-        appState.providerBaseURL = serverURL
         appState.requestTimeout = requestTimeout
         appState.saveSettings()
+    }
+
+    private var providerSelection: Binding<String> {
+        Binding(
+            get: {
+                if !viewModel.providerProfileID.isEmpty {
+                    return viewModel.providerProfileID
+                }
+                return appState.selectedProviderProfileID
+            },
+            set: { newValue in
+                guard let session = appState.selectedSession else { return }
+                appState.selectProviderProfile(newValue, for: session)
+                viewModel.providerProfileID = newValue
+            }
+        )
     }
 }
 
@@ -184,7 +207,9 @@ private struct InspectorCard<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
-                Text(subtitle).font(.footnote).foregroundStyle(.secondary)
+                Text(subtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             content
         }
