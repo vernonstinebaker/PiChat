@@ -5,7 +5,11 @@ import SwiftUI
 public struct PiChatApp: App {
     @State private var appState = AppState()
 
-    public init() {}
+    public init() {
+        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
+            resetUITestState()
+        }
+    }
 
     public var body: some Scene {
         WindowGroup {
@@ -32,6 +36,16 @@ public struct PiChatApp: App {
         case "light": NSApp.appearance = NSAppearance(named: .aqua)
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: NSApp.appearance = nil
+        }
+    }
+
+    private func resetUITestState() {
+        if let bundleIdentifier = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+        }
+
+        for manifest in SessionStore.listSessions() {
+            SessionStore.delete(manifest.id)
         }
     }
 }
