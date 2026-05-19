@@ -104,13 +104,8 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitForEither([
             app.staticTexts["Session Provider"],
-            app.staticTexts["Request Timeout"]
-        ], timeout: 2))
-        XCTAssertTrue(waitForEither([
-            app.buttons["Settings"],
-            app.buttons["Parameters"],
-            app.staticTexts["Settings"],
-            app.staticTexts["Parameters"]
+            app.buttons["chat.providers.manage"],
+            app.buttons["chat.model.session"]
         ], timeout: 2))
 
         settingsButton.click()
@@ -253,12 +248,13 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
         saveButton.click()
 
+        XCTAssertTrue(app.staticTexts["UI Provider"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["https://example.com/ui"].waitForExistence(timeout: 5))
+
         app.typeKey("w", modifierFlags: .command)
         app.typeKey(",", modifierFlags: .command)
 
-        let reopenedNameField = app.textFields["settings.provider.name"]
-        XCTAssertTrue(reopenedNameField.waitForExistence(timeout: 5))
-        XCTAssertTrue((reopenedNameField.value as? String ?? "").contains("UI Provider"))
+        XCTAssertTrue(app.staticTexts["UI Provider"].waitForExistence(timeout: 5))
 
         app.typeKey(.escape, modifierFlags: [])
     }
@@ -271,7 +267,8 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitForEither([
             app.staticTexts["Session Provider"],
-            app.staticTexts["Request Timeout"]
+            app.buttons["chat.providers.manage"],
+            app.buttons["chat.model.session"]
         ], timeout: 5))
 
         settingsButton.click()

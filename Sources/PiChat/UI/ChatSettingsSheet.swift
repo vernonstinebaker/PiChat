@@ -24,12 +24,11 @@ enum InspectorPane: String, CaseIterable, Identifiable {
 @MainActor
 struct ChatSettingsSheet: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.openSettings) private var openSettings
     @Bindable var viewModel: AgentViewModel
     @Binding var selectedPane: InspectorPane
-
-    // Settings pane local state
-    @State private var requestTimeout = 120.0
-    @State private var colorScheme = "system"
+    let selectedModelName: String
+    let onSelectModel: () -> Void
 
     var body: some View {
         ScrollView {
@@ -60,8 +59,6 @@ struct ChatSettingsSheet: View {
         }
         .background(.bar)
         .inspectorColumnWidth(min: 260, ideal: 300, max: 360)
-        .onAppear { loadSettings() }
-        .onDisappear { applySettings() }
     }
 
     // MARK: - Settings Pane
@@ -80,42 +77,42 @@ struct ChatSettingsSheet: View {
                         .foregroundStyle(.secondary)
                     Picker("Session Provider", selection: providerSelection) {
                         ForEach(appState.providerProfiles) { profile in
-                            VStack(alignment: .leading) {
-                                Text(profile.name).tag(profile.id)
-                            }
+                            Text(profile.name).tag(profile.id)
                         }
                     }
                     .labelsHidden()
                     .accessibilityIdentifier("chat.provider.session")
                 }
 
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text("Request Timeout")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(Int(requestTimeout))s")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    Slider(value: $requestTimeout, in: 10 ... 600, step: 10)
+                Button("Manage Providers…") {
+                    openSettings()
                 }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("chat.providers.manage")
             }
         }
 
-        InspectorCard(title: "Appearance", subtitle: "App color scheme.") {
-            Picker("Color Scheme", selection: $colorScheme) {
-                Text("System").tag("system")
-                Text("Light").tag("light")
-                Text("Dark").tag("dark")
+        InspectorCard(title: "Model", subtitle: "Choose the model for this session.") {
+            Button {
+                onSelectModel()
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "cpu")
+                        .foregroundStyle(.secondary)
+                    Text(selectedModelName.isEmpty ? "Select Model" : selectedModelName)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            .onChange(of: colorScheme) { _, new in
-                UserDefaults.standard.set(new, forKey: "colorScheme")
-                applyColorScheme(new)
-            }
+            .buttonStyle(.plain)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .accessibilityIdentifier("chat.model.session")
         }
     }
 
@@ -167,18 +164,6 @@ struct ChatSettingsSheet: View {
         }
     }
 
-    // MARK: - Helpers
-
-    private func loadSettings() {
-        requestTimeout = appState.requestTimeout
-        colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
-    }
-
-    private func applySettings() {
-        appState.requestTimeout = requestTimeout
-        appState.saveSettings()
-    }
-
     private var providerSelection: Binding<String> {
         Binding(
             get: {
@@ -220,16 +205,5 @@ private struct InspectorCard<Content: View>: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(.white.opacity(0.06))
         }
-    }
-}
-
-// MARK: - Color Scheme
-
-@MainActor
-private func applyColorScheme(_ scheme: String) {
-    switch scheme {
-    case "light": NSApp.appearance = NSAppearance(named: .aqua)
-    case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
-    default: NSApp.appearance = nil
     }
 }
