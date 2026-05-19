@@ -22,6 +22,15 @@ public final class AppState {
     public init(credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore()) {
         self.credentialStore = credentialStore
         loadSettings()
+        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
+            if modelName.isEmpty {
+                modelName = "ui-test-model"
+            }
+            let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
+            if lastModel.isEmpty {
+                UserDefaults.standard.set(modelName, forKey: "lastSelectedModel")
+            }
+        }
         let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
@@ -55,7 +64,11 @@ public final class AppState {
     }
 
     public func makeProvider() -> any LLMProvider {
-        let profile = currentProviderProfile() ?? ProviderProfile.defaultLocal(baseURL: providerBaseURL)
+        makeProvider(for: nil)
+    }
+
+    public func makeProvider(for session: AgentSession?) -> any LLMProvider {
+        let profile = resolvedProviderProfile(for: session) ?? ProviderProfile.defaultLocal(baseURL: providerBaseURL)
         return OpenAICompatibleProvider(
             baseURL: URL(string: profile.baseURL)!,
             authToken: credentialStore.authToken(for: profile.id),
@@ -63,7 +76,7 @@ public final class AppState {
         )
     }
 
-    public func makeAgentService(for modelID: String = "") -> AgentService {
+    public func makeAgentService(for modelID: String = "", session: AgentSession? = nil) -> AgentService {
         let tools: [any Tool] = [
             ReadTool(),
             WriteTool(),
@@ -72,7 +85,7 @@ public final class AppState {
         ]
         let format = ModelFormatConfig.detect(for: modelID)
         return AgentService(
-            provider: makeProvider(),
+            provider: makeProvider(for: session),
             toolRegistry: ToolRegistry(tools: tools),
             strategy: format.toolCallStrategy
         )
@@ -106,13 +119,6 @@ public final class AppState {
         let modelID = resolvedModelID(for: session)
         let viewModel = makeAgentViewModel(for: modelID, session: session)
         viewModel.restoreSession(id: session.id, messages: session.messages.map(Message.init))
-        viewModel.onStreamingComplete = { [weak self] vm in
-            guard let self else { return }
-            if let s = sessions.first(where: { $0.id == vm.sessionID }) {
-                syncLegacySession(s, from: vm)
-            }
-            evictFinishedViewModel(for: vm.sessionID)
-        }
         agentViewModels[session.id] = viewModel
         return viewModel
     }
@@ -152,7 +158,7 @@ public final class AppState {
             maxTokens: maxTokens,
             providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.viewModel.selectedProviderID,
             persistence: persistence
-        )
+        ).configuredForLifecycle(in: self)
     }
 
     public func syncLegacySession(_ session: AgentSession, from viewModel: AgentViewModel) {
@@ -261,7 +267,7 @@ public final class AppState {
         Task {
             var title = ""
             do {
-                for try await chunk in makeProvider().stream(request) {
+                for try await chunk in makeProvider(for: session).stream(request) {
                     if let content = chunk.deltaContent {
                         title += content
                     }
@@ -345,6 +351,47 @@ public final class AppState {
         credentialStore.setAuthToken(token, for: providerID)
     }
 
+    public func saveProviderProfile(_ profile: ProviderProfile, authToken: String?) {
+        if let index = providerProfiles.firstIndex(where: { $0.id == profile.id }) {
+            providerProfiles[index] = profile
+        } else {
+            providerProfiles.append(profile)
+        }
+
+        setAuthToken(authToken, for: profile.id)
+        selectedProviderProfileID = profile.id
+        lastUsedProviderProfileID = profile.id
+        providerBaseURL = currentProviderProfile()?.baseURL ?? providerBaseURL
+        saveSettings()
+    }
+
+    @discardableResult
+    public func deleteProviderProfile(_ providerID: String) -> Bool {
+        guard providerProfiles.count > 1,
+              let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else {
+            return false
+        }
+
+        providerProfiles.remove(at: index)
+        setAuthToken(nil, for: providerID)
+
+        let fallbackProviderID = providerProfiles[0].id
+        for session in sessions where session.viewModel.selectedProviderID == providerID {
+            selectProviderProfile(fallbackProviderID, for: session)
+        }
+
+        if selectedProviderProfileID == providerID {
+            selectedProviderProfileID = fallbackProviderID
+        }
+        if lastUsedProviderProfileID == providerID {
+            lastUsedProviderProfileID = fallbackProviderID
+        }
+
+        providerBaseURL = currentProviderProfile()?.baseURL ?? providerBaseURL
+        saveSettings()
+        return true
+    }
+
     public func currentProviderProfile() -> ProviderProfile? {
         providerProfiles.first(where: { $0.id == selectedProviderProfileID }) ?? providerProfiles.first
     }
@@ -374,6 +421,37 @@ public final class AppState {
         selectedProviderProfileID = fallback
         lastUsedProviderProfileID = fallback
         return fallback
+    }
+
+    public func preferredModelID(for catalog: ModelCatalog, currentModelID: String) -> String? {
+        let allModels = catalog.local + catalog.remote
+        guard !allModels.isEmpty else { return nil }
+
+        if !currentModelID.isEmpty, allModels.contains(currentModelID) {
+            return currentModelID
+        }
+
+        return allModels.first(where: { modelPreferences.isFavorite($0) })
+            ?? catalog.local.first
+            ?? catalog.remote.first
+    }
+
+    public func selectProviderProfile(_ providerID: String, for session: AgentSession) {
+        guard providerProfiles.contains(where: { $0.id == providerID }) else { return }
+        session.viewModel.selectedProviderID = providerID
+        selectedProviderProfileID = providerID
+        lastUsedProviderProfileID = providerID
+
+        if let existing = agentViewModels[session.id] {
+            let rebuilt = makeAgentViewModel(for: resolvedModelID(for: session), session: session)
+            rebuilt.restoreSession(id: session.id, messages: existing.messages)
+            rebuilt.temperature = existing.temperature
+            rebuilt.maxTokens = existing.maxTokens
+            rebuilt.systemPrompt = existing.systemPrompt
+            agentViewModels[session.id] = rebuilt
+        }
+
+        saveSession(session)
     }
 
     private func normalizeProviderSelection() {
@@ -417,6 +495,19 @@ public final class AppState {
         sessions.append(session)
         SessionStore.save(session.snapshot())
         return session
+    }
+}
+
+private extension AgentViewModel {
+    func configuredForLifecycle(in appState: AppState) -> AgentViewModel {
+        onStreamingComplete = { [weak appState] vm in
+            guard let appState else { return }
+            if let session = appState.sessions.first(where: { $0.id == vm.sessionID }) {
+                appState.syncLegacySession(session, from: vm)
+            }
+            appState.evictFinishedViewModel(for: vm.sessionID)
+        }
+        return self
     }
 }
 
