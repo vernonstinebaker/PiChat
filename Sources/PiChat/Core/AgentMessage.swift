@@ -31,3 +31,12 @@ public struct Message: Codable, Sendable, Identifiable, Equatable {
         self.createdAt = createdAt
     }
 }
+
+public extension Message {
+    var contentText: String {
+        content.compactMap { block in
+            if case let .text(t) = block { return t.text }
+            return nil
+        }.joined(separator: "\n")
+    }
+}

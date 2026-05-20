@@ -139,20 +139,18 @@ struct IntegrationTests {
             guard let modelID = localModelCandidates(from: allModels.map(\.id)).first else { return }
 
             let tools = ToolRegistry(tools: [ReadTool()])
-            let provider = try liveLLMProvider(.local)
-            let service = AgentService(provider: provider, toolRegistry: tools)
-
-            let request = ChatCompletionRequest(
-                model: modelID,
-                messages: [ChatMessage(role: "user", content: "Use the read tool to read /etc/hostname")],
-                maxTokens: 200
-            )
+            let provider = try liveOpenAIProvider(modelID: modelID, endpointKind: .local)
+            let agent = Agent(provider: provider, tools: tools)
 
             var gotToolCall = false
             do {
-                for try await chunk in service.stream(request) {
-                    if chunk.toolCalls != nil || chunk.deltaContent?.contains("Calling tool") == true {
+                for try await event in agent.run(
+                    input: "Use the read tool to read /etc/hostname"
+                ) {
+                    switch event {
+                    case .toolExecutionStart:
                         gotToolCall = true
+                    default:
                         break
                     }
                 }

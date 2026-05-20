@@ -1,55 +1,78 @@
 import Foundation
 import PIChat
 
-let provider = MLXProvider(
-    baseURL: URL(string: CommandLine.arguments.count > 1
-        ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
+let baseURL = URL(string: CommandLine.arguments.count > 1
+    ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
+let cliModel = CommandLine.arguments.count > 2
+    ? CommandLine.arguments[2] : "mlx-community/Qwen3.6-27B-8bit"
+
+let provider = OpenAIProvider(
+    name: "Local",
+    api: "openai-completions",
+    modelID: cliModel,
+    baseURL: baseURL,
+    authToken: nil
 )
 
 let tools: [any Tool] = [ReadTool(), WriteTool(), EditTool(), ShellTool()]
-let service = AgentService(
+let agent = Agent(
     provider: provider,
-    toolRegistry: ToolRegistry(tools: tools)
+    tools: ToolRegistry(tools: tools)
 )
 
 print("PIChatCLI — Type your message (Ctrl+D to exit)")
-print("Server: \(provider.baseURL.absoluteString)")
+print("Server: \(baseURL.absoluteString), model: \(cliModel)")
 print()
 
-var messages: [ChatMessage] = []
-let cliModel = "mlx-community/Qwen3.6-27B-8bit"
+// Run the interactive loop on MainActor since Agent is an actor
+Task { @MainActor in
+    while let line = readLine(strippingNewline: true) {
+        guard !line.isEmpty else { continue }
 
-while let line = readLine(strippingNewline: true) {
-    guard !line.isEmpty else { continue }
-
-    messages.append(ChatMessage(role: "user", content: line))
-
-    let request = ChatCompletionRequest(
-        model: cliModel,
-        messages: messages,
-        maxTokens: 8192,
-        temperature: 0.7
-    )
-
-    var fullContent = ""
-    do {
-        for try await chunk in service.stream(request) {
-            if let reasoning = chunk.deltaReasoning {
-                print("[thinking] \(reasoning)", terminator: "")
-            }
-            if let content = chunk.deltaContent {
-                fullContent += content
-                print(content, terminator: "")
-            }
-            if let toolCalls = chunk.toolCalls {
-                for call in toolCalls {
-                    print("\n[\(call.name)]")
+        do {
+            for try await event in agent.run(input: line) {
+                switch event {
+                case .agentStart, .agentEnd, .turnStart, .turnEnd, .usageUpdate:
+                    break
+                case let .messageStart(msg):
+                    if msg.role == .assistant {
+                        print()
+                    }
+                case let .messageUpdate(msg):
+                    let text = msg.content.compactMap { block -> String? in
+                        if case let .text(c) = block { return c.text }
+                        return nil
+                    }.joined()
+                    if !text.isEmpty {
+                        print(text, terminator: "")
+                    }
+                    let thinking = msg.content.compactMap { block -> String? in
+                        if case let .thinking(c) = block { return c.thinking }
+                        return nil
+                    }.joined()
+                    if !thinking.isEmpty {
+                        print("[thinking] \(thinking)", terminator: "")
+                    }
+                case let .messageEnd(msg):
+                    _ = msg
+                    print()
+                case let .toolExecutionStart(_, toolName):
+                    print("\n[\(toolName)...]", terminator: "")
+                case let .toolExecutionEnd(_, toolName, result):
+                    switch result {
+                    case .success:
+                        print(" ✓")
+                    case let .failure(error):
+                        print(" ✗ \(toolName): \(error.localizedDescription)")
+                    }
+                case let .error(message):
+                    print("\nError: \(message)")
                 }
             }
+        } catch {
+            print("\nError: \(error.localizedDescription)")
         }
-        print()
-        messages.append(ChatMessage(role: "assistant", content: fullContent))
-    } catch {
-        print("\nError: \(error.localizedDescription)")
     }
 }
+
+RunLoop.main.run()

@@ -34,61 +34,21 @@ public final class AppState {
         let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
-            defaultSession.viewModel.selectedProviderID = defaultProviderIDForNewSession()
-            if let model = lastModel { defaultSession.viewModel.selectedModel = model }
+            defaultSession.selectedProviderID = defaultProviderIDForNewSession()
+            if let model = lastModel { defaultSession.selectedModel = model }
             sessions = [defaultSession]
             selectedSession = defaultSession
         } else {
             selectedSession = sessions.first
             if
                 let session = selectedSession,
-                session.viewModel.selectedModel.isEmpty,
+                session.selectedModel.isEmpty,
                 let model = lastModel
             {
-                session.viewModel.selectedModel = model
+                session.selectedModel = model
             }
         }
         normalizeProviderSelection()
-    }
-
-    public func newSession() {
-        autoTitleIfNeeded()
-        let session = AgentSession()
-        session.viewModel.selectedProviderID = defaultProviderIDForNewSession()
-        if let model = UserDefaults.standard.string(forKey: "lastSelectedModel") {
-            session.viewModel.selectedModel = model
-        }
-        sessions.append(session)
-        selectedSession = session
-        saveSession(session)
-    }
-
-    public func makeProvider() -> any LLMProvider {
-        makeProvider(for: nil)
-    }
-
-    public func makeProvider(for session: AgentSession?) -> any LLMProvider {
-        let profile = resolvedProviderProfile(for: session) ?? ProviderProfile.defaultLocal(baseURL: providerBaseURL)
-        return OpenAICompatibleProvider(
-            baseURL: URL(string: profile.baseURL)!,
-            authToken: credentialStore.authToken(for: profile.id),
-            timeoutIntervalForRequest: requestTimeout
-        )
-    }
-
-    public func makeAgentService(for modelID: String = "", session: AgentSession? = nil) -> AgentService {
-        let tools: [any Tool] = [
-            ReadTool(),
-            WriteTool(),
-            EditTool(),
-            ShellTool()
-        ]
-        let format = ModelFormatConfig.detect(for: modelID)
-        return AgentService(
-            provider: makeProvider(for: session),
-            toolRegistry: ToolRegistry(tools: tools),
-            strategy: format.toolCallStrategy
-        )
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
@@ -100,7 +60,7 @@ public final class AppState {
             name: profile.name,
             api: "openai-completions",
             modelID: modelID,
-            baseURL: URL(string: profile.baseURL)!,
+            baseURL: URL(string: profile.baseURL) ?? URL(string: "http://127.0.0.1:5801")!,
             authToken: credentialStore.authToken(for: profile.id),
             timeoutIntervalForRequest: requestTimeout
         )
@@ -108,7 +68,7 @@ public final class AppState {
 
     public func makeAgentViewModel(for modelID: String) -> AgentViewModel {
         let session = AgentSession(title: "Factory")
-        session.viewModel.selectedProviderID = defaultProviderIDForNewSession()
+        session.selectedProviderID = defaultProviderIDForNewSession()
         return makeAgentViewModel(for: modelID, session: session)
     }
 
@@ -156,21 +116,21 @@ public final class AppState {
             systemPrompt: systemPrompt,
             temperature: temperature,
             maxTokens: maxTokens,
-            providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.viewModel.selectedProviderID,
+            providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID,
             persistence: persistence
         ).configuredForLifecycle(in: self)
     }
 
-    public func syncLegacySession(_ session: AgentSession, from viewModel: AgentViewModel) {
-        session.viewModel.selectedModel = viewModel.modelID
-        session.viewModel.selectedProviderID = viewModel.providerProfileID
+    public func syncSession(_ session: AgentSession, from viewModel: AgentViewModel) {
+        session.selectedModel = viewModel.modelID
+        session.selectedProviderID = viewModel.providerProfileID
         if !viewModel.providerProfileID.isEmpty {
             selectedProviderProfileID = viewModel.providerProfileID
             lastUsedProviderProfileID = viewModel.providerProfileID
         }
-        session.viewModel.messages = viewModel.messages.map(ChatMessage.init)
+        session.messages = viewModel.messages.map(ChatMessage.init)
         if
-            let firstUserMessage = session.viewModel.messages.first(where: { $0.role == "user" }),
+            let firstUserMessage = session.messages.first(where: { $0.role == "user" }),
             session.title == "New Session" || session.title == "Default"
         {
             session.title = String(firstUserMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -179,15 +139,15 @@ public final class AppState {
     }
 
     public func resolvedModelID(for session: AgentSession) -> String {
-        if !session.viewModel.selectedModel.isEmpty {
-            return session.viewModel.selectedModel
+        if !session.selectedModel.isEmpty {
+            return session.selectedModel
         }
         if !modelName.isEmpty {
             return modelName
         }
         let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
         if !lastModel.isEmpty {
-            session.viewModel.selectedModel = lastModel
+            session.selectedModel = lastModel
         }
         return lastModel
     }
@@ -217,7 +177,7 @@ public final class AppState {
     private func sessionPersistenceDir() -> URL {
         let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
-        ).first!
+        ).first ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("PiChat/Sessions")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -230,61 +190,6 @@ public final class AppState {
     public func evictFinishedViewModel(for sessionID: UUID) {
         guard sessions.first(where: { $0.id == sessionID })?.id != selectedSession?.id else { return }
         agentViewModels.removeValue(forKey: sessionID)
-    }
-
-    public func deleteSession(at index: Int) {
-        guard sessions.indices.contains(index) else { return }
-        let removed = sessions.remove(at: index)
-        agentViewModels.removeValue(forKey: removed.id)
-        SessionStore.delete(removed.id)
-        if selectedSession?.id == removed.id {
-            selectedSession = sessions.first
-        }
-    }
-
-    public func saveCurrentSession() {
-        guard let session = selectedSession else { return }
-        saveSession(session)
-    }
-
-    public func autoTitleIfNeeded() {
-        guard let session = selectedSession else { return }
-        guard session.title == "New Session" || session.title == "Default" else { return }
-        let messages = session.viewModel.messages
-        let userMessages = messages.filter { $0.role == "user" }
-        guard userMessages.count >= 1 else { return }
-
-        let content = userMessages.prefix(3).map(\.content).joined(separator: " ")
-        let prompt = "Summarize this conversation into a 3-5 word title. Reply with ONLY the title, no quotes or punctuation.\n\n\(content)"
-
-        let request = ChatCompletionRequest(
-            model: session.viewModel.selectedModel,
-            messages: [ChatMessage(role: "user", content: prompt)],
-            maxTokens: 20,
-            temperature: 0.3
-        )
-
-        Task {
-            var title = ""
-            do {
-                for try await chunk in makeProvider(for: session).stream(request) {
-                    if let content = chunk.deltaContent {
-                        title += content
-                    }
-                }
-            } catch {
-                return
-            }
-            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-            guard !trimmed.isEmpty, trimmed.count < 80 else { return }
-            session.title = trimmed
-            saveSession(session)
-        }
-    }
-
-    private func saveSession(_ session: AgentSession) {
-        session.updatedAt = Date()
-        SessionStore.save(session.snapshot())
     }
 
     public func saveSettings() {
@@ -333,16 +238,6 @@ public final class AppState {
         normalizeProviderSelection()
     }
 
-    private func loadSessions() {
-        let manifests = SessionStore.listSessions()
-        sessions = manifests.compactMap { manifest in
-            guard let data = manifest.load() else { return nil }
-            let session = AgentSession(id: manifest.id, title: data.title)
-            session.restore(from: data)
-            return session
-        }
-    }
-
     public func authToken(for providerID: String) -> String? {
         credentialStore.authToken(for: providerID)
     }
@@ -367,8 +262,10 @@ public final class AppState {
 
     @discardableResult
     public func deleteProviderProfile(_ providerID: String) -> Bool {
-        guard providerProfiles.count > 1,
-              let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else {
+        guard
+            providerProfiles.count > 1,
+            let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else
+        {
             return false
         }
 
@@ -376,7 +273,7 @@ public final class AppState {
         setAuthToken(nil, for: providerID)
 
         let fallbackProviderID = providerProfiles[0].id
-        for session in sessions where session.viewModel.selectedProviderID == providerID {
+        for session in sessions where session.selectedProviderID == providerID {
             selectProviderProfile(fallbackProviderID, for: session)
         }
 
@@ -397,8 +294,10 @@ public final class AppState {
     }
 
     public func resolvedProviderProfile(for session: AgentSession?) -> ProviderProfile? {
-        if let providerID = session?.viewModel.selectedProviderID, !providerID.isEmpty,
-           let profile = providerProfiles.first(where: { $0.id == providerID }) {
+        if
+            let providerID = session?.selectedProviderID, !providerID.isEmpty,
+            let profile = providerProfiles.first(where: { $0.id == providerID })
+        {
             return profile
         }
         return currentProviderProfile()
@@ -411,8 +310,10 @@ public final class AppState {
             return only
         }
 
-        if let lastUsedProviderProfileID,
-           providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID }) {
+        if
+            let lastUsedProviderProfileID,
+            providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
+        {
             selectedProviderProfileID = lastUsedProviderProfileID
             return lastUsedProviderProfileID
         }
@@ -438,7 +339,7 @@ public final class AppState {
 
     public func selectProviderProfile(_ providerID: String, for session: AgentSession) {
         guard providerProfiles.contains(where: { $0.id == providerID }) else { return }
-        session.viewModel.selectedProviderID = providerID
+        session.selectedProviderID = providerID
         selectedProviderProfileID = providerID
         lastUsedProviderProfileID = providerID
 
@@ -463,19 +364,88 @@ public final class AppState {
             selectedProviderProfileID = providerProfiles[0].id
         }
 
-        if let lastUsedProviderProfileID,
-           !providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID }) {
+        if
+            let lastUsedProviderProfileID,
+            !providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
+        {
             self.lastUsedProviderProfileID = selectedProviderProfileID
-        } else if self.lastUsedProviderProfileID == nil {
-            self.lastUsedProviderProfileID = selectedProviderProfileID
+        } else if lastUsedProviderProfileID == nil {
+            lastUsedProviderProfileID = selectedProviderProfileID
         }
 
-        for session in sessions where session.viewModel.selectedProviderID.isEmpty {
-            session.viewModel.selectedProviderID = defaultProviderIDForNewSession()
+        for session in sessions where session.selectedProviderID.isEmpty {
+            session.selectedProviderID = defaultProviderIDForNewSession()
+        }
+    }
+}
+
+// MARK: - Session Lifecycle
+
+public extension AppState {
+    func newSession() {
+        autoTitleIfNeeded()
+        let session = AgentSession()
+        session.selectedProviderID = defaultProviderIDForNewSession()
+        if let model = UserDefaults.standard.string(forKey: "lastSelectedModel") {
+            session.selectedModel = model
+        }
+        sessions.append(session)
+        selectedSession = session
+        saveSession(session)
+    }
+
+    func deleteSession(at index: Int) {
+        guard sessions.indices.contains(index) else { return }
+        let removed = sessions.remove(at: index)
+        agentViewModels.removeValue(forKey: removed.id)
+        SessionStore.delete(removed.id)
+        if selectedSession?.id == removed.id {
+            selectedSession = sessions.first
         }
     }
 
-    public func exportSession(_ session: AgentSession) -> URL? {
+    func saveCurrentSession() {
+        guard let session = selectedSession else { return }
+        saveSession(session)
+    }
+
+    func autoTitleIfNeeded() {
+        guard let session = selectedSession else { return }
+        guard session.title == "New Session" || session.title == "Default" else { return }
+        let userMessages = session.messages.filter { $0.role == "user" }
+        guard userMessages.count >= 1 else { return }
+
+        let content = userMessages.prefix(3).map(\.content).joined(separator: " ")
+        let prompt =
+            "Summarize this conversation into a 3-5 word title. Reply with ONLY the title, no quotes or punctuation.\n\n\(content)"
+
+        let provider = makeAgentProvider(for: session.selectedModel, session: session)
+        let message = Message(role: .user, content: [.text(TextContent(text: prompt))])
+
+        Task {
+            var title = ""
+            do {
+                for try await event in provider.stream(
+                    model: session.selectedModel,
+                    messages: [message],
+                    tools: [],
+                    options: StreamOptions(temperature: 0.3, maxTokens: 20)
+                ) {
+                    if case let .textDelta(text) = event {
+                        title += text
+                    }
+                }
+            } catch {
+                return
+            }
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            guard !trimmed.isEmpty, trimmed.count < 80 else { return }
+            session.title = trimmed
+            saveSession(session)
+        }
+    }
+
+    func exportSession(_ session: AgentSession) -> URL? {
         let data = session.snapshot()
         guard let json = try? JSONEncoder().encode(data) else { return nil }
         let url = FileManager.default.temporaryDirectory
@@ -486,7 +456,7 @@ public final class AppState {
         return url
     }
 
-    public func importSession(from url: URL) -> AgentSession? {
+    func importSession(from url: URL) -> AgentSession? {
         guard
             let data = try? Data(contentsOf: url),
             let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
@@ -498,12 +468,31 @@ public final class AppState {
     }
 }
 
+// MARK: - Session Persistence (private)
+
+private extension AppState {
+    func saveSession(_ session: AgentSession) {
+        session.updatedAt = Date()
+        SessionStore.save(session.snapshot())
+    }
+
+    func loadSessions() {
+        let manifests = SessionStore.listSessions()
+        sessions = manifests.compactMap { manifest in
+            guard let data = manifest.load() else { return nil }
+            let session = AgentSession(id: manifest.id, title: data.title)
+            session.restore(from: data)
+            return session
+        }
+    }
+}
+
 private extension AgentViewModel {
     func configuredForLifecycle(in appState: AppState) -> AgentViewModel {
         onStreamingComplete = { [weak appState] vm in
             guard let appState else { return }
             if let session = appState.sessions.first(where: { $0.id == vm.sessionID }) {
-                appState.syncLegacySession(session, from: vm)
+                appState.syncSession(session, from: vm)
             }
             appState.evictFinishedViewModel(for: vm.sessionID)
         }

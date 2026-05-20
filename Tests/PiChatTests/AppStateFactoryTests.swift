@@ -71,7 +71,7 @@ struct AppStateFactoryTests {
 
         state.newSession()
 
-        #expect(state.selectedSession?.viewModel.selectedProviderID == "remote")
+        #expect(state.selectedSession?.selectedProviderID == "remote")
     }
 
     @MainActor
@@ -89,7 +89,7 @@ struct AppStateFactoryTests {
 
         state.newSession()
 
-        #expect(state.selectedSession?.viewModel.selectedProviderID == "local")
+        #expect(state.selectedSession?.selectedProviderID == "local")
     }
 
     @MainActor
@@ -110,38 +110,11 @@ struct AppStateFactoryTests {
             )
         ]
         let session = AgentSession(title: "Remote Session")
-        session.viewModel.selectedProviderID = "remote"
+        session.selectedProviderID = "remote"
 
         let provider = state.makeAgentProvider(for: "test-model", session: session)
 
         #expect(provider.name == "Remote")
-    }
-
-    @MainActor
-    @Test func makeProviderUsesSessionProviderProfileAndAuthToken() {
-        let credentials = InMemoryCredentialStore(tokens: ["remote": "secret-token"])
-        let state = AppState(credentialStore: credentials)
-        state.providerProfiles = [
-            ProviderProfile(
-                id: "local",
-                name: "Local Server",
-                kind: .openAICompatible,
-                baseURL: "http://127.0.0.1:5801"
-            ),
-            ProviderProfile(
-                id: "remote",
-                name: "Remote",
-                kind: .openAICompatible,
-                baseURL: "https://example.com/v1"
-            )
-        ]
-        let session = AgentSession(title: "Remote Session")
-        session.viewModel.selectedProviderID = "remote"
-
-        let provider = state.makeProvider(for: session) as? OpenAICompatibleProvider
-
-        #expect(provider?.baseURL.absoluteString == "https://example.com/v1")
-        #expect(provider?.authToken == "secret-token")
     }
 
     @MainActor
@@ -162,11 +135,11 @@ struct AppStateFactoryTests {
             )
         ]
         let session = AgentSession(title: "Session")
-        session.viewModel.selectedProviderID = "local"
+        session.selectedProviderID = "local"
 
         state.selectProviderProfile("remote", for: session)
 
-        #expect(session.viewModel.selectedProviderID == "remote")
+        #expect(session.selectedProviderID == "remote")
         #expect(state.selectedProviderProfileID == "remote")
         #expect(state.lastUsedProviderProfileID == "remote")
     }
@@ -212,7 +185,7 @@ struct AppStateFactoryTests {
         state.lastUsedProviderProfileID = "remote"
 
         let session = AgentSession(title: "Session")
-        session.viewModel.selectedProviderID = "remote"
+        session.selectedProviderID = "remote"
         state.sessions = [session]
         state.selectedSession = session
         _ = state.agentViewModel(for: session)
@@ -223,7 +196,7 @@ struct AppStateFactoryTests {
         #expect(state.providerProfiles.count == 1)
         #expect(state.providerProfiles[0].id == "local")
         #expect(state.authToken(for: "remote") == nil)
-        #expect(session.viewModel.selectedProviderID == "local")
+        #expect(session.selectedProviderID == "local")
         #expect(state.agentViewModels[session.id]?.providerProfileID == "local")
         #expect(state.selectedProviderProfileID == "local")
         #expect(state.lastUsedProviderProfileID == "local")
@@ -267,8 +240,8 @@ struct AppStateFactoryTests {
         ]
 
         let session = AgentSession(title: "Session")
-        session.viewModel.selectedProviderID = "local"
-        session.viewModel.selectedModel = "test-model"
+        session.selectedProviderID = "local"
+        session.selectedModel = "test-model"
         state.sessions = [session]
         state.selectedSession = session
 
@@ -349,11 +322,11 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentViewModelHydratesFromLegacySessionAndSyncsBack() {
+    @Test func makeAgentViewModelHydratesFromSessionAndSyncsBack() {
         let state = AppState()
         let session = AgentSession(title: "Legacy")
-        session.viewModel.selectedModel = "test-model"
-        session.viewModel.messages = [
+        session.selectedModel = "test-model"
+        session.messages = [
             ChatMessage(role: "user", content: "hello"),
             ChatMessage(role: "assistant", content: "world", reasoningContent: "thinking")
         ]
@@ -381,15 +354,15 @@ struct AppStateFactoryTests {
             ]
         )
 
-        state.syncLegacySession(session, from: vm)
+        state.syncSession(session, from: vm)
 
         defer { SessionStore.delete(session.id) }
 
-        #expect(session.viewModel.selectedModel == "test-model")
-        #expect(session.viewModel.messages.count == 2)
-        #expect(session.viewModel.messages[0].content == "updated")
-        #expect(session.viewModel.messages[1].content == "updated response")
-        #expect(session.viewModel.messages[1].reasoningContent == "revised reasoning")
+        #expect(session.selectedModel == "test-model")
+        #expect(session.messages.count == 2)
+        #expect(session.messages[0].content == "updated")
+        #expect(session.messages[1].content == "updated response")
+        #expect(session.messages[1].reasoningContent == "revised reasoning")
     }
 
     @MainActor

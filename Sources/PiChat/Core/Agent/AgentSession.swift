@@ -7,27 +7,26 @@ public final class AgentSession {
     public var title: String
     public var createdAt: Date
     public var updatedAt: Date
-    public var viewModel: ChatViewModel
+    public var selectedModel: String = ""
+    public var selectedProviderID: String = ""
+    public var temperature: Double = 0.7
+    public var maxTokens: Int = 8192
+    public var messages: [ChatMessage] = []
 
     public init(id: UUID = UUID(), title: String = "New Session") {
         self.id = id
         self.title = title
         createdAt = Date()
         updatedAt = Date()
-        viewModel = ChatViewModel()
-    }
-
-    public var messages: [ChatMessage] {
-        viewModel.messages
     }
 
     public func appendUserMessage(_ content: String) {
-        viewModel.messages.append(ChatMessage(role: "user", content: content))
+        messages.append(ChatMessage(role: "user", content: content))
         updatedAt = Date()
     }
 
     public func appendAssistantMessage(_ content: String) {
-        viewModel.messages.append(ChatMessage(role: "assistant", content: content))
+        messages.append(ChatMessage(role: "assistant", content: content))
         updatedAt = Date()
     }
 }

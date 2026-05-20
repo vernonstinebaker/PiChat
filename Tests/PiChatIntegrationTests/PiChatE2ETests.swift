@@ -40,25 +40,16 @@ struct PiChatE2ETests {
     func agentServiceExecutesShellTool() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
-            let format = ModelFormatConfig.detect(for: model)
             let registry = ToolRegistry(tools: [ShellTool()])
-            let agent = AgentService(provider: provider, toolRegistry: registry, strategy: format.toolCallStrategy)
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [
-                    ChatMessage(
-                        role: "system",
-                        content: "You are a helpful assistant on macOS. Use tools when needed."
-                    ),
-                    ChatMessage(
-                        role: "user",
-                        content: "Run 'echo hello' using the zsh tool. Output ONLY the tool call."
-                    )
-                ],
-                maxTokens: 300
+            let agent = Agent(
+                provider: provider,
+                tools: registry,
+                config: AgentConfig(
+                    systemPrompt: "You are a helpful assistant on macOS. Use tools when needed.",
+                    maxTokens: 300
+                )
             )
 
             var sawReasoning = false
@@ -66,16 +57,20 @@ struct PiChatE2ETests {
             var finalContent = ""
 
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.deltaReasoning != nil { sawReasoning = true }
-                    if let tc = chunk.toolCalls { sawToolCall = true
-                        print("Native tool call: \(tc.map(\.name))")
-                    }
-                    if let c = chunk.deltaContent {
-                        if c.hasPrefix("Calling tool:") { sawToolCall = true
-                            print("Tool status: \(c)")
+                for try await event in agent.run(
+                    input: "Run 'echo hello' using the zsh tool. Output ONLY the tool call."
+                ) {
+                    switch event {
+                    case .toolExecutionStart:
+                        sawToolCall = true
+                    case let .messageUpdate(msg):
+                        for block in msg.content {
+                            if case .thinking = block { sawReasoning = true }
                         }
-                        finalContent += c
+                    case let .messageEnd(msg) where msg.role == .assistant:
+                        finalContent = msg.contentText
+                    default:
+                        break
                     }
                 }
             } catch {
@@ -92,25 +87,22 @@ struct PiChatE2ETests {
     func glmToolCallViaXmlFormat() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
-            let agent = AgentService(provider: provider, toolRegistry: registry, strategy: XMLToolCallStrategy())
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [
-                    ChatMessage(role: "system", content: "Use tools when asked."),
-                    ChatMessage(role: "user", content: "Use the zsh tool to echo 'pi-test'")
-                ],
-                maxTokens: 300
+            let agent = Agent(
+                provider: provider,
+                tools: registry,
+                config: AgentConfig(
+                    systemPrompt: "Use tools when asked.",
+                    maxTokens: 300
+                )
             )
 
             var sawToolCall = false
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.toolCalls != nil { sawToolCall = true }
-                    if let c = chunk.deltaContent, c.hasPrefix("Calling tool:") { sawToolCall = true }
+                for try await event in agent.run(input: "Use the zsh tool to echo 'pi-test'") {
+                    if case .toolExecutionStart = event { sawToolCall = true }
                 }
             } catch {
                 Issue.record("Stream failed: \(error)")
@@ -127,28 +119,22 @@ struct PiChatE2ETests {
     func qwenNativeToolCalling() async throws {
         try await withLiveServerLock {
             let model = "mlx-community/Qwen3.6-27B-8bit"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
-            let agent = AgentService(provider: provider, toolRegistry: registry, strategy: NativeToolCallStrategy())
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [
-                    ChatMessage(role: "system", content: "Use tools when asked. Output ONLY the tool call."),
-                    ChatMessage(role: "user", content: "Use the zsh tool to echo qwen-test")
-                ],
-                maxTokens: 300
+            let agent = Agent(
+                provider: provider,
+                tools: registry,
+                config: AgentConfig(
+                    systemPrompt: "Use tools when asked. Output ONLY the tool call.",
+                    maxTokens: 300
+                )
             )
 
-            var sawNativeCall = false
-            var sawTextCall = false
+            var sawToolCall = false
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.toolCalls != nil { sawNativeCall = true
-                        print("Qwen native tool call!")
-                    }
-                    if let c = chunk.deltaContent, c.hasPrefix("Calling tool:") { sawTextCall = true }
+                for try await event in agent.run(input: "Use the zsh tool to echo qwen-test") {
+                    if case .toolExecutionStart = event { sawToolCall = true }
                 }
             } catch {
                 let nsError = error as NSError
@@ -159,8 +145,8 @@ struct PiChatE2ETests {
                 Issue.record("Stream failed: \(error)")
             }
 
-            print("Qwen: native=\(sawNativeCall) text=\(sawTextCall)")
-            if !sawNativeCall, !sawTextCall {
+            print("Qwen: sawToolCall=\(sawToolCall)")
+            if !sawToolCall {
                 print("NOTE: Qwen described tools instead of calling — model variance")
             }
         }
@@ -180,34 +166,34 @@ struct PiChatE2ETests {
     func readToolIntegrationWithProjectContext() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
             let registry = ToolRegistry(tools: [ReadTool()])
-            let agent = AgentService(provider: provider, toolRegistry: registry, strategy: XMLToolCallStrategy())
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [
-                    ChatMessage(role: "system", content: """
+            let agent = Agent(
+                provider: provider,
+                tools: registry,
+                config: AgentConfig(
+                    systemPrompt: """
                     Working directory: /Volumes/EnvoyUltra/Programming/Swift/PiChat
                     Call tools when told.
-                    """),
-                    ChatMessage(
-                        role: "user",
-                        content: "Read Package.swift with the read tool. Output ONLY the tool call."
-                    )
-                ],
-                maxTokens: 400
+                    """,
+                    maxTokens: 400
+                )
             )
 
             var sawToolCall = false
             var response = ""
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.toolCalls != nil { sawToolCall = true }
-                    if let c = chunk.deltaContent {
-                        if c.hasPrefix("Calling tool:") { sawToolCall = true }
-                        response += c
+                for try await event in agent.run(
+                    input: "Read Package.swift with the read tool. Output ONLY the tool call."
+                ) {
+                    switch event {
+                    case .toolExecutionStart:
+                        sawToolCall = true
+                    case let .messageEnd(msg) where msg.role == .assistant:
+                        response = msg.contentText
+                    default:
+                        break
                     }
                 }
             } catch {
@@ -249,33 +235,29 @@ struct PiChatAgentRetryE2ETests {
     func fullGlmToolCallingWithRetry() async throws {
         try await withLiveServerLock {
             let model = "z.AI/glm-4.7"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
-            let agent = AgentService(
+            let agent = Agent(
                 provider: provider,
-                toolRegistry: registry,
-                strategy: XMLToolCallStrategy(),
-                maxRetriesOnDescription: 2
-            )
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [
-                    ChatMessage(role: "system", content: "Use tools when asked."),
-                    ChatMessage(role: "user", content: "Use the zsh tool to echo full-glm-test")
-                ],
-                maxTokens: 300
+                tools: registry,
+                config: AgentConfig(
+                    systemPrompt: "Use tools when asked.",
+                    maxTokens: 300
+                )
             )
 
             var sawToolCall = false
             var content = ""
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.toolCalls != nil { sawToolCall = true }
-                    if let c = chunk.deltaContent {
-                        if c.hasPrefix("Calling tool:") { sawToolCall = true }
-                        content += c
+                for try await event in agent.run(input: "Use the zsh tool to echo full-glm-test") {
+                    switch event {
+                    case .toolExecutionStart:
+                        sawToolCall = true
+                    case let .messageEnd(msg) where msg.role == .assistant:
+                        content = msg.contentText
+                    default:
+                        break
                     }
                 }
             } catch {

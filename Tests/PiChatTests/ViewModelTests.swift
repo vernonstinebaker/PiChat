@@ -82,19 +82,6 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func invertedStructuredReasoningStoresReasoningAndResponseInCorrectFields() {
-        let vm = ChatViewModel()
-        vm.streamState.isUsingStructuredReasoning = true
-        vm.streamState.reasoning = "Final answer"
-        vm.streamState.rawMergedContent = "Step 1\nStep 2"
-
-        vm.stop()
-
-        #expect(vm.messages.last?.content == "Step 1\nStep 2")
-        #expect(vm.messages.last?.reasoningContent == "Final answer")
-    }
-
-    @MainActor
     @Test func stopCancelsStreaming() {
         let provider = MockProvider(name: "test", api: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
@@ -268,39 +255,5 @@ final class InvertedDualChannelProvider: Provider {
             continuation.yield(.done(finishReason: .stop))
             continuation.finish()
         }
-    }
-}
-
-struct ChatViewModelBuildRequestTests {
-    @MainActor
-    @Test func buildRequestSendsThinkingEnabledForKimi() {
-        let vm = ChatViewModel()
-        vm.selectedModel = "moonshotai/Kimi-K2-Instruct"
-        let req = vm.buildRequest(messages: [])
-        #expect(req.thinkingEnabled == true, "Kimi requires include_reasoning: true")
-    }
-
-    @MainActor
-    @Test func buildRequestSendsThinkingEnabledForDeepSeekR1() {
-        let vm = ChatViewModel()
-        vm.selectedModel = "deepseek-ai/DeepSeek-R1"
-        let req = vm.buildRequest(messages: [])
-        #expect(req.thinkingEnabled == true, "DeepSeek-R1 requires include_reasoning: true")
-    }
-
-    @MainActor
-    @Test func buildRequestSendsThinkingEnabledForDeepSeekV4() {
-        let vm = ChatViewModel()
-        vm.selectedModel = "deepseek-ai/DeepSeek-V4-Pro"
-        let req = vm.buildRequest(messages: [])
-        #expect(req.thinkingEnabled == true, "DeepSeek-V4 requires include_reasoning: true")
-    }
-
-    @MainActor
-    @Test func buildRequestDoesNotSendThinkingEnabledForStandardModel() {
-        let vm = ChatViewModel()
-        vm.selectedModel = "meta-llama/Llama-3-8B-Instruct"
-        let req = vm.buildRequest(messages: [])
-        #expect(req.thinkingEnabled != true, "Standard models must not send include_reasoning")
     }
 }

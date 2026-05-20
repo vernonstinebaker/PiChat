@@ -1,6 +1,6 @@
 import Foundation
 
-public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
+public final class OpenAICompatibleProvider: LLMProvider, Sendable {
     public let baseURL: URL
     public let authToken: String?
 

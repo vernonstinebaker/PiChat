@@ -46,7 +46,7 @@ struct AgentChatView: View {
         .onChange(of: appState.selectedSession?.id) { _, _ in
             loadSelectedSession()
         }
-        .onChange(of: appState.selectedSession?.viewModel.selectedProviderID) { _, _ in
+        .onChange(of: appState.selectedSession?.selectedProviderID) { _, _ in
             loadSelectedSession()
             Task {
                 await validateAndAutoSelectModel()
@@ -454,7 +454,7 @@ private extension AgentChatView {
             return
         }
         let cached = appState.agentViewModel(for: session)
-        appState.syncLegacySession(session, from: cached)
+        appState.syncSession(session, from: cached)
         viewModel = cached
         currentSessionID = session.id
         if !cached.modelID.isEmpty {
@@ -465,7 +465,7 @@ private extension AgentChatView {
     private func updateSelectedModel(_ modelID: String) {
         appState.modelName = modelID
         guard let session = appState.selectedSession else { return }
-        session.viewModel.selectedModel = modelID
+        session.selectedModel = modelID
 
         if viewModel?.modelID == modelID {
             syncSelectedSession()
@@ -498,8 +498,9 @@ private extension AgentChatView {
             for: providerProfile,
             authToken: appState.authToken(for: providerProfile.id)
         )
-        guard let catalog,
-              let replacement = appState.preferredModelID(for: catalog, currentModelID: current) else { return }
+        guard
+            let catalog,
+            let replacement = appState.preferredModelID(for: catalog, currentModelID: current) else { return }
         guard replacement != current else { return }
 
         updateSelectedModel(replacement)
@@ -526,7 +527,7 @@ private extension AgentChatView {
         guard let session = appState.selectedSession, session.id == currentSessionID, let vm = viewModel else {
             return
         }
-        appState.syncLegacySession(session, from: vm)
+        appState.syncSession(session, from: vm)
     }
 
     var selectedProviderProfile: ProviderProfile? {
@@ -534,8 +535,8 @@ private extension AgentChatView {
     }
 
     var selectedModelName: String {
-        if let session = appState.selectedSession, !session.viewModel.selectedModel.isEmpty {
-            return session.viewModel.selectedModel
+        if let session = appState.selectedSession, !session.selectedModel.isEmpty {
+            return session.selectedModel
         }
         if !appState.modelName.isEmpty {
             return appState.modelName

@@ -238,7 +238,6 @@ struct ModelPickerView: View {
         guard let preferred = preferredModelID(catalog, modelName) else { return }
         modelName = preferred
     }
-
 }
 
 struct LiveThinkingBubble: View {
