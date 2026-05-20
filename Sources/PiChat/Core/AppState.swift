@@ -16,6 +16,7 @@ public final class AppState {
     public var requestTimeout: Double = 120.0
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
+    public var mcpServers: [MCPServer] = []
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
@@ -201,6 +202,9 @@ public final class AppState {
         if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
             UserDefaults.standard.set(encodedProfiles, forKey: "providerProfiles")
         }
+        if let data = try? JSONEncoder().encode(mcpServers) {
+            UserDefaults.standard.set(data, forKey: "mcpServers")
+        }
         UserDefaults.standard.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
         UserDefaults.standard.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
         UserDefaults.standard.set(providerBaseURL, forKey: "providerBaseURL")
@@ -241,6 +245,12 @@ public final class AppState {
         }
         loadSessions()
         normalizeProviderSelection()
+        if
+            let data = UserDefaults.standard.data(forKey: "mcpServers"),
+            let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
+        {
+            mcpServers = decoded
+        }
     }
 
     public func authToken(for providerID: String) -> String? {
@@ -292,6 +302,20 @@ public final class AppState {
         providerBaseURL = currentProviderProfile()?.baseURL ?? providerBaseURL
         saveSettings()
         return true
+    }
+
+    public func saveMCPServer(_ server: MCPServer) {
+        if let idx = mcpServers.firstIndex(where: { $0.id == server.id }) {
+            mcpServers[idx] = server
+        } else {
+            mcpServers.append(server)
+        }
+        saveSettings()
+    }
+
+    public func deleteMCPServer(_ id: String) {
+        mcpServers.removeAll { $0.id == id }
+        saveSettings()
     }
 
     public func currentProviderProfile() -> ProviderProfile? {

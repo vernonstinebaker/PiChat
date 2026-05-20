@@ -7,7 +7,9 @@ import SwiftUI
 #endif
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
+    case dashboard = "Dashboard"
     case providers = "Providers"
+    case mcp = "MCP"
     case general = "General"
 
     var id: Self {
@@ -16,17 +18,21 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
-        case .providers:
-            "network"
-        case .general:
-            "gearshape"
+        case .dashboard: "gauge"
+        case .providers: "network"
+        case .mcp: "cpu.fill"
+        case .general: "gearshape"
         }
     }
 
     var description: String {
         switch self {
+        case .dashboard:
+            "Overview of your PiChat setup."
         case .providers:
             "Manage provider connections, credentials, and defaults for new chats."
+        case .mcp:
+            "Configure Model Context Protocol servers for tool access."
         case .general:
             "Appearance and request behavior that apply across the app."
         }
@@ -46,25 +52,38 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss // periphery:ignore
 
-    @State private var selectedPane: SettingsPane = .providers
+    #if os(macOS)
+        @State private var selectedPane: SettingsPane? = .providers
+    #endif
     @State private var requestTimeout: Double = 60.0
     @State private var colorScheme: String = "system"
     @State private var providerEditor: ProviderEditorState?
+    @State private var mcpEditor: MCPServer?
 
     var body: some View {
         #if os(macOS)
-            TabView(selection: $selectedPane) {
-                ForEach(SettingsPane.allCases) { pane in
-                    paneContent(for: pane)
-                        .tabItem { Label(pane.rawValue, systemImage: pane.icon) }
-                        .tag(pane)
+            NavigationSplitView {
+                List(SettingsPane.allCases, id: \.self, selection: $selectedPane) { pane in
+                    Label(pane.rawValue, systemImage: pane.icon)
                 }
+                .listStyle(.sidebar)
+                .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
+            } detail: {
+                paneContent(for: selectedPane ?? .providers)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(minWidth: 620, minHeight: 440)
+            .navigationSplitViewStyle(.balanced)
+            .frame(minWidth: 660, minHeight: 440)
             .accessibilityIdentifier("settings.root")
             .sheet(item: $providerEditor) { editor in
                 ProviderEditorSheet(editing: editor.profile, initialAuthToken: editor.authToken)
                     .environment(appState)
+            }
+            .sheet(item: $mcpEditor) { server in
+                MCPEditorSheet(server: server) { saved in
+                    appState.saveMCPServer(saved)
+                }
+                .environment(appState)
             }
             .onAppear { loadFromAppState() }
             .onDisappear { applySettings() }
@@ -104,6 +123,12 @@ struct SettingsView: View {
                 ProviderEditorSheet(editing: editor.profile, initialAuthToken: editor.authToken)
                     .environment(appState)
             }
+            .sheet(item: $mcpEditor) { server in
+                MCPEditorSheet(server: server) { saved in
+                    appState.saveMCPServer(saved)
+                }
+                .environment(appState)
+            }
             .onAppear { loadFromAppState() }
         #endif
     }
@@ -119,25 +144,15 @@ struct SettingsView: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-
                     Spacer()
-
-                    if pane == .providers {
-                        Button {
-                            providerEditor = ProviderEditorState(profile: nil, authToken: "")
-                        } label: {
-                            Label("Add Provider", systemImage: "plus")
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .accessibilityIdentifier("settings.provider.new")
-                    }
+                    headerActionButton(for: pane)
                 }
 
                 switch pane {
-                case .providers:
-                    providersPane
-                case .general:
-                    generalPane
+                case .dashboard: dashboardPane
+                case .providers: providersPane
+                case .mcp: mcpPane
+                case .general: generalPane
                 }
             }
             .padding(24)
@@ -145,6 +160,59 @@ struct SettingsView: View {
         }
         .background(settingsBackground)
     }
+
+    @ViewBuilder
+    private func headerActionButton(for pane: SettingsPane) -> some View {
+        switch pane {
+        case .providers:
+            Button {
+                providerEditor = ProviderEditorState(profile: nil, authToken: "")
+            } label: {
+                Label("Add Provider", systemImage: "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("settings.provider.new")
+        case .mcp:
+            Button {
+                mcpEditor = MCPServer()
+            } label: {
+                Label("Add Server", systemImage: "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityIdentifier("settings.mcp.new")
+        default:
+            EmptyView()
+        }
+    }
+
+    // MARK: - Dashboard Pane
+
+    private var dashboardPane: some View {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+            DashboardStatTile(
+                label: "Providers",
+                value: "\(appState.providerProfiles.count)",
+                icon: "network"
+            )
+            DashboardStatTile(
+                label: "Sessions",
+                value: "\(appState.sessions.count)",
+                icon: "bubble.left.and.bubble.right"
+            )
+            DashboardStatTile(
+                label: "MCP Servers",
+                value: "\(appState.mcpServers.count)",
+                icon: "cpu.fill"
+            )
+            DashboardStatTile(
+                label: "Version",
+                value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—",
+                icon: "info.circle"
+            )
+        }
+    }
+
+    // MARK: - Providers Pane
 
     private var providersPane: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -186,6 +254,39 @@ struct SettingsView: View {
             }
         }
     }
+
+    // MARK: - MCP Pane
+
+    private var mcpPane: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if appState.mcpServers.isEmpty {
+                SettingsSurface {
+                    ContentUnavailableView(
+                        "No MCP Servers",
+                        systemImage: "cpu.fill",
+                        description: Text("Add an MCP server to use remote tools in your chats.")
+                    )
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                }
+            } else {
+                ForEach(appState.mcpServers) { server in
+                    MCPServerRow(
+                        server: server,
+                        onEdit: { mcpEditor = server },
+                        onToggle: {
+                            var updated = server
+                            updated.enabled.toggle()
+                            appState.saveMCPServer(updated)
+                        },
+                        onDelete: { appState.deleteMCPServer(server.id) }
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - General Pane
 
     private var generalPane: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -240,6 +341,8 @@ struct SettingsView: View {
     }
 }
 
+// MARK: - Provider Card
+
 private struct ProviderCard: View {
     let profile: ProviderProfile
     let isDefault: Bool
@@ -265,7 +368,7 @@ private struct ProviderCard: View {
                                 .font(.headline)
 
                             if isDefault {
-                                SettingsBadge(text: "Default")
+                                SettingsBadge(text: "Default", color: .accentColor)
                             }
 
                             if isLastUsed, !isDefault {
@@ -308,113 +411,99 @@ private struct ProviderCard: View {
     }
 }
 
-private struct ProviderEditorSheet: View {
-    @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
+// MARK: - MCP Server Row
 
-    let editing: ProviderProfile?
-
-    @State private var name: String
-    @State private var baseURL: String
-    @State private var authToken: String
-
-    init(editing: ProviderProfile?, initialAuthToken: String) {
-        self.editing = editing
-        _name = State(initialValue: editing?.name ?? "")
-        _baseURL = State(initialValue: editing?.baseURL ?? "")
-        _authToken = State(initialValue: initialAuthToken)
-    }
-
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var trimmedBaseURL: String {
-        baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var trimmedAuthToken: String {
-        authToken.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var canSave: Bool {
-        !trimmedName.isEmpty && !trimmedBaseURL.isEmpty
-    }
+private struct MCPServerRow: View {
+    let server: MCPServer
+    let onEdit: () -> Void
+    let onToggle: () -> Void
+    let onDelete: () -> Void
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    SettingsSurface(title: "Provider", subtitle: "Give this connection a clear name and endpoint.") {
-                        VStack(alignment: .leading, spacing: 14) {
-                            labeledField(title: "Name") {
-                                TextField("OpenRouter", text: $name)
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("settings.provider.name")
-                            }
+        SettingsSurface {
+            HStack(spacing: 12) {
+                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                    .font(.headline)
+                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 10)
+                    )
 
-                            labeledField(title: "Base URL") {
-                                TextField("https://openrouter.ai/api/v1", text: $baseURL)
-                                    .textFieldStyle(.roundedBorder)
-                                    .autocorrectionDisabled()
-                                    .accessibilityIdentifier("settings.provider.baseURL")
-                            }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(server.name)
+                            .font(.headline)
+                        SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                        if !server.enabled {
+                            SettingsBadge(text: "Disabled")
                         }
                     }
+                    Text(server.url)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
 
-                    SettingsSurface(
-                        title: "Authentication",
-                        subtitle: "Stored securely outside normal settings data."
-                    ) {
-                        labeledField(title: "API Key") {
-                            SecureField("Optional", text: $authToken)
-                                .textFieldStyle(.roundedBorder)
-                                .autocorrectionDisabled()
-                                .accessibilityIdentifier("settings.provider.apiKey")
-                        }
-                    }
-                }
-                .padding(24)
-            }
-            .navigationTitle(editing == nil ? "Add Provider" : "Edit Provider")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(editing == nil ? "Add" : "Save") {
-                        let profile = ProviderProfile(
-                            id: editing?.id ?? UUID().uuidString,
-                            name: trimmedName,
-                            kind: .openAICompatible,
-                            baseURL: trimmedBaseURL
-                        )
-                        appState.saveProviderProfile(profile, authToken: trimmedAuthToken)
-                        dismiss()
-                    }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("settings.provider.save")
-                }
-            }
-        }
-        #if os(macOS)
-        .frame(width: 460, height: 380)
-        #endif
-    }
+                Spacer()
 
-    private func labeledField(title: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            content()
+                Toggle(
+                    "",
+                    isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
+                )
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+
+                Button { onEdit() } label: {
+                    Image(systemName: "pencil")
+                }
+                .buttonStyle(.plain)
+                .help("Edit")
+
+                Button(role: .destructive) { onDelete() } label: {
+                    Image(systemName: "trash")
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+                .help("Delete")
+            }
         }
     }
 }
 
-private struct SettingsSurface<Content: View>: View {
+// MARK: - Dashboard Stat Tile
+
+private struct DashboardStatTile: View {
+    let label: String
+    let value: String
+    let icon: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: icon)
+                .font(.title2)
+                .foregroundStyle(Color.accentColor)
+            Text(value)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.08))
+        }
+    }
+}
+
+// MARK: - Settings Surface
+
+struct SettingsSurface<Content: View>: View {
     let title: String?
     let subtitle: String?
     @ViewBuilder let content: Content
@@ -455,16 +544,19 @@ private struct SettingsSurface<Content: View>: View {
     }
 }
 
-private struct SettingsBadge: View {
+// MARK: - Settings Badge
+
+struct SettingsBadge: View {
     let text: String
+    var color: Color = .secondary
 
     var body: some View {
         Text(text.uppercased())
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(Color.secondary.opacity(0.12), in: Capsule())
+            .background(color.opacity(0.12), in: Capsule())
     }
 }
 
