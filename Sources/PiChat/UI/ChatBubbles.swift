@@ -115,14 +115,21 @@ struct ModelPickerView: View {
             }
 
             if showLocal {
-                // Local — flat list
-                let filtered = filteredModels(from: localModels)
+                // Local — flat list, user-ordered when not searching
+                let filtered = filteredLocalModels(from: localModels)
                 Section {
                     if filtered.isEmpty {
                         ContentUnavailableView.search(text: searchText)
                     } else {
                         ForEach(filtered, id: \.self) { model in
                             modelRow(model, isLocal: true)
+                        }
+                        .onMove { from, to in
+                            guard searchText.isEmpty else { return }
+                            var reordered = localModels
+                            reordered.move(fromOffsets: from, toOffset: to)
+                            localModels = reordered
+                            modelPreferences.setLocalOrder(reordered)
                         }
                     }
                 } header: {
@@ -245,7 +252,17 @@ struct ModelPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { favoriteMenu(model) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button {
+                modelPreferences.toggleFavorite(modelID: model)
+            } label: {
+                Label(
+                    modelPreferences.isFavorite(model) ? "Unfavorite" : "Favorite",
+                    systemImage: modelPreferences.isFavorite(model) ? "star.slash" : "star.fill"
+                )
+            }
+            .tint(.yellow)
+        }
     }
 
     // MARK: - Helpers
@@ -264,20 +281,18 @@ struct ModelPickerView: View {
         return groups.keys.sorted().map { ProviderGroup(provider: $0, models: groups[$0]!) }
     }
 
+    /// Order-preserving filter for local models. Sorts only when searching.
+    private func filteredLocalModels(from models: [String]) -> [String] {
+        if searchText.isEmpty { return models }
+        return models
+            .filter { $0.localizedCaseInsensitiveContains(searchText) }
+            .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+    }
+
+    /// Always sorts alphabetically — used for remote groups and favorites.
     private func filteredModels(from models: [String]) -> [String] {
         let filtered = searchText.isEmpty ? models : models.filter { $0.localizedCaseInsensitiveContains(searchText) }
         return filtered.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
-    }
-
-    private func favoriteMenu(_ model: String) -> some View {
-        Button {
-            modelPreferences.toggleFavorite(modelID: model)
-        } label: {
-            Label(
-                modelPreferences.isFavorite(model) ? "Remove Favorite" : "Add Favorite",
-                systemImage: modelPreferences.isFavorite(model) ? "star.slash" : "star"
-            )
-        }
     }
 
     private func shortModelName(_ id: String) -> String {
@@ -295,7 +310,7 @@ struct ModelPickerView: View {
                 authToken: authToken
             )
 
-            localModels = catalog.local
+            localModels = modelPreferences.orderedLocalModels(catalog.local)
             remoteModels = catalog.remote
 
             autoSelectModel(local: localModels, remote: remoteModels)

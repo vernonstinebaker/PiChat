@@ -14,6 +14,7 @@ public final class AgentViewModel {
     public var temperature: Double
     public var maxTokens: Int
     public var systemPrompt: String
+    public var projectPath: String?
     public var providerProfileID: String
     public var modelID: String {
         agent.provider.modelID
@@ -85,11 +86,16 @@ public final class AgentViewModel {
 
         streamTask = Task { [weak self] in
             guard let self else { return }
-            // Propagate current ViewModel settings into the Agent before each run so
-            // that settings (temperature, maxTokens, systemPrompt) are always in sync
-            // with what the Agent actually sends.
+            // Build the fully-rendered system prompt at send time so that
+            // viewModel.systemPrompt stays as the user-editable base string.
+            let format = ModelFormatConfig.detect(for: agent.provider.modelID)
+            var base = systemPrompt.isEmpty ? "You are a helpful assistant." : systemPrompt
+            if !format.supportsReasoningContent {
+                base += "\n<think>brief reasoning</think>\nyour final answer"
+            }
+            let rendered = ProjectContext.buildSystemPrompt(base: base, projectPath: projectPath)
             let currentConfig = AgentConfig(
-                systemPrompt: systemPrompt.isEmpty ? nil : systemPrompt,
+                systemPrompt: rendered,
                 temperature: temperature,
                 maxTokens: maxTokens
             )

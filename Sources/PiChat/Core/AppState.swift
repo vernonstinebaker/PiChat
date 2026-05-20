@@ -104,12 +104,11 @@ public final class AppState {
             ShellTool(workingDirectory: workdir)
         ]
         let provider = makeAgentProvider(for: modelID, session: session)
-        let systemPrompt = agentSystemPrompt(for: modelID)
         let agent = Agent(
             provider: provider,
             tools: ToolRegistry(tools: tools),
             config: AgentConfig(
-                systemPrompt: systemPrompt,
+                systemPrompt: defaultSystemPrompt,
                 temperature: temperature,
                 maxTokens: maxTokens
             )
@@ -117,14 +116,16 @@ public final class AppState {
         let persistence = JSONLSessionStore(
             directory: sessionPersistenceDir()
         )
-        return AgentViewModel(
+        let viewModel = AgentViewModel(
             agent: agent,
-            systemPrompt: systemPrompt,
+            systemPrompt: defaultSystemPrompt,
             temperature: temperature,
             maxTokens: maxTokens,
             providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID,
             persistence: persistence
-        ).configuredForLifecycle(in: self)
+        )
+        viewModel.projectPath = projectFolderURL?.path
+        return viewModel.configuredForLifecycle(in: self)
     }
 
     public func syncSession(_ session: AgentSession, from viewModel: AgentViewModel) {
@@ -156,18 +157,6 @@ public final class AppState {
             session.selectedModel = lastModel
         }
         return lastModel
-    }
-
-    func agentSystemPrompt(for modelID: String) -> String {
-        let format = ModelFormatConfig.detect(for: modelID)
-        var prompt = ProjectContext.buildSystemPrompt(
-            base: defaultSystemPrompt,
-            projectPath: projectFolderURL?.path
-        )
-        if !format.supportsReasoningContent {
-            prompt += "\n<think>brief reasoning</think>\nyour final answer"
-        }
-        return prompt
     }
 
     public var hasModelName: Bool {
