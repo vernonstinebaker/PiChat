@@ -92,7 +92,7 @@ struct AppStateValidationTests {
     @Test func validateMCPServerSucceedsAndReturnsTools() async throws {
         let state = makeState()
         state.mcpServers = [
-            MCPServer(id: "s1", name: "Test", url: "http://127.0.0.1:9999", transport: .httpSSE, enabled: true)
+            MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
         enqueueFetchTools(tools: [["name": "search", "description": "Search files"]])
@@ -105,7 +105,7 @@ struct AppStateValidationTests {
     @Test func validateMCPServerThrowsOnError() async {
         let state = makeState()
         state.mcpServers = [
-            MCPServer(id: "s1", name: "Bad", url: "http://127.0.0.1:9999", transport: .httpSSE, enabled: true)
+            MCPServer(id: "s1", name: "Bad", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
         MockURLProtocol.reset() // nothing enqueued → error
@@ -114,13 +114,30 @@ struct AppStateValidationTests {
         }
     }
 
+    @MainActor
+    @Test func validateMCPServerStdioSkipsHTTP() async throws {
+        let state = makeState()
+        let server = MCPServer(
+            id: "s1",
+            name: "stdio-server",
+            transport: .stdio,
+            enabled: true,
+            command: "/usr/bin/python3",
+            arguments: ["server.py"]
+        )
+        // Nothing enqueued — stdio must never make HTTP calls
+        MockURLProtocol.reset()
+        let tools = try await state.validateMCPServer(server, session: mockSession())
+        #expect(tools.isEmpty)
+    }
+
     // MARK: - Tool cache
 
     @MainActor
     @Test func refreshMCPToolsPopulatesCache() async {
         let state = makeState()
         state.mcpServers = [
-            MCPServer(id: "s1", name: "Test", url: "http://127.0.0.1:9999", transport: .httpSSE, enabled: true)
+            MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
         enqueueFetchTools(tools: [["name": "do_thing", "description": "Does a thing"]])
@@ -133,10 +150,28 @@ struct AppStateValidationTests {
     @Test func refreshMCPToolsSkipsDisabledServers() async {
         let state = makeState()
         state.mcpServers = [
-            MCPServer(id: "s1", name: "Disabled", url: "http://127.0.0.1:9999", transport: .httpSSE, enabled: false)
+            MCPServer(id: "s1", name: "Disabled", transport: .httpSSE, enabled: false, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
         await state.refreshMCPTools(session: session)
+        #expect(state.mcpToolCache["s1"] == nil)
+    }
+
+    @MainActor
+    @Test func refreshMCPToolsSkipsStdioServers() async {
+        let state = makeState()
+        state.mcpServers = [
+            MCPServer(
+                id: "s1",
+                name: "stdio-server",
+                transport: .stdio,
+                enabled: true,
+                command: "/usr/bin/python3"
+            )
+        ]
+        // Nothing enqueued — stdio must never make HTTP calls
+        MockURLProtocol.reset()
+        await state.refreshMCPTools(session: mockSession())
         #expect(state.mcpToolCache["s1"] == nil)
     }
 }

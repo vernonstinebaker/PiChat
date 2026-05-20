@@ -333,12 +333,16 @@ public final class AppState {
         Task { await refreshMCPTools() }
     }
 
-    /// Connects to every enabled MCP server, fetches its tool list, and stores the result in `mcpActiveTools`.
+    /// Connects to every enabled HTTP MCP server, fetches its tool list, and stores the result in `mcpActiveTools`.
+    /// stdio servers are skipped — tool spawning is not yet supported.
     public func refreshMCPTools(session: URLSession = .shared) async {
         var tools: [any Tool] = []
         var cache: [String: [MCPToolInfo]] = [:]
         for server in mcpServers where server.enabled {
-            guard let url = URL(string: server.url) else { continue }
+            guard
+                server.transport == .httpSSE,
+                let urlString = server.url,
+                let url = URL(string: urlString) else { continue }
             let client = MCPClient(url: url, session: session)
             do {
                 let infos = try await client.fetchTools()
@@ -477,16 +481,23 @@ public extension AppState {
         }
     }
 
-    /// Validates an MCP server by connecting and fetching its tool list.
+    /// Validates an MCP server.
+    /// - HTTP servers: connects via MCPClient and fetches the tool list.
+    /// - stdio servers: skips HTTP validation and returns an empty tool list.
     func validateMCPServer(
         _ server: MCPServer,
         session: URLSession = .shared
     ) async throws -> [MCPToolInfo] {
-        guard let url = URL(string: server.url) else {
-            throw MCPClientError.invalidResponse
+        switch server.transport {
+        case .stdio:
+            return []
+        case .httpSSE:
+            guard let urlString = server.url, let url = URL(string: urlString) else {
+                throw MCPClientError.invalidResponse
+            }
+            let client = MCPClient(url: url, session: session)
+            return try await client.fetchTools()
         }
-        let client = MCPClient(url: url, session: session)
-        return try await client.fetchTools()
     }
 }
 

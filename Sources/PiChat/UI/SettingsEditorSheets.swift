@@ -109,7 +109,7 @@ struct ProviderEditorSheet: View {
             }
         }
         #if os(macOS)
-        .frame(width: 460, height: 420)
+        .frame(width: 480)
         #endif
     }
 
@@ -152,77 +152,218 @@ struct MCPEditorSheet: View {
     let onSave: (MCPServer) -> Void
 
     @State private var name: String
-    @State private var url: String
     @State private var transport: MCPServer.Transport
     @State private var enabled: Bool
-    @State private var isTesting = false
-    @State private var testError: String?
+    // HTTP fields
+    @State private var url: String
+    @State private var headerEntries: [MCPFormEntry]
+    // stdio fields
+    @State private var command: String
+    @State private var argumentEntries: [MCPFormEntry]
+    // common
+    @State private var toolPrefix: String
+    @State private var envEntries: [MCPFormEntry]
+    // state
+    @State private var isSaving = false
+    @State private var saveError: String?
 
     init(server: MCPServer, onSave: @escaping (MCPServer) -> Void) {
         self.server = server
         self.onSave = onSave
         _name = State(initialValue: server.name)
-        _url = State(initialValue: server.url)
         _transport = State(initialValue: server.transport)
         _enabled = State(initialValue: server.enabled)
+        _url = State(initialValue: server.url ?? "")
+        _headerEntries = State(
+            initialValue: server.headers.sorted { $0.key < $1.key }
+                .map { MCPFormEntry(key: $0.key, value: $0.value) }
+        )
+        _command = State(initialValue: server.command ?? "")
+        _argumentEntries = State(
+            initialValue: server.arguments.map { MCPFormEntry(key: "", value: $0) }
+        )
+        _toolPrefix = State(initialValue: server.toolPrefix)
+        _envEntries = State(
+            initialValue: server.environment.sorted { $0.key < $1.key }
+                .map { MCPFormEntry(key: $0.key, value: $0.value) }
+        )
     }
 
     private var isNew: Bool {
         server.name.isEmpty
     }
 
-    private var trimmedName: String {
-        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    private var isValid: Bool {
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        switch transport {
+        case .stdio: return !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .httpSSE: return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
-    private var trimmedURL: String {
-        url.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var canSave: Bool {
-        !trimmedName.isEmpty && !trimmedURL.isEmpty && !isTesting
+    private var toolPrefixPlaceholder: String {
+        MCPServer.sanitizedToolPrefix(name.isEmpty ? "server" : name)
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    SettingsSurface(
-                        title: "Server",
-                        subtitle: "Give this MCP server a name and endpoint."
-                    ) {
-                        VStack(alignment: .leading, spacing: 14) {
-                            labeledField(title: "Name") {
-                                TextField("My MCP Server", text: $name)
-                                    .textFieldStyle(.roundedBorder)
-                                    .accessibilityIdentifier("settings.mcp.name")
+                VStack(alignment: .leading, spacing: 24) {
+                    // SERVER section
+                    MCPSubsection(label: "Server") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            MCPField(label: "Name") {
+                                TextField(
+                                    "",
+                                    text: $name,
+                                    prompt: Text("server-name").foregroundStyle(.tertiary)
+                                )
+                                .textFieldStyle(.roundedBorder)
+                                .accessibilityIdentifier("settings.mcp.name")
                             }
-                            labeledField(title: "URL / Command") {
-                                TextField("https://mcp.example.com/sse", text: $url)
+                            MCPField(label: "Transport") {
+                                Picker("", selection: $transport) {
+                                    Text("stdio").tag(MCPServer.Transport.stdio)
+                                    Text("HTTP").tag(MCPServer.Transport.httpSSE)
+                                }
+                                .labelsHidden()
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            HStack {
+                                Text("Enabled")
+                                    .font(.system(size: 13, weight: .medium))
+                                Spacer()
+                                Toggle("", isOn: $enabled)
+                                    .labelsHidden()
+                                    .toggleStyle(.switch)
+                            }
+                        }
+                    }
+
+                    MCPDivider()
+
+                    // Transport-conditional section
+                    if transport == .stdio {
+                        MCPSubsection(label: "Stdio") {
+                            VStack(alignment: .leading, spacing: 12) {
+                                MCPField(label: "Command") {
+                                    TextField(
+                                        "",
+                                        text: $command,
+                                        prompt: Text("~/bin/server-name").foregroundStyle(.tertiary)
+                                    )
+                                    .textFieldStyle(.roundedBorder)
+                                    .autocorrectionDisabled()
+                                    .accessibilityIdentifier("settings.mcp.command")
+                                }
+
+                                ForEach($argumentEntries) { $entry in
+                                    HStack(spacing: 8) {
+                                        TextField(
+                                            "",
+                                            text: $entry.value,
+                                            prompt: Text("argument").foregroundStyle(.tertiary)
+                                        )
+                                        .textFieldStyle(.roundedBorder)
+                                        .autocorrectionDisabled()
+                                        Button {
+                                            argumentEntries.removeAll { $0.id == entry.id }
+                                        } label: {
+                                            Image(systemName: "minus.circle.fill")
+                                                .foregroundStyle(.red)
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+
+                                Button {
+                                    argumentEntries.append(MCPFormEntry(key: "", value: ""))
+                                } label: {
+                                    Label("Add Argument", systemImage: "plus.circle")
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.accentColor)
+                            }
+                        }
+                    } else {
+                        MCPSubsection(label: "HTTP") {
+                            VStack(alignment: .leading, spacing: 12) {
+                                MCPField(label: "URL") {
+                                    TextField(
+                                        "",
+                                        text: $url,
+                                        prompt: Text("http://host:8931/mcp").foregroundStyle(.tertiary)
+                                    )
                                     .textFieldStyle(.roundedBorder)
                                     .autocorrectionDisabled()
                                     .accessibilityIdentifier("settings.mcp.url")
+                                }
+
+                                ForEach($headerEntries) { $entry in
+                                    MCPKeyValueRow(
+                                        key: $entry.key,
+                                        value: $entry.value,
+                                        keyPlaceholder: "Header-Name",
+                                        valuePlaceholder: "value",
+                                        separator: ":"
+                                    ) { headerEntries.removeAll { $0.id == entry.id } }
+                                }
+
+                                Button {
+                                    headerEntries.append(MCPFormEntry(key: "", value: ""))
+                                } label: {
+                                    Label("Add Header", systemImage: "plus.circle")
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.accentColor)
                             }
                         }
                     }
 
-                    SettingsSurface(
-                        title: "Transport",
-                        subtitle: "How the client connects to the server."
-                    ) {
-                        Picker("Transport", selection: $transport) {
-                            ForEach(MCPServer.Transport.allCases, id: \.self) { t in
-                                Text(t == .httpSSE ? "HTTP / SSE" : "stdio").tag(t)
+                    MCPDivider()
+
+                    // OPTIONS section
+                    MCPSubsection(label: "Options") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            MCPField(label: "Tool Prefix") {
+                                TextField(
+                                    "",
+                                    text: $toolPrefix,
+                                    prompt: Text(toolPrefixPlaceholder).foregroundStyle(.tertiary)
+                                )
+                                .textFieldStyle(.roundedBorder)
+                                .autocorrectionDisabled()
+                                .accessibilityIdentifier("settings.mcp.toolPrefix")
                             }
+
+                            ForEach($envEntries) { $entry in
+                                MCPKeyValueRow(
+                                    key: $entry.key,
+                                    value: $entry.value,
+                                    keyPlaceholder: "VARIABLE_NAME",
+                                    valuePlaceholder: "value",
+                                    separator: "="
+                                ) { envEntries.removeAll { $0.id == entry.id } }
+                            }
+
+                            Button {
+                                envEntries.append(MCPFormEntry(key: "", value: ""))
+                            } label: {
+                                Label("Add Env Variable", systemImage: "plus.circle")
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Color.accentColor)
+
+                            Text(
+                                "Tool prefix namespaces tool names. Leave empty to use the server name. " +
+                                    "Env variables are passed to the MCP process."
+                            )
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
                         }
-                        .pickerStyle(.segmented)
                     }
 
-                    SettingsSurface {
-                        Toggle("Enabled", isOn: $enabled)
-                    }
-
-                    if let error = testError {
+                    if let error = saveError {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(.red)
@@ -241,52 +382,154 @@ struct MCPEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
-                        .disabled(isTesting)
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isTesting {
+                    if isSaving {
                         ProgressView().controlSize(.small)
                     } else {
                         Button(isNew ? "Add" : "Save") {
                             Task { await saveWithValidation() }
                         }
-                        .disabled(!canSave)
+                        .disabled(!isValid)
                         .accessibilityIdentifier("settings.mcp.save")
                     }
                 }
             }
         }
         #if os(macOS)
-        .frame(width: 460, height: 420)
+        .frame(width: 480)
         #endif
     }
 
-    private func saveWithValidation() async {
-        isTesting = true
-        testError = nil
-        let updated = MCPServer(
-            id: server.id,
-            name: trimmedName,
-            url: trimmedURL,
-            transport: transport,
-            enabled: enabled
+    private func buildServer() -> MCPServer {
+        let trimName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedPrefix = toolPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let envDict = Dictionary(
+            uniqueKeysWithValues: envEntries
+                .filter { !$0.key.isEmpty }
+                .map { ($0.key, $0.value) }
         )
+        let headersDict = Dictionary(
+            uniqueKeysWithValues: headerEntries
+                .filter { !$0.key.isEmpty }
+                .map { ($0.key, $0.value) }
+        )
+        let argsList = argumentEntries
+            .map { $0.value.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return MCPServer(
+            id: server.id,
+            name: trimName,
+            transport: transport,
+            enabled: enabled,
+            url: transport == .httpSSE ? url.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+            headers: headersDict,
+            command: transport == .stdio ? command.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+            arguments: argsList,
+            environment: envDict,
+            toolPrefix: resolvedPrefix
+        )
+    }
+
+    private func saveWithValidation() async {
+        isSaving = true
+        saveError = nil
+        let updated = buildServer()
         do {
             _ = try await appState.validateMCPServer(updated)
             onSave(updated)
             dismiss()
         } catch {
-            testError = error.localizedDescription
+            saveError = error.localizedDescription
         }
-        isTesting = false
+        isSaving = false
     }
+}
 
-    private func labeledField(title: String, @ViewBuilder content: () -> some View) -> some View {
+// MARK: - Private form helpers
+
+private struct MCPFormEntry: Identifiable {
+    var id = UUID()
+    var key: String
+    var value: String
+}
+
+private struct MCPSubsection<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: 4, height: 14)
+                Text(label.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.tertiary)
+                    .tracking(0.55)
+            }
+            content
+                .padding(.leading, 11)
+        }
+    }
+}
+
+private struct MCPField<Content: View>: View {
+    let label: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.caption)
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
-            content()
+            content
+        }
+    }
+}
+
+private struct MCPDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(Color.primary.opacity(0.08))
+            .frame(height: 1)
+    }
+}
+
+private struct MCPKeyValueRow: View {
+    @Binding var key: String
+    @Binding var value: String
+    let keyPlaceholder: String
+    let valuePlaceholder: String
+    let separator: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(
+                "",
+                text: $key,
+                prompt: Text(keyPlaceholder).foregroundStyle(.tertiary)
+            )
+            .textFieldStyle(.roundedBorder)
+            .autocorrectionDisabled()
+            Text(separator)
+                .foregroundStyle(.secondary)
+                .font(.system(size: 13, weight: .medium))
+            TextField(
+                "",
+                text: $value,
+                prompt: Text(valuePlaceholder).foregroundStyle(.tertiary)
+            )
+            .textFieldStyle(.roundedBorder)
+            .autocorrectionDisabled()
+            Button(action: onRemove) {
+                Image(systemName: "minus.circle.fill")
+                    .foregroundStyle(.red)
+            }
+            .buttonStyle(.plain)
         }
     }
 }
