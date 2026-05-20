@@ -2,9 +2,9 @@ import Foundation
 @testable import PIChat
 import Testing
 
-private let requestedMatrixServerURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
-private let requestedMatrixWorkingDir = "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
+private let requestedMatrixWorkingDir = liveTestWorkingDirectory()
 private let requestedCanonicalPrompt = "Read the Package.swift file in the current directory, summarize the project dependencies into a new file named dependencies_summary.md, and then run a shell command to list the contents of the current directory to verify the file was created."
+private let requestedAgentPrompt = "Read the Package.swift file in the current directory and answer with the package name declared in the manifest. Use the read tool and do not write files or run shell commands."
 
 private struct RequestedModelCase {
     let modelID: String
@@ -19,14 +19,14 @@ private enum ReasoningExpectation {
 }
 
 private let requestedRemoteModelCases: [RequestedModelCase] = [
-    .init(modelID: "Openrouter/anthropic/claude-sonnet-4.6", category: "US"),
-    .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
-    .init(modelID: "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash", category: "Chinese"),
-    .init(modelID: "OpenCode Go/deepseek-v4-pro", category: "Chinese"),
-    .init(modelID: "Nvidia/z-ai/glm-5.1", category: "Chinese"),
-    .init(modelID: "SiliconFlow/inclusionAI/Ling-flash-2.0", category: "Chinese"),
-    .init(modelID: "Nvidia/moonshotai/kimi-k2.6", category: "Chinese"),
-    .init(modelID: "OpenCode Go/mimo-v2.5-pro", category: "Chinese")
+    .init(modelID: "anthropic/claude-sonnet-4.6", category: "US"),
+    .init(modelID: "minimax/minimax-m2.5", category: "Chinese"),
+    .init(modelID: "deepseek/deepseek-v4-flash", category: "Chinese"),
+    .init(modelID: "deepseek/deepseek-v4-pro", category: "Chinese"),
+    .init(modelID: "z-ai/glm-5.1", category: "Chinese"),
+    .init(modelID: "inclusionai/ling-2.6-flash", category: "Chinese"),
+    .init(modelID: "moonshotai/kimi-k2.6", category: "Chinese"),
+    .init(modelID: "xiaomi/mimo-v2.5-pro", category: "Chinese")
 ]
 
 private let requestedLocalModelCases: [RequestedModelCase] = [
@@ -36,19 +36,47 @@ private let requestedLocalModelCases: [RequestedModelCase] = [
     .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local")
 ]
 
+private let requestedReferenceRemoteCanonicalCases: [RequestedModelCase] = [
+    .init(modelID: "x-ai/grok-3.4", category: "US"),
+    .init(modelID: "anthropic/claude-sonnet-4.6", category: "US"),
+    .init(modelID: "minimax/minimax-m2.5", category: "Chinese"),
+    .init(modelID: "deepseek/deepseek-v4-flash", category: "Chinese"),
+    .init(modelID: "deepseek/deepseek-v4-pro", category: "Chinese"),
+    .init(modelID: "z-ai/glm-5.1", category: "Chinese"),
+    .init(modelID: "inclusionai/ling-2.6-flash", category: "Chinese"),
+    .init(modelID: "moonshotai/kimi-k2.6", category: "Chinese"),
+    .init(modelID: "xiaomi/mimo-v2.5-pro", category: "Chinese")
+]
+
+private let requestedReferenceLocalCanonicalCases: [RequestedModelCase] = [
+    .init(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit", category: "Local"),
+    .init(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", category: "Local"),
+    .init(modelID: "mlx-community/Qwen3.5-9B-MLX-4bit", category: "Local"),
+    .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local"),
+    .init(modelID: "mlx-community/gemma-4-31b-it-4bit", category: "Local")
+]
+
+private let requestedKnownMissingReferenceRemoteModels: Set<String> = [
+    "x-ai/grok-3.4"
+]
+
+private let requestedKnownCanonicalLimitations: [String: String] = [
+    "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit":
+        "local serving path currently exposes reasoning output but does not reliably complete tool calls"
+]
+
 private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpectation {
     switch modelID {
-    case "Openrouter/anthropic/claude-sonnet-4.6",
-         "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash",
-         "SiliconFlow/inclusionAI/Ling-flash-2.0",
-         "OpenCode Go/mimo-v2.5-pro",
-         "Nvidia/z-ai/glm-5.1",
-         "Nvidia/moonshotai/kimi-k2.6":
+    case "anthropic/claude-sonnet-4.6",
+         "deepseek/deepseek-v4-flash",
+         "z-ai/glm-5.1",
+         "minimax/minimax-m2.5",
+         "deepseek/deepseek-v4-pro",
+         "inclusionai/ling-2.6-flash",
+         "moonshotai/kimi-k2.6",
+         "xiaomi/mimo-v2.5-pro":
         .none
-    case "infini-ai/minimax-m2.5":
-        .compatibilityTags
-    case "OpenCode Go/deepseek-v4-pro",
-         "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
+    case "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
          "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
          "mlx-community/Qwen3.5-9B-MLX-4bit",
          "mlx-community/Qwen3.6-27B-8bit":
@@ -59,14 +87,9 @@ private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpe
 }
 
 private func requestedModelCatalog() async throws -> Set<String> {
-    let url = try #require(URL(string: "\(requestedMatrixServerURL)/v1/models"))
-    let (data, _) = try await URLSession.shared.data(from: url)
-
-    struct Model: Decodable { let id: String }
-    struct Response: Decodable { let data: [Model] }
-
-    let response = try JSONDecoder().decode(Response.self, from: data)
-    return Set(response.data.map(\.id))
+    let local = try await liveFetchModelIDs(from: .local)
+    let remote = try await liveFetchModelIDs(from: .remote)
+    return Set(local + remote)
 }
 
 private func requestedChatProbe(
@@ -75,7 +98,7 @@ private func requestedChatProbe(
     maxTokens: Int = 160,
     thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
-    let provider = try MLXProvider(baseURL: #require(URL(string: requestedMatrixServerURL)))
+    let provider = try liveLLMProvider(liveEndpointKind(for: modelID))
     let req = ChatCompletionRequest(
         model: modelID,
         messages: [ChatMessage(role: "user", content: prompt)],
@@ -117,14 +140,71 @@ private func requestedChatProbeWithRetry(
     return last
 }
 
+private func requestedIsTransientLiveError(_ error: Error) -> Bool {
+    let nsError = error as NSError
+    if nsError.domain != NSURLErrorDomain {
+        return false
+    }
+    return nsError.code == NSURLErrorTimedOut
+        || nsError.code == NSURLErrorCannotConnectToHost
+        || nsError.code == NSURLErrorCannotParseResponse
+}
+
 private func requestedAgentProbe(_ modelID: String) async throws
     -> (toolsExecuted: [String], finalContent: String, reasoningContent: String)
 {
-    let provider = try OpenAIProvider(
-        name: "requested-matrix",
-        api: "openai-completions",
+    let provider = try liveOpenAIProvider(
         modelID: modelID,
-        baseURL: #require(URL(string: requestedMatrixServerURL)),
+        endpointKind: liveEndpointKind(for: modelID),
+        name: "requested-matrix",
+        timeoutIntervalForRequest: 300,
+        timeoutIntervalForResource: 600
+    )
+    let registry = ToolRegistry(tools: [ReadTool()])
+    let agent = Agent(
+        provider: provider,
+        tools: registry,
+        config: AgentConfig(
+            systemPrompt: """
+            You are an agent with tool access.
+            Working directory: \(requestedMatrixWorkingDir)
+            Use the read tool when you need file contents.
+            Do not write files or run shell commands.
+            Keep the response brief.
+            """,
+            maxToolIterations: 4,
+            maxTokens: 400
+        )
+    )
+
+    var toolsExecuted: [String] = []
+    var finalContent = ""
+    var reasoningContent = ""
+    for try await event in agent.run(input: requestedAgentPrompt) {
+        switch event {
+        case let .toolExecutionEnd(_, toolName, .success):
+            toolsExecuted.append(toolName)
+        case let .messageEnd(msg) where msg.role == .assistant:
+            finalContent = msg.contentText
+            reasoningContent = msg.content.compactMap { block in
+                if case let .thinking(content) = block { return content.thinking }
+                return nil
+            }.joined(separator: "")
+        default:
+            break
+        }
+    }
+
+    return (toolsExecuted, finalContent, reasoningContent)
+}
+
+private func requestedCanonicalAgentProbe(_ modelID: String) async throws
+    -> (toolsExecuted: [String], finalContent: String, reasoningContent: String)
+{
+    let provider = try liveOpenAIProvider(
+        modelID: modelID,
+        endpointKind: liveEndpointKind(for: modelID),
+        name: "requested-canonical",
         timeoutIntervalForRequest: 300,
         timeoutIntervalForResource: 600
     )
@@ -138,8 +218,8 @@ private func requestedAgentProbe(_ modelID: String) async throws
             Working directory: \(requestedMatrixWorkingDir)
             Use tools to complete the task. Do not describe your plan first.
             """,
-            maxToolIterations: 12,
-            maxTokens: 2000
+            maxToolIterations: 10,
+            maxTokens: 1600
         )
     )
 
@@ -162,6 +242,41 @@ private func requestedAgentProbe(_ modelID: String) async throws
     }
 
     return (toolsExecuted, finalContent, reasoningContent)
+}
+
+private func requestedCanonicalInconsistencies(
+    modelID: String,
+    toolsExecuted: [String],
+    finalContent: String,
+    reasoningContent: String
+) -> [String] {
+    var issues: [String] = []
+
+    if toolsExecuted.isEmpty {
+        issues.append("did not execute any tools under the canonical prompt")
+    }
+
+    if finalContent.contains("<think>") || finalContent.contains("</think>") {
+        issues.append("leaked raw <think> tags into final content")
+    }
+
+    if finalContent.contains("stop here instead of repeating the same tool call") {
+        issues.append("hit duplicate tool-call loop guard")
+    }
+
+    if toolsExecuted.count > 1, Set(toolsExecuted).count == 1 {
+        issues.append("repeated the same tool multiple times: \(toolsExecuted)")
+    }
+
+    if finalContent.isEmpty, reasoningContent.isEmpty, toolsExecuted.isEmpty {
+        issues.append("produced no tools, no final content, and no reasoning")
+    }
+
+    if modelID.contains("phi-4"), !reasoningContent.isEmpty, finalContent.isEmpty, toolsExecuted.isEmpty {
+        issues.append("returned reasoning only without tool use or final answer")
+    }
+
+    return issues
 }
 
 @Suite(.serialized)
@@ -326,12 +441,23 @@ struct RequestedModelReasoningSemanticsTests {
                     continue
                 }
 
-                let result = try await requestedChatProbeWithRetry(
-                    entry.modelID,
-                    prompt: reasoningPrompt,
-                    maxTokens: 500,
-                    thinkingEnabled: true
-                )
+                let result: (content: String, reasoning: String)
+                do {
+                    result = try await requestedChatProbeWithRetry(
+                        entry.modelID,
+                        prompt: reasoningPrompt,
+                        maxTokens: 500,
+                        thinkingEnabled: true
+                    )
+                } catch {
+                    if requestedIsTransientLiveError(error) {
+                        print(
+                            "[reasoning][\(entry.category)] \(entry.modelID): transient live error (\(error.localizedDescription)) — treating as unavailable"
+                        )
+                        continue
+                    }
+                    throw error
+                }
                 let content = result.content
                 let reasoning = result.reasoning
                 let extracted = ThinkingContentExtractor.extract(from: content)
@@ -359,6 +485,79 @@ struct RequestedModelReasoningSemanticsTests {
                         )
                         continue
                     }
+                }
+            }
+        }
+    }
+}
+
+@Suite(.serialized)
+struct RequestedReferenceCanonicalPromptTests {
+    @Test("reference remote models complete the canonical prompt consistently")
+    func requestedReferenceRemoteCanonicalPrompt() async throws {
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
+
+            for entry in requestedReferenceRemoteCanonicalCases {
+                guard catalog.contains(entry.modelID) else {
+                    if requestedKnownMissingReferenceRemoteModels.contains(entry.modelID) {
+                        print(
+                            "[canonical][\(entry.category)] \(entry.modelID): missing from configured remote catalog in this environment"
+                        )
+                        continue
+                    }
+                    Issue.record("Missing configured reference remote model: \(entry.modelID)")
+                    continue
+                }
+
+                let result = try await requestedCanonicalAgentProbe(entry.modelID)
+                let inconsistencies = requestedCanonicalInconsistencies(
+                    modelID: entry.modelID,
+                    toolsExecuted: result.toolsExecuted,
+                    finalContent: result.finalContent,
+                    reasoningContent: result.reasoningContent
+                )
+
+                print(
+                    "[canonical][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
+                )
+                for inconsistency in inconsistencies {
+                    Issue.record("\(entry.modelID): \(inconsistency)")
+                }
+            }
+        }
+    }
+
+    @Test("reference local models complete the canonical prompt consistently")
+    func requestedReferenceLocalCanonicalPrompt() async throws {
+        try await withLiveServerLock {
+            let catalog = try await requestedModelCatalog()
+
+            for entry in requestedReferenceLocalCanonicalCases {
+                guard catalog.contains(entry.modelID) else {
+                    Issue.record("Missing configured reference local model: \(entry.modelID)")
+                    continue
+                }
+
+                let result = try await requestedCanonicalAgentProbe(entry.modelID)
+                let inconsistencies = requestedCanonicalInconsistencies(
+                    modelID: entry.modelID,
+                    toolsExecuted: result.toolsExecuted,
+                    finalContent: result.finalContent,
+                    reasoningContent: result.reasoningContent
+                )
+
+                print(
+                    "[canonical][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
+                )
+                if let limitation = requestedKnownCanonicalLimitations[entry.modelID], !inconsistencies.isEmpty {
+                    print(
+                        "[canonical][\(entry.category)] \(entry.modelID): known limitation - \(limitation); inconsistencies=\(inconsistencies)"
+                    )
+                    continue
+                }
+                for inconsistency in inconsistencies {
+                    Issue.record("\(entry.modelID): \(inconsistency)")
                 }
             }
         }

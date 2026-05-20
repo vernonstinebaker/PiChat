@@ -34,8 +34,9 @@ struct ThinkingContentExtractorTests {
     func onlyOpeningTagNoClosingTag() {
         let text = "<think>thinking started but never closed"
         let result = ThinkingContentExtractor.extract(from: text)
-        #expect(!result.hasThinking)
-        #expect(result.mainContent == "<think>thinking started but never closed")
+        #expect(result.hasThinking)
+        #expect(result.thinking == "thinking started but never closed")
+        #expect(result.mainContent.isEmpty)
     }
 
     @Test @MainActor

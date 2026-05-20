@@ -2,13 +2,11 @@ import Foundation
 import PIChat
 import Testing
 
-private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
-
 private func streamModel(
     _ model: String, prompt: String, thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
     try await withLiveServerLock {
-        let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+        let provider = try liveLLMProvider(.local)
         let req = ChatCompletionRequest(
             model: model, messages: [ChatMessage(role: "user", content: prompt)],
             maxTokens: 300, thinkingEnabled: thinkingEnabled
@@ -39,7 +37,7 @@ struct StreamValidationE2ETests {
     func glmProducesAllThreeStreams() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
             let registry = ToolRegistry(tools: [ShellTool()])
             let agent = AgentService(
                 provider: provider, toolRegistry: registry,

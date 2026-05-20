@@ -1,0 +1,195 @@
+import Foundation
+import PIChat
+
+enum LiveTestEndpointKind {
+    case local
+    case remote
+}
+
+struct LiveTestEndpoint {
+    let baseURL: URL
+    let authToken: String?
+}
+
+private enum LiveTestConfiguration {
+    static func endpoint(for kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
+        switch kind {
+        case .local:
+            return localEndpoint()
+        case .remote:
+            return remoteEndpoint()
+        }
+    }
+
+    private static func localEndpoint() -> LiveTestEndpoint? {
+        let defaultURL: String
+        if let configured = environmentValue("PICHAT_LOCAL_TEST_SERVER") ?? environmentValue("PICHAT_TEST_SERVER") {
+            defaultURL = configured
+        } else if ProcessInfo.processInfo.hostName.lowercased().contains("vdsmacbookair") {
+            defaultURL = "http://vdsmini:5801"
+        } else {
+            defaultURL = "http://127.0.0.1:5801"
+        }
+
+        guard let url = URL(string: defaultURL) else { return nil }
+        return LiveTestEndpoint(baseURL: url, authToken: nil)
+    }
+
+    private static func remoteEndpoint() -> LiveTestEndpoint? {
+        let token = environmentValue("PICHAT_REMOTE_TEST_AUTH_TOKEN")
+            ?? environmentValue("PICHAT_OPENROUTER_API_KEY")
+            ?? environmentValue("OPENROUTER_API_KEY")
+            ?? githubCopilotOpenRouterAPIKey()
+        let urlString = environmentValue("PICHAT_REMOTE_TEST_SERVER")
+            ?? environmentValue("PICHAT_OPENROUTER_TEST_SERVER")
+
+        if let urlString {
+            guard let url = URL(string: urlString) else { return nil }
+            return LiveTestEndpoint(baseURL: url, authToken: token)
+        }
+
+        guard let token else {
+            return nil
+        }
+
+        let defaultURL = "https://openrouter.ai/api/v1"
+        guard let url = URL(string: defaultURL) else { return nil }
+        return LiveTestEndpoint(baseURL: url, authToken: token)
+    }
+
+    private static func environmentValue(_ key: String) -> String? {
+        let value = ProcessInfo.processInfo.environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value, !value.isEmpty else { return nil }
+        return value
+    }
+
+    private static func githubCopilotOpenRouterAPIKey() -> String? {
+        let path = NSString(string: "~/.config/github-copilot/byok.json").expandingTildeInPath
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = object["OpenRouter-api-key"] as? String else {
+            return nil
+        }
+
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+func liveTestEndpoint(_ kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
+    LiveTestConfiguration.endpoint(for: kind)
+}
+
+func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
+    if modelID.hasPrefix("lmstudio-community/") || modelID.hasPrefix("mlx-community/") {
+        return .local
+    }
+    return .remote
+}
+
+func liveTestWorkingDirectory() -> String {
+    if let configured = ProcessInfo.processInfo.environment["PICHAT_TEST_WORKING_DIR"]?
+        .trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
+        return configured
+    }
+
+    if ProcessInfo.processInfo.hostName.lowercased().contains("vdsmacbookair") {
+        return NSString(string: "~/Programming/Swift/PiChat").expandingTildeInPath
+    }
+
+    return "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
+}
+
+func liveLLMProvider(
+    _ kind: LiveTestEndpointKind,
+    timeoutIntervalForRequest: TimeInterval = 60,
+    timeoutIntervalForResource: TimeInterval = 600
+) throws -> OpenAICompatibleProvider {
+    guard let endpoint = liveTestEndpoint(kind) else {
+        throw URLError(.badURL)
+    }
+
+    return OpenAICompatibleProvider(
+        baseURL: endpoint.baseURL,
+        authToken: endpoint.authToken,
+        timeoutIntervalForRequest: timeoutIntervalForRequest,
+        timeoutIntervalForResource: timeoutIntervalForResource
+    )
+}
+
+func liveOpenAIProvider(
+    modelID: String,
+    endpointKind: LiveTestEndpointKind,
+    name: String = "live-test",
+    api: String = "openai-completions",
+    timeoutIntervalForRequest: TimeInterval = 60,
+    timeoutIntervalForResource: TimeInterval = 300
+) throws -> OpenAIProvider {
+    guard let endpoint = liveTestEndpoint(endpointKind) else {
+        throw URLError(.badURL)
+    }
+
+    return OpenAIProvider(
+        name: name,
+        api: api,
+        modelID: modelID,
+        baseURL: endpoint.baseURL,
+        authToken: endpoint.authToken,
+        timeoutIntervalForRequest: timeoutIntervalForRequest,
+        timeoutIntervalForResource: timeoutIntervalForResource
+    )
+}
+
+func liveFetchModelIDs(from kind: LiveTestEndpointKind) async throws -> [String] {
+    guard let endpoint = liveTestEndpoint(kind) else {
+        return []
+    }
+
+    var lastError: Error?
+    for url in liveModelURLCandidates(for: endpoint.baseURL) {
+        do {
+            let (data, response) = try await URLSession.shared.data(for: liveAuthorizedRequest(url: url, authToken: endpoint.authToken))
+            guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
+                continue
+            }
+            return try decodeModelIDs(from: data)
+        } catch {
+            lastError = error
+        }
+    }
+
+    throw lastError ?? URLError(.badServerResponse)
+}
+
+private func liveModelURLCandidates(for baseURL: URL) -> [URL] {
+    var candidates = [baseURL.appendingPathComponent("models")]
+
+    if !baseURL.path.hasSuffix("/v1") {
+        candidates.append(baseURL.appendingPathComponent("v1").appendingPathComponent("models"))
+    }
+
+    var seen = Set<String>()
+    return candidates.filter { seen.insert($0.absoluteString).inserted }
+}
+
+func liveAuthorizedRequest(url: URL, authToken: String?) -> URLRequest {
+    var request = URLRequest(url: url)
+    if let authToken, !authToken.isEmpty {
+        request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+    }
+    return request
+}
+
+private func decodeModelIDs(from data: Data) throws -> [String] {
+    struct Response: Decodable {
+        let data: [Model]?
+        let models: [Model]?
+    }
+
+    struct Model: Decodable {
+        let id: String
+    }
+
+    let response = try JSONDecoder().decode(Response.self, from: data)
+    return (response.data ?? response.models ?? []).map(\.id)
+}

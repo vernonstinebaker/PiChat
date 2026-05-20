@@ -33,6 +33,12 @@ public enum ThinkingContentExtractor {
             return Result(thinking: thinking, mainContent: main, hasThinking: true)
         }
 
+        if let start = content.range(of: "<think>") {
+            let thinking = String(content[start.upperBound...])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return Result(thinking: thinking, mainContent: "", hasThinking: !thinking.isEmpty)
+        }
+
         return Result(thinking: "", mainContent: content, hasThinking: false)
     }
 

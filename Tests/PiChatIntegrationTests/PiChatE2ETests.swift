@@ -2,8 +2,6 @@ import Foundation
 import PIChat
 import Testing
 
-private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
-
 private let localModels = [
     "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
     "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
@@ -42,7 +40,7 @@ struct PiChatE2ETests {
     func agentServiceExecutesShellTool() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
 
             let format = ModelFormatConfig.detect(for: model)
             let registry = ToolRegistry(tools: [ShellTool()])
@@ -94,7 +92,7 @@ struct PiChatE2ETests {
     func glmToolCallViaXmlFormat() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
             let agent = AgentService(provider: provider, toolRegistry: registry, strategy: XMLToolCallStrategy())
@@ -129,7 +127,7 @@ struct PiChatE2ETests {
     func qwenNativeToolCalling() async throws {
         try await withLiveServerLock {
             let model = "mlx-community/Qwen3.6-27B-8bit"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
             let agent = AgentService(provider: provider, toolRegistry: registry, strategy: NativeToolCallStrategy())
@@ -182,7 +180,7 @@ struct PiChatE2ETests {
     func readToolIntegrationWithProjectContext() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
 
             let registry = ToolRegistry(tools: [ReadTool()])
             let agent = AgentService(provider: provider, toolRegistry: registry, strategy: XMLToolCallStrategy())
@@ -230,7 +228,7 @@ private struct StreamResult {
 }
 
 private func streamChat(model: String, prompt: String) async throws -> StreamResult {
-    let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+    let provider = try liveLLMProvider(.local)
     let req = ChatCompletionRequest(
         model: model,
         messages: [ChatMessage(role: "user", content: prompt)],
@@ -251,7 +249,7 @@ struct PiChatAgentRetryE2ETests {
     func fullGlmToolCallingWithRetry() async throws {
         try await withLiveServerLock {
             let model = "z.AI/glm-4.7"
-            let provider = try MLXProvider(baseURL: #require(URL(string: serverURL)))
+            let provider = try liveLLMProvider(.local)
 
             let registry = ToolRegistry(tools: [ShellTool()])
             let agent = AgentService(

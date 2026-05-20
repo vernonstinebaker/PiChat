@@ -358,6 +358,57 @@ struct AgentTests {
         #expect(toolCalls.first?.name == "echo")
         #expect(toolCalls.first?.arguments["text"] == .string("hello"))
     }
+
+    @Test func agentNormalizesStartOnlyThinkBlocksIntoThinkingContent() async throws {
+        let provider = StartOnlyThinkProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []), config: AgentConfig(maxToolIterations: 1))
+
+        var finalAssistant: Message?
+        for try await event in agent.run(input: "Hello") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                finalAssistant = message
+            }
+        }
+
+        let thinking = finalAssistant?.content.compactMap { block -> String? in
+            if case let .thinking(content) = block { return content.thinking }
+            return nil
+        }.joined(separator: "")
+        let response = finalAssistant?.content.compactMap { block -> String? in
+            if case let .text(content) = block { return content.text }
+            return nil
+        }.joined(separator: "") ?? ""
+
+        #expect(thinking == "Planning the response")
+        #expect(response.isEmpty)
+    }
+
+    @Test func agentStopsWhenModelRepeatsIdenticalToolCallBatch() async throws {
+        let provider = DuplicateToolLoopProvider()
+        let executed = Locked<[String]>([])
+        let readTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads files")
+        ) { call in
+            await executed.withLock { $0.append(call.argumentsJSON) }
+            return "Package name: PIChat"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool]),
+            config: AgentConfig(maxToolIterations: 4)
+        )
+
+        var assistantMessages: [Message] = []
+        for try await event in agent.run(input: "Read Package.swift") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                assistantMessages.append(message)
+            }
+        }
+
+        let executedArguments = await executed.value
+        #expect(executedArguments.count == 1)
+        #expect(assistantMessages.last?.contentText.contains("stop here instead of repeating") == true)
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -578,6 +629,52 @@ final class CompatibilityThinkingToolCallProvider: Provider {
                     continuation.yield(.textDelta("Done."))
                     continuation.yield(.done(finishReason: .stop))
                 }
+                continuation.finish()
+            }
+        }
+    }
+}
+
+final class StartOnlyThinkProvider: Provider {
+    let name = "start-only-think"
+    let api = "test"
+    let modelID = "phi-4-start-only-think"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.textDelta("<think>Planning the response"))
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
+        }
+    }
+}
+
+final class DuplicateToolLoopProvider: Provider {
+    let name = "duplicate-tool-loop"
+    let api = "test"
+    let modelID = "qwen-duplicate-tool-loop"
+    private let turns = Locked(0)
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                _ = await turns.next()
+                continuation.yield(.start)
+                continuation.yield(.toolCallStart(id: "call_read", name: "read"))
+                continuation.yield(.toolCallDelta(delta: #"{"filePath":"/tmp/Package.swift"}"#))
+                continuation.yield(.toolCallEnd)
+                continuation.yield(.done(finishReason: .toolCalls))
                 continuation.finish()
             }
         }

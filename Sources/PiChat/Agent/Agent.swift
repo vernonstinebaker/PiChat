@@ -125,6 +125,7 @@ public actor Agent {
     ) async throws {
         var turnIndex = 0
         let format = ModelFormatConfig.detect(for: provider.modelID)
+        var previousToolCallSignature: [String]?
 
         while turnIndex < config.maxToolIterations {
             if let abort, abort.isAborted { return }
@@ -260,6 +261,7 @@ public actor Agent {
 
             let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)
             if allToolCalls.isEmpty {
+                previousToolCallSignature = nil
                 let followUp = queue.popFollowUp()
                 if followUp.isEmpty { return }
                 for msg in followUp {
@@ -267,6 +269,27 @@ public actor Agent {
                 }
                 continue
             }
+
+            let currentToolCallSignature = allToolCalls.map {
+                "\($0.name)\u{001F}\($0.argumentsJSON)"
+            }
+            if currentToolCallSignature == previousToolCallSignature {
+                let duplicateToolCallText = "I already used that tool and did not get new information back. "
+                    + "I will stop here instead of repeating the same tool call."
+                let duplicateToolCallMessage = Message(
+                    role: .assistant,
+                    content: [
+                        .text(TextContent(
+                            text: duplicateToolCallText
+                        ))
+                    ]
+                )
+                messages.append(duplicateToolCallMessage)
+                continuation.yield(.messageStart(duplicateToolCallMessage))
+                continuation.yield(.messageEnd(duplicateToolCallMessage))
+                return
+            }
+            previousToolCallSignature = currentToolCallSignature
 
             let localTools = tools
             await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in

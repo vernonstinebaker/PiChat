@@ -256,13 +256,11 @@ private final class MockE2ETool: Tool {
 ///   2. executes read/write/shell tools in sequence, and
 ///   3. produces a final assistant response.
 ///
-/// Require the proxy at PICHAT_TEST_SERVER (default: 127.0.0.1:5801).
+/// Require live local/remote endpoints via the integration test environment.
 /// Model variance is expected — if a model narrates instead of calling tools,
 /// the test still passes as long as the pipeline completes and produces output.
 struct CanonicalPromptE2ETests {
-    private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"]
-        ?? "http://127.0.0.1:5801"
-    private let workingDir = "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
+    private let workingDir = liveTestWorkingDirectory()
 
     private let canonicalPrompt = """
     Read the Package.swift file in the current directory, \
@@ -274,14 +272,10 @@ struct CanonicalPromptE2ETests {
     private func runCanonical(
         modelID: String
     ) async throws -> (toolsExecuted: [String], finalContent: String) {
-        guard let url = URL(string: serverURL) else {
-            throw URLError(.badURL)
-        }
-        let provider = OpenAIProvider(
-            name: "canonical-test",
-            api: "openai-completions",
+        let provider = try liveOpenAIProvider(
             modelID: modelID,
-            baseURL: url,
+            endpointKind: liveEndpointKind(for: modelID),
+            name: "canonical-test",
             timeoutIntervalForRequest: 300,
             timeoutIntervalForResource: 600
         )
@@ -315,14 +309,10 @@ struct CanonicalPromptE2ETests {
     }
 
     private func makeCanonicalAgent(modelID: String) throws -> Agent {
-        guard let url = URL(string: serverURL) else {
-            throw URLError(.badURL)
-        }
-        let provider = OpenAIProvider(
-            name: "canonical-test",
-            api: "openai-completions",
+        let provider = try liveOpenAIProvider(
             modelID: modelID,
-            baseURL: url,
+            endpointKind: liveEndpointKind(for: modelID),
+            name: "canonical-test",
             timeoutIntervalForRequest: 300,
             timeoutIntervalForResource: 600
         )
@@ -455,7 +445,7 @@ struct CanonicalPromptE2ETests {
 
     @Test func canonicalPromptGLM51() async throws {
         try await withLiveServerLock {
-            let modelID = "Nvidia/z-ai/glm-5.1"
+            let modelID = "z-ai/glm-5.1"
             let (tools, content) = try await runCanonical(modelID: modelID)
             print("[\(modelID)] tools executed: \(tools)")
             print("[\(modelID)] final response: \(content.prefix(300))")
@@ -465,7 +455,7 @@ struct CanonicalPromptE2ETests {
 
     @Test func canonicalPromptKimiK26() async throws {
         try await withLiveServerLock {
-            let modelID = "Nvidia/moonshotai/kimi-k2.6"
+            let modelID = "moonshotai/kimi-k2.6"
             let (tools, content) = try await runCanonical(modelID: modelID)
             print("[\(modelID)] tools executed: \(tools)")
             print("[\(modelID)] final response: \(content.prefix(300))")
@@ -475,7 +465,7 @@ struct CanonicalPromptE2ETests {
 
     @Test func canonicalPromptMiniMaxM25() async throws {
         try await withLiveServerLock {
-            let modelID = "Openrouter/minimax/minimax-m2.5"
+            let modelID = "minimax/minimax-m2.5"
             let (tools, content) = try await runCanonical(modelID: modelID)
             print("[\(modelID)] tools executed: \(tools)")
             print("[\(modelID)] final response: \(content.prefix(300))")

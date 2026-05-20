@@ -2,15 +2,13 @@ import Foundation
 import PIChat
 import Testing
 
-private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
-
 private func streamModel(
     _ model: String,
     prompt: String,
     thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
     try await withLiveServerLock {
-        let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+        let provider = try liveLLMProvider(.local)
         let req = ChatCompletionRequest(
             model: model,
             messages: [ChatMessage(role: "user", content: prompt)],

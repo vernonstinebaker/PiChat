@@ -82,6 +82,7 @@ public final class OpenAIProvider: Provider {
                     var toolAccumulator = ToolCallAccumulator()
                     var streamState = ChunkStreamState()
                     var resolvedToolCalls: [AccumulatedToolCall]?
+                    var normalizer = ThinkTagStreamNormalizer(modelID: model)
 
                     var byteBuffer: [UInt8] = []
                     var lineBuffer = ""
@@ -117,6 +118,7 @@ public final class OpenAIProvider: Provider {
                                         data: data,
                                         accumulator: &toolAccumulator,
                                         streamState: &streamState,
+                                        normalizer: &normalizer,
                                         continuation: continuation
                                     )
                                 }
@@ -142,9 +144,14 @@ public final class OpenAIProvider: Provider {
                                 data: data,
                                 accumulator: &toolAccumulator,
                                 streamState: &streamState,
+                                normalizer: &normalizer,
                                 continuation: continuation
                             )
                         }
+                    }
+
+                    for emission in normalizer.finish() {
+                        yield(emission, streamState: &streamState, continuation: continuation)
                     }
 
                     let streamedCalls = toolAccumulator.finalize()
@@ -316,6 +323,7 @@ public final class OpenAIProvider: Provider {
         data: String,
         accumulator: inout ToolCallAccumulator,
         streamState: inout ChunkStreamState,
+        normalizer: inout ThinkTagStreamNormalizer,
         continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
     ) {
         guard let raw = data.data(using: .utf8) else { return }
@@ -339,9 +347,9 @@ public final class OpenAIProvider: Provider {
         }
 
         // Guard against empty-string content deltas (some providers send content: "" in every chunk)
-        if let content = delta.content, !content.isEmpty {
-            streamState.sawContentDelta = true
-            continuation.yield(.textDelta(content))
+        let normalizedContent = normalizer.ingest(content: delta.content)
+        for emission in normalizedContent {
+            yield(emission, streamState: &streamState, continuation: continuation)
         }
 
         if let toolCallDeltas = delta.toolCalls {
@@ -365,6 +373,23 @@ public final class OpenAIProvider: Provider {
             if let usage = chunk.usage {
                 streamState.usage = usage
             }
+        }
+    }
+
+    private func yield(
+        _ emission: ThinkTagStreamNormalizer.Emission,
+        streamState: inout ChunkStreamState,
+        continuation: AsyncThrowingStream<StreamEvent, Error>.Continuation
+    ) {
+        switch emission {
+        case let .reasoning(text):
+            guard !text.isEmpty else { return }
+            streamState.sawReasoningDelta = true
+            continuation.yield(.thinkingDelta(text))
+        case let .content(text):
+            guard !text.isEmpty else { return }
+            streamState.sawContentDelta = true
+            continuation.yield(.textDelta(text))
         }
     }
 }

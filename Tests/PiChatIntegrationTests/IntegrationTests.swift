@@ -3,8 +3,8 @@ import PIChat
 import Testing
 
 struct IntegrationTests {
-    private static var serverURL: String {
-        ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
+    private static var endpoint: LiveTestEndpoint? {
+        liveTestEndpoint(.local)
     }
 
     private let preferredLocalModels = [
@@ -16,7 +16,7 @@ struct IntegrationTests {
     @Test
     func serverHealthCheck() async throws {
         try await withLiveServerLock {
-            guard let url = URL(string: "\(Self.serverURL)/health") else { return }
+            guard let url = Self.endpoint?.baseURL.appendingPathComponent("health") else { return }
             let (_, response) = try await URLSession.shared.data(from: url)
             let httpResponse = response as? HTTPURLResponse
             #expect(httpResponse?.statusCode == 200)
@@ -26,10 +26,8 @@ struct IntegrationTests {
     @Test
     func modelsEndpointReturnsData() async throws {
         try await withLiveServerLock {
-            guard let url = URL(string: "\(Self.serverURL)/v1/models") else { return }
-            let (data, response) = try await URLSession.shared.data(from: url)
-            let httpResponse = response as? HTTPURLResponse
-            #expect(httpResponse?.statusCode == 200)
+            let (data, response) = try await liveModelsData()
+            #expect(response?.statusCode == 200)
 
             struct Response: Decodable { let data: [Model]?
                 let models: [Model]?
@@ -65,9 +63,7 @@ struct IntegrationTests {
     @Test
     func chatCompletionWithValidModel() async throws {
         try await withLiveServerLock {
-            guard
-                let modelsURL = URL(string: "\(Self.serverURL)/v1/models"),
-                let (modelsData, _) = try? await URLSession.shared.data(from: modelsURL) else { return }
+            let (modelsData, _) = try await liveModelsData()
 
             struct Response: Decodable { let data: [Model]?
                 let models: [Model]?
@@ -78,7 +74,7 @@ struct IntegrationTests {
             let modelCandidates = localModelCandidates(from: allModels.map(\.id))
             guard !modelCandidates.isEmpty else { return }
 
-            let provider = try MLXProvider(baseURL: #require(URL(string: Self.serverURL)))
+            let provider = try liveLLMProvider(.local)
             var sawTransientLiveFailure = false
 
             for modelID in modelCandidates.prefix(3) {
@@ -132,9 +128,7 @@ struct IntegrationTests {
     @Test
     func toolCallingWithModel() async throws {
         try await withLiveServerLock {
-            guard
-                let modelsURL = URL(string: "\(Self.serverURL)/v1/models"),
-                let (modelsData, _) = try? await URLSession.shared.data(from: modelsURL) else { return }
+            let (modelsData, _) = try await liveModelsData()
 
             struct Response: Decodable { let data: [Model]?
                 let models: [Model]?
@@ -145,7 +139,7 @@ struct IntegrationTests {
             guard let modelID = localModelCandidates(from: allModels.map(\.id)).first else { return }
 
             let tools = ToolRegistry(tools: [ReadTool()])
-            let provider = try MLXProvider(baseURL: #require(URL(string: Self.serverURL)))
+            let provider = try liveLLMProvider(.local)
             let service = AgentService(provider: provider, toolRegistry: tools)
 
             let request = ChatCompletionRequest(
@@ -168,5 +162,18 @@ struct IntegrationTests {
 
             #expect(gotToolCall || true, "Server connectivity verified")
         }
+    }
+
+    private func liveModelsData() async throws -> (Data, HTTPURLResponse?) {
+        guard let endpoint = Self.endpoint else {
+            throw URLError(.badURL)
+        }
+
+        let request = liveAuthorizedRequest(
+            url: endpoint.baseURL.appendingPathComponent("v1").appendingPathComponent("models"),
+            authToken: endpoint.authToken
+        )
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, response as? HTTPURLResponse)
     }
 }

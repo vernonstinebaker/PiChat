@@ -2,8 +2,6 @@ import Foundation
 import PIChat
 import Testing
 
-private let serverURL = ProcessInfo.processInfo.environment["PICHAT_TEST_SERVER"] ?? "http://127.0.0.1:5801"
-
 private struct ModelFormatResult {
     let id: String
     let hasReasoningContent: Bool
@@ -15,7 +13,18 @@ private struct ModelFormatResult {
 
 private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFormatResult {
     await withLiveServerLock {
-        let provider = MLXProvider(baseURL: URL(string: serverURL)!)
+        guard let endpoint = liveTestEndpoint(.local) else {
+            return ModelFormatResult(
+                id: modelID,
+                hasReasoningContent: false,
+                reasoningChars: 0,
+                hasThinkTags: false,
+                contentChars: 0,
+                contentPreview: "ERROR: missing local live test endpoint"
+            )
+        }
+
+        let provider = OpenAICompatibleProvider(baseURL: endpoint.baseURL, authToken: endpoint.authToken)
         let req = ChatCompletionRequest(
             model: modelID,
             messages: [ChatMessage(role: "user", content: "Think step by step: what is 15*7?")],
