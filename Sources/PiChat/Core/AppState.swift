@@ -91,11 +91,12 @@ public final class AppState {
     }
 
     public func makeAgentViewModel(for modelID: String, session: AgentSession) -> AgentViewModel {
+        let workdir = projectFolderURL?.path
         let tools: [any Tool] = [
-            ReadTool(),
-            WriteTool(),
-            EditTool(),
-            ShellTool()
+            ReadTool(workingDirectory: workdir),
+            WriteTool(workingDirectory: workdir),
+            EditTool(workingDirectory: workdir),
+            ShellTool(workingDirectory: workdir)
         ]
         let provider = makeAgentProvider(for: modelID, session: session)
         let systemPrompt = agentSystemPrompt(for: modelID)

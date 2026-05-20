@@ -7,8 +7,9 @@ public enum ProjectContext {
         return """
         \(base)
 
-        Selected project folder: \(normalizedPath)
-        Use this folder as the default project context unless the user says otherwise.
+        Project folder: \(normalizedPath)
+        All read, write, edit, and shell tools use this as the working directory. \
+        Pass filenames relative to the project folder (e.g. "src/Foo.swift"), or use absolute paths.
         """
     }
 }
