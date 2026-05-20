@@ -329,34 +329,6 @@ struct CanonicalPromptE2ETests {
         return Agent(provider: provider, tools: registry, config: config)
     }
 
-    private func expectedAssistantTimelineEntries(from messages: [Message]) -> [(content: String, reasoning: String?)] {
-        messages
-            .filter { $0.role == .assistant }
-            .flatMap { message in
-                message.content.compactMap { block -> (String, String?)? in
-                    switch block {
-                    case let .thinking(thinking):
-                        guard !thinking.thinking.isEmpty else { return nil }
-                        return ("", thinking.thinking)
-                    case let .text(text):
-                        let extracted = ThinkingContentExtractor.extract(from: text.text)
-                        var values: [(String, String?)] = []
-                        if extracted.hasThinking, !extracted.thinking.isEmpty {
-                            values.append(("", extracted.thinking))
-                        }
-                        if !extracted.mainContent.isEmpty {
-                            values.append((extracted.mainContent, nil))
-                        } else if !extracted.hasThinking, !text.text.isEmpty {
-                            values.append((text.text, nil))
-                        }
-                        return values.first
-                    case .toolCall, .image:
-                        return nil
-                    }
-                }
-            }
-    }
-
     @Test func canonicalPromptGLM47Flash() async throws {
         try await withLiveServerLock {
             let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"

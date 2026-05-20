@@ -142,10 +142,3 @@ struct AssistantTextBubble: View {
         .foregroundStyle(.primary)
     }
 }
-
-private func jsonString(from dict: [String: JSONValue]) -> String {
-    guard
-        let data = try? JSONEncoder().encode(dict),
-        let str = String(data: data, encoding: .utf8) else { return "{}" }
-    return str
-}

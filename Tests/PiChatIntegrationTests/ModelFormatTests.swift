@@ -3,7 +3,6 @@ import PIChat
 import Testing
 
 private struct ModelFormatResult {
-    let id: String
     let hasReasoningContent: Bool
     let reasoningChars: Int
     let hasThinkTags: Bool
@@ -15,7 +14,6 @@ private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFo
     await withLiveServerLock {
         guard let endpoint = liveTestEndpoint(.local) else {
             return ModelFormatResult(
-                id: modelID,
                 hasReasoningContent: false,
                 reasoningChars: 0,
                 hasThinkTags: false,
@@ -41,13 +39,12 @@ private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFo
             }
         } catch {
             return ModelFormatResult(
-                id: modelID, hasReasoningContent: false, reasoningChars: 0,
+                hasReasoningContent: false, reasoningChars: 0,
                 hasThinkTags: false, contentChars: 0, contentPreview: "ERROR: \(error)"
             )
         }
 
         return ModelFormatResult(
-            id: modelID,
             hasReasoningContent: !reasoning.isEmpty,
             reasoningChars: reasoning.count,
             hasThinkTags: content.contains("<think>") || content.contains("</think>"),
