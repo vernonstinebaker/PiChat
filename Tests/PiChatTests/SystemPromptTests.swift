@@ -6,12 +6,10 @@ struct SystemPromptTests {
     @Test @MainActor
     func thinkInstructionInjectedForNonReasoningModels() {
         // Use a model that does not have native reasoning_content support.
-        let vm = ChatViewModel()
-        vm.selectedModel = "meta-llama/Llama-3-8B-Instruct"
-        vm.systemPrompt = "You are helpful."
-        let messages = vm.buildSystemMessages()
+        let state = AppState()
+        let prompt = state.agentSystemPrompt(for: "meta-llama/Llama-3-8B-Instruct")
         #expect(
-            messages[0].content.contains("<think>"),
+            prompt.contains("<think>"),
             "Non-reasoning models should get think instruction"
         )
     }
@@ -19,24 +17,20 @@ struct SystemPromptTests {
     @Test @MainActor
     func thinkInstructionNotInjectedForQwen3() {
         // Qwen3.x natively emits reasoning_content — no <think> hint needed.
-        let vm = ChatViewModel()
-        vm.selectedModel = "mlx-community/Qwen3.6-27B-8bit"
-        vm.systemPrompt = "You are helpful."
-        let messages = vm.buildSystemMessages()
+        let state = AppState()
+        let prompt = state.agentSystemPrompt(for: "mlx-community/Qwen3.6-27B-8bit")
         #expect(
-            !messages[0].content.contains("<think>"),
+            !prompt.contains("<think>"),
             "Qwen3 uses native reasoning_content, should not get think instruction"
         )
     }
 
     @Test @MainActor
     func thinkInstructionNotInjectedForPhi() {
-        let vm = ChatViewModel()
-        vm.selectedModel = "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit"
-        vm.systemPrompt = "You are helpful."
-        let messages = vm.buildSystemMessages()
+        let state = AppState()
+        let prompt = state.agentSystemPrompt(for: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         #expect(
-            !messages[0].content.contains("<think>"),
+            !prompt.contains("<think>"),
             "Phi uses native reasoning_content, should not get think instruction"
         )
     }
@@ -98,7 +92,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Flash")
         #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash has no reasoning_content channel")
         #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash must not receive include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "DeepSeek-V4-Flash uses native tool calls")
     }
 
     @Test @MainActor
@@ -106,7 +99,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "minimax-m2.5")
         #expect(format.supportsReasoningContent, "MiniMax emits reasoning_content")
         #expect(format.requiresReasoningContent, "MiniMax requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "MiniMax uses native tool calls")
     }
 
     @Test @MainActor
@@ -120,7 +112,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "x-ai/grok-3.4")
         #expect(format.supportsReasoningContent, "Grok emits reasoning_content")
         #expect(format.requiresReasoningContent, "Grok requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Grok uses native tool calls")
     }
 
     @Test @MainActor
@@ -128,14 +119,12 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "anthropic/claude-sonnet-4.6")
         #expect(!format.supportsReasoningContent, "Claude via OpenRouter has no reasoning_content")
         #expect(!format.requiresReasoningContent, "Claude should not receive include_reasoning")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Claude uses native tool calls via OpenRouter")
     }
 
     @Test @MainActor
     func sonnetModelDetectedAsClaude() {
         let format = ModelFormatConfig.detect(for: "openrouter/sonnet-4.6")
         #expect(!format.supportsReasoningContent)
-        #expect(format.toolCallStrategy is NativeToolCallStrategy)
     }
 
     @Test @MainActor
@@ -143,7 +132,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "siliconflow/Ling-flash-2.0")
         #expect(format.supportsReasoningContent, "Ling-flash emits reasoning_content")
         #expect(format.requiresReasoningContent, "Ling-flash requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "Ling-flash uses native tool calls")
     }
 
     @Test @MainActor
@@ -151,7 +139,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "OpenCode-Go/MiMo-V2.5-Pro")
         #expect(format.supportsReasoningContent, "MiMo emits reasoning_content")
         #expect(format.requiresReasoningContent, "MiMo requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "MiMo uses native tool calls")
     }
 
     @Test @MainActor
@@ -159,7 +146,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5")
         #expect(format.supportsReasoningContent, "GLM-5 (non-5.1) uses reasoning_content like GLM-4")
         #expect(format.requiresReasoningContent, "GLM-5 requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "GLM-5 uses native tool calls")
     }
 
     @Test @MainActor
@@ -176,7 +162,6 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3")
         #expect(format.supportsReasoningContent, "DeepSeek-V3 emits reasoning_content")
         #expect(format.requiresReasoningContent, "DeepSeek-V3 requires include_reasoning: true")
-        #expect(format.toolCallStrategy is NativeToolCallStrategy, "DeepSeek V3 uses native tool calls")
     }
 
     @Test @MainActor

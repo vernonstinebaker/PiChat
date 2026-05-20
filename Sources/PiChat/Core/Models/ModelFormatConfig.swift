@@ -8,7 +8,6 @@ public struct ModelFormatConfig: Sendable {
     /// never says it. `include_reasoning: true` causes GLM to emit the clean answer separately
     /// via `reasoning_content`, which `invertChannels` then routes to the response bubble.
     public let requiresReasoningContent: Bool
-    public let toolCallStrategy: ToolCallParsingStrategy
 
     public static func detect(for modelID: String) -> ModelFormatConfig {
         let lower = modelID.lowercased()
@@ -16,8 +15,7 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-5.1") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: false
             )
         }
 
@@ -26,16 +24,14 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-5") || lower.contains("glm5") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
 
         if lower.contains("phi-4") || lower.contains("phi4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: false,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: false
             )
         }
         if lower.contains("qwen3.") || lower.contains("qwen3-") {
@@ -44,23 +40,20 @@ public struct ModelFormatConfig: Sendable {
             // so the thinking bubble is populated and the system prompt hint is suppressed.
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true, // answer arrives via reasoning_content (inverted)
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true // answer arrives via reasoning_content (inverted)
             )
         }
         if lower.contains("kimi") {
             // Kimi and K2.6 models route thinking via reasoning_content channel.
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         // DeepSeek-V4-Flash — no reasoning_content, but uses native tool calls
@@ -68,8 +61,7 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("deepseek") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: false
             )
         }
         // Non-flash DeepSeek models (R1, V3, V3.x, V4, etc.) — reasoning + native tool calls.
@@ -77,61 +69,53 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("deepseek") && !lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         // MiniMax (m2.5, m2.7, etc.) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         // Grok (x.ai) — reasoning_content + native tool calls
         if lower.contains("grok") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         // Claude / Sonnet (Anthropic via OpenRouter) — no reasoning_content, native tool calls
         if lower.contains("claude") || lower.contains("sonnet") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: false
             )
         }
         // Ling (SiliconFlow/InclusionAI) — reasoning_content + native tool calls
         if lower.contains("ling") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         // MiMo (OpenCode Go) — reasoning_content + native tool calls
         if lower.contains("mimo") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                toolCallStrategy: NativeToolCallStrategy()
+                requiresReasoningContent: true
             )
         }
         if lower.contains("gemma") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                toolCallStrategy: XMLToolCallStrategy()
+                requiresReasoningContent: false
             )
         }
         return ModelFormatConfig(
             supportsReasoningContent: false,
-            requiresReasoningContent: false,
-            toolCallStrategy: XMLToolCallStrategy()
+            requiresReasoningContent: false
         )
     }
 }

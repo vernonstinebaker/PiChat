@@ -37,36 +37,37 @@ struct StreamValidationE2ETests {
     func glmProducesAllThreeStreams() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
             let registry = ToolRegistry(tools: [ShellTool()])
-            let agent = AgentService(
-                provider: provider, toolRegistry: registry,
-                strategy: XMLToolCallStrategy(), maxRetriesOnDescription: 2
-            )
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "Use zsh to echo glm-three-stream")],
-                maxTokens: 300, thinkingEnabled: true
+            let agent = Agent(
+                provider: provider,
+                tools: registry,
+                config: AgentConfig(maxTokens: 300)
             )
 
             var gotReasoning = false, gotToolCall = false, gotResponse = false
             var streamsSeen: [String] = []
             do {
-                for try await chunk in agent.stream(req) {
-                    if chunk.deltaReasoning != nil {
-                        gotReasoning = true
-                        streamsSeen.append("reasoning")
-                    }
-                    if let c = chunk.deltaContent {
-                        if c.hasPrefix("Calling tool:") {
-                            gotToolCall = true
-                            streamsSeen.append("tool")
-                        } else if !c.isEmpty {
+                for try await event in agent.run(input: "Use zsh to echo glm-three-stream") {
+                    switch event {
+                    case .toolExecutionStart:
+                        gotToolCall = true
+                        streamsSeen.append("tool")
+                    case let .messageUpdate(msg) where msg.role == .assistant:
+                        for block in msg.content {
+                            if case .thinking = block {
+                                gotReasoning = true
+                                streamsSeen.append("reasoning")
+                            }
+                        }
+                    case let .messageEnd(msg) where msg.role == .assistant:
+                        if !msg.contentText.isEmpty {
                             gotResponse = true
                             streamsSeen.append("response")
                         }
+                    default:
+                        break
                     }
-                    if chunk.toolCalls != nil { gotToolCall = true }
                 }
             } catch { Issue.record("Stream failed: \(error)") }
             print("GLM streams: \(streamsSeen)")

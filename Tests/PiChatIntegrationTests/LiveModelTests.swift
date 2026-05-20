@@ -131,28 +131,24 @@ struct LiveModelTests {
     func agentServiceWithToolCalling() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: liveEndpointKind(for: model))
             let tools = ToolRegistry.defaultTools()
-            let agent = AgentService(provider: provider, toolRegistry: tools)
-
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "Read the file /etc/hostname and tell me its contents")],
-                maxTokens: 500
-            )
+            let agent = Agent(provider: provider, tools: tools)
 
             var content = ""
             var sawToolCall = false
             do {
-                for try await chunk in agent.stream(req) {
-                    if let tc = chunk.toolCalls { sawToolCall = true
-                        print("Agent tool call: \(tc.map(\.name))")
-                    }
-                    if let c = chunk.deltaContent {
-                        content += c
-                        if c.hasPrefix("Calling tool:") { sawToolCall = true
-                            print("Agent tool status: \(c)")
-                        }
+                for try await event in agent.run(
+                    input: "Read the file /etc/hostname and tell me its contents"
+                ) {
+                    switch event {
+                    case let .toolExecutionStart(_, name):
+                        sawToolCall = true
+                        print("Agent tool call: \(name)")
+                    case let .messageEnd(msg) where msg.role == .assistant:
+                        content = msg.contentText
+                    default:
+                        break
                     }
                 }
             } catch {

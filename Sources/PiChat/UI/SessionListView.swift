@@ -100,8 +100,8 @@ struct SessionListView: View {
                 Text(session.updatedAt, style: .relative)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if !session.viewModel.messages.isEmpty {
-                    Text("\(session.viewModel.messages.count) messages")
+                if !session.messages.isEmpty {
+                    Text("\(session.messages.count) messages")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }

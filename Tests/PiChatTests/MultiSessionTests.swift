@@ -80,7 +80,7 @@ struct MultiSessionTests {
         let state = AppState()
         state.providerBaseURL = "http://127.0.0.1:5801"
         let session = AgentSession(title: "Test")
-        session.viewModel.selectedModel = "test-model"
+        session.selectedModel = "test-model"
         state.sessions = [session]
         state.selectedSession = session
 
@@ -102,9 +102,9 @@ struct MultiSessionTests {
         let state = AppState()
         state.providerBaseURL = "http://127.0.0.1:5801"
         let sessionA = AgentSession(title: "A")
-        sessionA.viewModel.selectedModel = "test-model"
+        sessionA.selectedModel = "test-model"
         let sessionB = AgentSession(title: "B")
-        sessionB.viewModel.selectedModel = "test-model"
+        sessionB.selectedModel = "test-model"
         state.sessions = [sessionA, sessionB]
         state.selectedSession = sessionA
 
@@ -126,8 +126,8 @@ struct MultiSessionTests {
 
         let sessionA = AgentSession(title: "A")
         let sessionB = AgentSession(title: "B")
-        sessionA.viewModel.selectedModel = "test-model"
-        sessionB.viewModel.selectedModel = "test-model"
+        sessionA.selectedModel = "test-model"
+        sessionB.selectedModel = "test-model"
         state.sessions = [sessionA, sessionB]
 
         let vmA = state.agentViewModel(for: sessionA)
@@ -142,15 +142,15 @@ struct MultiSessionTests {
             Message(role: .assistant, content: [.text(TextContent(text: "Answer B"))])
         ])
 
-        state.syncLegacySession(sessionA, from: vmA)
-        state.syncLegacySession(sessionB, from: vmB)
+        state.syncSession(sessionA, from: vmA)
+        state.syncSession(sessionB, from: vmB)
 
-        #expect(sessionA.viewModel.messages.count == 2)
-        #expect(sessionB.viewModel.messages.count == 2)
-        #expect(sessionA.viewModel.messages[0].content == "Prompt A")
-        #expect(sessionA.viewModel.messages[1].content == "Answer A")
-        #expect(sessionB.viewModel.messages[0].content == "Prompt B")
-        #expect(sessionB.viewModel.messages[1].content == "Answer B")
+        #expect(sessionA.messages.count == 2)
+        #expect(sessionB.messages.count == 2)
+        #expect(sessionA.messages[0].content == "Prompt A")
+        #expect(sessionA.messages[1].content == "Answer A")
+        #expect(sessionB.messages[0].content == "Prompt B")
+        #expect(sessionB.messages[1].content == "Answer B")
     }
 
     @MainActor
@@ -161,7 +161,7 @@ struct MultiSessionTests {
         state.agentViewModels = [:]
 
         let defaultSession = AgentSession(title: "Default")
-        defaultSession.viewModel.selectedModel = "test-model"
+        defaultSession.selectedModel = "test-model"
         state.sessions = [defaultSession]
         state.selectedSession = defaultSession
         _ = state.agentViewModel(for: defaultSession)
@@ -195,9 +195,9 @@ struct MultiSessionTests {
         ]
 
         let sessionA = AgentSession(title: "A")
-        sessionA.viewModel.selectedProviderID = "local"
+        sessionA.selectedProviderID = "local"
         let sessionB = AgentSession(title: "B")
-        sessionB.viewModel.selectedProviderID = "remote"
+        sessionB.selectedProviderID = "remote"
 
         let vmA = state.makeAgentViewModel(for: "test-model", session: sessionA)
         let vmB = state.makeAgentViewModel(for: "test-model", session: sessionB)

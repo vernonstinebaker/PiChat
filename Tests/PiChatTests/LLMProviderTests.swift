@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+@testable import PIChat
 import Testing
 
 struct LLMProviderTests {
@@ -71,59 +71,15 @@ struct LLMProviderTests {
         #expect(defs.contains { $0.name == "write" })
     }
 
-    @Test @MainActor
-    func testEstimatedTokens() {
-        let vm = ChatViewModel()
-        vm.maxTokens = 8192
-        vm.systemPrompt = ""
-        vm.messages = [
-            ChatMessage(role: "user", content: String(repeating: "a", count: 400)),
-            ChatMessage(role: "assistant", content: String(repeating: "b", count: 800))
-        ]
-        #expect(vm.estimatedTokens == 300)
-        #expect(!vm.needsCompaction)
-    }
-
-    @Test @MainActor
-    func testCompact() {
-        let vm = ChatViewModel()
-        vm.maxTokens = 100
-        vm.messages = [
-            ChatMessage(role: "user", content: String(repeating: "a", count: 400)),
-            ChatMessage(role: "assistant", content: String(repeating: "b", count: 400)),
-            ChatMessage(role: "user", content: String(repeating: "c", count: 400)),
-            ChatMessage(role: "assistant", content: String(repeating: "d", count: 400)),
-            ChatMessage(role: "user", content: String(repeating: "e", count: 400))
-        ]
-        #expect(vm.needsCompaction)
-        let before = vm.messages.count
-        vm.compact()
-        #expect(vm.messages.count < before)
-    }
-
-    @Test @MainActor
-    func testRetry() {
-        let vm = ChatViewModel()
-        vm.lastInputText = "hello"
-        vm.messages = [
-            ChatMessage(role: "user", content: "hello"),
-            ChatMessage(role: "assistant", content: "Error: something went wrong")
-        ]
-        vm.lastError = "something went wrong"
-        vm.retry()
-        #expect(vm.messages.count == 1)
-        #expect(vm.lastError == nil)
-        #expect(vm.inputText == "hello")
-    }
 }
 
 struct SessionStoreTests {
     @Test @MainActor
     func saveAndLoadRoundtrip() {
         let session = AgentSession(title: "Test Session")
-        session.viewModel.selectedModel = "test-model"
-        session.viewModel.selectedProviderID = "remote"
-        session.viewModel.messages = [
+        session.selectedModel = "test-model"
+        session.selectedProviderID = "remote"
+        session.messages = [
             ChatMessage(role: "user", content: "Hello"),
             ChatMessage(role: "assistant", content: "Hi there!")
         ]

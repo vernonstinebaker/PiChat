@@ -1,6 +1,6 @@
 import Foundation
 
-public final class MLXProvider: LLMProvider, @unchecked Sendable {
+public final class MLXProvider: LLMProvider, Sendable {
     public let baseURL: URL
 
     private let session: URLSession

@@ -132,7 +132,6 @@ struct SettingsView: View {
         .listStyle(.sidebar)
     }
 
-    @ViewBuilder
     private func paneContent(for pane: SettingsPane) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -178,7 +177,9 @@ struct SettingsView: View {
                     ContentUnavailableView(
                         "No providers configured",
                         systemImage: "network.slash",
-                        description: Text("Add a provider for local inference, OpenRouter, or any OpenAI-compatible endpoint.")
+                        description: Text(
+                            "Add a provider for local inference, OpenRouter, or any OpenAI-compatible endpoint."
+                        )
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -234,7 +235,7 @@ struct SettingsView: View {
                     Text("Dark").tag("dark")
                 }
                 #if os(macOS)
-                    .pickerStyle(.inline)
+                .pickerStyle(.inline)
                 #endif
                 .onChange(of: colorScheme) { _, newValue in
                     UserDefaults.standard.set(newValue, forKey: "colorScheme")
@@ -385,7 +386,10 @@ private struct ProviderEditorSheet: View {
                         }
                     }
 
-                    SettingsSurface(title: "Authentication", subtitle: "Stored securely outside normal settings data.") {
+                    SettingsSurface(
+                        title: "Authentication",
+                        subtitle: "Stored securely outside normal settings data."
+                    ) {
                         labeledField(title: "API Key") {
                             SecureField("Optional", text: $authToken)
                                 .textFieldStyle(.roundedBorder)
@@ -420,12 +424,11 @@ private struct ProviderEditorSheet: View {
             }
         }
         #if os(macOS)
-            .frame(width: 460, height: 380)
+        .frame(width: 460, height: 380)
         #endif
     }
 
-    @ViewBuilder
-    private func labeledField<Content: View>(title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func labeledField(title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.caption)

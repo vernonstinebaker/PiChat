@@ -4,7 +4,7 @@ public enum SessionStore {
     private static var sessionDir: URL {
         let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
-        ).first!
+        ).first ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("PiChat/Sessions")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -149,25 +149,25 @@ public extension AgentSession {
             title: title,
             createdAt: createdAt.timeIntervalSince1970,
             updatedAt: updatedAt.timeIntervalSince1970,
-            messages: viewModel.messages.map(MessageData.init),
-            selectedModel: viewModel.selectedModel,
-            selectedProviderID: viewModel.selectedProviderID,
+            messages: messages.map(MessageData.init),
+            selectedModel: selectedModel,
+            selectedProviderID: selectedProviderID,
             thinkingEnabled: false,
-            temperature: viewModel.temperature,
-            maxTokens: viewModel.maxTokens
+            temperature: temperature,
+            maxTokens: maxTokens
         )
     }
 
     func restore(from data: SessionData) {
         createdAt = Date(timeIntervalSince1970: data.createdAt)
         updatedAt = Date(timeIntervalSince1970: data.updatedAt)
-        viewModel.selectedModel = data.selectedModel
-        viewModel.selectedProviderID = data.selectedProviderID
+        selectedModel = data.selectedModel
+        selectedProviderID = data.selectedProviderID
         // data.thinkingEnabled is kept in SessionData for Codable backward-compat but ignored at runtime
-        viewModel.temperature = data.temperature
-        viewModel.maxTokens = data.maxTokens
+        temperature = data.temperature
+        maxTokens = data.maxTokens
         for msg in data.messages {
-            viewModel.messages.append(msg.toChatMessage())
+            messages.append(msg.toChatMessage())
         }
     }
 }
