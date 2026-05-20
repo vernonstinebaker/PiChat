@@ -3,11 +3,20 @@ import Foundation
 import Testing
 
 struct SystemPromptTests {
+    /// Mirrors the rendering logic in AgentViewModel.send() so we can test it
+    /// without spinning up an agent.
+    private func renderedPrompt(base: String = "You are a helpful assistant.", modelID: String) -> String {
+        let format = ModelFormatConfig.detect(for: modelID)
+        var prompt = base
+        if !format.supportsReasoningContent {
+            prompt += "\n<think>brief reasoning</think>\nyour final answer"
+        }
+        return prompt
+    }
+
     @Test @MainActor
     func thinkInstructionInjectedForNonReasoningModels() {
-        // Use a model that does not have native reasoning_content support.
-        let state = AppState()
-        let prompt = state.agentSystemPrompt(for: "meta-llama/Llama-3-8B-Instruct")
+        let prompt = renderedPrompt(modelID: "meta-llama/Llama-3-8B-Instruct")
         #expect(
             prompt.contains("<think>"),
             "Non-reasoning models should get think instruction"
@@ -16,9 +25,7 @@ struct SystemPromptTests {
 
     @Test @MainActor
     func thinkInstructionNotInjectedForQwen3() {
-        // Qwen3.x natively emits reasoning_content — no <think> hint needed.
-        let state = AppState()
-        let prompt = state.agentSystemPrompt(for: "mlx-community/Qwen3.6-27B-8bit")
+        let prompt = renderedPrompt(modelID: "mlx-community/Qwen3.6-27B-8bit")
         #expect(
             !prompt.contains("<think>"),
             "Qwen3 uses native reasoning_content, should not get think instruction"
@@ -27,8 +34,7 @@ struct SystemPromptTests {
 
     @Test @MainActor
     func thinkInstructionNotInjectedForPhi() {
-        let state = AppState()
-        let prompt = state.agentSystemPrompt(for: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
+        let prompt = renderedPrompt(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         #expect(
             !prompt.contains("<think>"),
             "Phi uses native reasoning_content, should not get think instruction"

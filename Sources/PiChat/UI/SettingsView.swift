@@ -134,30 +134,42 @@ struct SettingsView: View {
     }
 
     private func paneContent(for pane: SettingsPane) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(pane.rawValue)
-                            .font(.system(size: 24, weight: .semibold, design: .rounded))
-                        Text(pane.description)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    headerActionButton(for: pane)
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(pane.rawValue)
+                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    Text(pane.description)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer()
+                headerActionButton(for: pane)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
 
-                switch pane {
-                case .dashboard: dashboardPane
-                case .providers: providersPane
-                case .mcp: mcpPane
-                case .general: generalPane
+            switch pane {
+            case .dashboard:
+                ScrollView {
+                    dashboardPane
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            case .providers:
+                providersPane
+            case .mcp:
+                mcpPane
+            case .general:
+                ScrollView {
+                    generalPane
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(settingsBackground)
     }
 
@@ -215,69 +227,94 @@ struct SettingsView: View {
     // MARK: - Providers Pane
 
     private var providersPane: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        List {
             if appState.providerProfiles.isEmpty {
-                SettingsSurface {
-                    ContentUnavailableView(
-                        "No providers configured",
-                        systemImage: "network.slash",
-                        description: Text(
-                            "Add a provider for local inference, OpenRouter, or any OpenAI-compatible endpoint."
-                        )
+                ContentUnavailableView(
+                    "No providers configured",
+                    systemImage: "network.slash",
+                    description: Text(
+                        "Add a provider for local inference, OpenRouter, or any OpenAI-compatible endpoint."
                     )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                }
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
             } else {
                 ForEach(appState.providerProfiles) { profile in
                     ProviderCard(
                         profile: profile,
-                        canDelete: appState.providerProfiles.count > 1,
-                        hasToken: appState.authToken(for: profile.id) != nil,
-                        onEdit: {
-                            providerEditor = ProviderEditorState(
-                                profile: profile,
-                                authToken: appState.authToken(for: profile.id) ?? ""
-                            )
-                        },
-                        onDelete: {
-                            _ = appState.deleteProviderProfile(profile.id)
-                        }
+                        hasToken: appState.authToken(for: profile.id) != nil
                     )
+                    .onTapGesture(count: 2) { editProvider(profile) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if appState.providerProfiles.count > 1 {
+                            Button(role: .destructive) {
+                                _ = appState.deleteProviderProfile(profile.id)
+                            } label: { Label("Delete", systemImage: "trash") }
+                        }
+                        Button { editProvider(profile) }
+                            label: { Label("Edit", systemImage: "pencil") }
+                            .tint(.blue)
+                    }
+                    .contextMenu {
+                        Button("Edit") { editProvider(profile) }
+                        if appState.providerProfiles.count > 1 {
+                            Divider()
+                            Button("Delete", role: .destructive) {
+                                _ = appState.deleteProviderProfile(profile.id)
+                            }
+                        }
+                    }
                 }
+                .onMove { appState.moveProviderProfile(from: $0, to: $1) }
             }
         }
+        .listStyle(.inset)
+        .accessibilityIdentifier("settings.providers.list")
+    }
+
+    private func editProvider(_ profile: ProviderProfile) {
+        providerEditor = ProviderEditorState(
+            profile: profile,
+            authToken: appState.authToken(for: profile.id) ?? ""
+        )
     }
 
     // MARK: - MCP Pane
 
     private var mcpPane: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        List {
             if appState.mcpServers.isEmpty {
-                SettingsSurface {
-                    ContentUnavailableView(
-                        "No MCP Servers",
-                        systemImage: "cpu.fill",
-                        description: Text("Add an MCP server to use remote tools in your chats.")
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                }
+                ContentUnavailableView(
+                    "No MCP Servers",
+                    systemImage: "cpu.fill",
+                    description: Text("Add an MCP server to use remote tools in your chats.")
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
             } else {
                 ForEach(appState.mcpServers) { server in
-                    MCPServerRow(
-                        server: server,
-                        onEdit: { mcpEditor = server },
-                        onToggle: {
-                            var updated = server
-                            updated.enabled.toggle()
-                            appState.saveMCPServer(updated)
-                        },
-                        onDelete: { appState.deleteMCPServer(server.id) }
-                    )
+                    MCPServerRow(server: server, onToggle: {
+                        var updated = server
+                        updated.enabled.toggle()
+                        appState.saveMCPServer(updated)
+                    })
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) { appState.deleteMCPServer(server.id) }
+                            label: { Label("Delete", systemImage: "trash") }
+                        Button { mcpEditor = server }
+                            label: { Label("Edit", systemImage: "pencil") }
+                            .tint(.blue)
+                    }
+                    .contextMenu {
+                        Button("Edit") { mcpEditor = server }
+                        Divider()
+                        Button("Delete", role: .destructive) { appState.deleteMCPServer(server.id) }
+                    }
                 }
             }
         }
+        .listStyle(.inset)
+        .accessibilityIdentifier("settings.mcp.list")
     }
 
     // MARK: - General Pane
@@ -337,59 +374,45 @@ struct SettingsView: View {
 
 private struct ProviderCard: View {
     let profile: ProviderProfile
-    let canDelete: Bool
     let hasToken: Bool
-    let onEdit: () -> Void
-    let onDelete: () -> Void
 
     @State private var isReachable: Bool?
 
     var body: some View {
-        SettingsSurface {
-            HStack(spacing: 12) {
-                // Icon with live status dot
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: "network")
-                        .font(.headline)
-                        .foregroundStyle(Color.accentColor)
-                        .frame(width: 36, height: 36)
-                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        HStack(spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "network")
+                    .font(.headline)
+                    .foregroundStyle(Color.accentColor)
+                    .frame(width: 36, height: 36)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 9, height: 9)
-                        .shadow(color: statusColor.opacity(0.5), radius: isReachable == true ? 3 : 0)
-                        .offset(x: 4, y: -4)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(profile.name)
-                            .font(.headline)
-                        if hasToken {
-                            Image(systemName: "key.fill")
-                                .font(.system(size: 9))
-                                .foregroundStyle(.green)
-                        }
-                    }
-                    Text(profile.baseURL)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-
-                Spacer()
-
-                HStack(spacing: 10) {
-                    Button("Edit") { onEdit() }
-                        .buttonStyle(.bordered)
-
-                    Button("Delete", role: .destructive) { onDelete() }
-                        .buttonStyle(.bordered)
-                        .disabled(!canDelete)
-                }
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 9, height: 9)
+                    .shadow(color: statusColor.opacity(0.5), radius: isReachable == true ? 3 : 0)
+                    .offset(x: 4, y: -4)
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(profile.name)
+                        .font(.headline)
+                    if hasToken {
+                        Image(systemName: "key.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.green)
+                    }
+                }
+                Text(profile.baseURL)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+
+            Spacer()
         }
+        .padding(.vertical, 4)
         .task { await checkReachability() }
     }
 
@@ -423,71 +446,55 @@ private struct ProviderCard: View {
 
 private struct MCPServerRow: View {
     let server: MCPServer
-    let onEdit: () -> Void
     let onToggle: () -> Void
-    let onDelete: () -> Void
 
     var body: some View {
-        SettingsSurface {
-            HStack(spacing: 12) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
-                        .font(.headline)
-                        .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 10)
-                        )
-                    Circle()
-                        .fill(server.enabled ? Color.green : Color.red)
-                        .frame(width: 9, height: 9)
-                        .shadow(
-                            color: (server.enabled ? Color.green : Color.red).opacity(0.5),
-                            radius: server.enabled ? 3 : 0
-                        )
-                        .offset(x: 4, y: -4)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(server.name)
-                            .font(.headline)
-                        SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
-                        if !server.enabled {
-                            SettingsBadge(text: "Disabled")
-                        }
-                    }
-                    Text(server.url)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-
-                Spacer()
-
-                Toggle(
-                    "",
-                    isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
-                )
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
-
-                Button { onEdit() } label: {
-                    Image(systemName: "pencil")
-                }
-                .buttonStyle(.plain)
-                .help("Edit")
-
-                Button(role: .destructive) { onDelete() } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(.red)
-                }
-                .buttonStyle(.plain)
-                .help("Delete")
+        HStack(spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                    .font(.headline)
+                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 10)
+                    )
+                Circle()
+                    .fill(server.enabled ? Color.green : Color.red)
+                    .frame(width: 9, height: 9)
+                    .shadow(
+                        color: (server.enabled ? Color.green : Color.red).opacity(0.5),
+                        radius: server.enabled ? 3 : 0
+                    )
+                    .offset(x: 4, y: -4)
             }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(server.name)
+                        .font(.headline)
+                    SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                    if !server.enabled {
+                        SettingsBadge(text: "Disabled")
+                    }
+                }
+                Text(server.url)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+
+            Spacer()
+
+            Toggle(
+                "",
+                isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
+            )
+            .toggleStyle(.switch)
+            .labelsHidden()
+            .controlSize(.small)
         }
+        .padding(.vertical, 4)
     }
 }
 

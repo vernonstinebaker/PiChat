@@ -58,7 +58,19 @@ struct ModelPickerView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
-                    pickerContent
+                    VStack(spacing: 0) {
+                        if !localModels.isEmpty || !remoteModels.isEmpty {
+                            Picker("Source", selection: $showLocal) {
+                                Text("Local (\(localModels.count))").tag(true)
+                                Text("Remote (\(remoteModels.count))").tag(false)
+                            }
+                            .pickerStyle(.segmented)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .accessibilityIdentifier("chat.modelPicker.sourcePicker")
+                        }
+                        pickerContent
+                    }
                 }
             }
             .navigationTitle("Select Model")
@@ -76,17 +88,6 @@ struct ModelPickerView: View {
                     }
                     .disabled(isLoading)
                     .accessibilityIdentifier("chat.modelPicker.refresh")
-                }
-                if !localModels.isEmpty || !remoteModels.isEmpty {
-                    ToolbarItem(placement: .principal) {
-                        Picker("Source", selection: $showLocal) {
-                            Text("Local (\(localModels.count))").tag(true)
-                            Text("Remote (\(remoteModels.count))").tag(false)
-                        }
-                        .pickerStyle(.segmented)
-                        .frame(width: 220)
-                        .accessibilityIdentifier("chat.modelPicker.sourcePicker")
-                    }
                 }
             }
         }
