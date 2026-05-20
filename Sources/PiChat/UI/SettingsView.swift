@@ -305,11 +305,15 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(appState.mcpServers) { server in
-                    MCPServerRow(server: server, onToggle: {
-                        var updated = server
-                        updated.enabled.toggle()
-                        appState.saveMCPServer(updated)
-                    })
+                    MCPServerRow(
+                        server: server,
+                        tools: appState.mcpToolCache[server.id] ?? [],
+                        onToggle: {
+                            var updated = server
+                            updated.enabled.toggle()
+                            appState.saveMCPServer(updated)
+                        }
+                    )
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) { appState.deleteMCPServer(server.id) }
                             label: { Label("Delete", systemImage: "trash") }
@@ -458,55 +462,101 @@ private struct ProviderCard: View {
 
 private struct MCPServerRow: View {
     let server: MCPServer
+    let tools: [MCPToolInfo]
     let onToggle: () -> Void
 
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
-                    .font(.headline)
-                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10)
-                    )
-                Circle()
-                    .fill(server.enabled ? Color.green : Color.red)
-                    .frame(width: 9, height: 9)
-                    .shadow(
-                        color: (server.enabled ? Color.green : Color.red).opacity(0.5),
-                        radius: server.enabled ? 3 : 0
-                    )
-                    .offset(x: 4, y: -4)
-            }
+    @State private var expanded = false
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(server.name)
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
                         .font(.headline)
-                    SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
-                    if !server.enabled {
-                        SettingsBadge(text: "Disabled")
+                        .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
+                    Circle()
+                        .fill(server.enabled ? Color.green : Color.red)
+                        .frame(width: 9, height: 9)
+                        .shadow(
+                            color: (server.enabled ? Color.green : Color.red).opacity(0.5),
+                            radius: server.enabled ? 3 : 0
+                        )
+                        .offset(x: 4, y: -4)
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(server.name)
+                            .font(.headline)
+                        SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                        if !server.enabled {
+                            SettingsBadge(text: "Disabled")
+                        }
+                        if !tools.isEmpty {
+                            SettingsBadge(text: "\(tools.count) tools")
+                                .foregroundStyle(Color.accentColor)
+                        }
+                    }
+                    Text(server.url)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+
+                Spacer()
+
+                if !tools.isEmpty {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
+                    } label: {
+                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? "Collapse tools" : "Expand tools")
+                }
+
+                Toggle(
+                    "",
+                    isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
+                )
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+            }
+            .padding(.vertical, 4)
+
+            if expanded, !tools.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Divider().padding(.vertical, 6)
+                    ForEach(tools, id: \.name) { tool in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tool.name)
+                                .font(.caption.monospaced())
+                                .fontWeight(.semibold)
+                            if !tool.description.isEmpty {
+                                Text(tool.description)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .padding(.leading, 48)
+                        if tool.name != tools.last?.name {
+                            Divider().padding(.leading, 48)
+                        }
                     }
                 }
-                Text(server.url)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-
-            Spacer()
-
-            Toggle(
-                "",
-                isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
-            )
-            .toggleStyle(.switch)
-            .labelsHidden()
-            .controlSize(.small)
         }
-        .padding(.vertical, 4)
     }
 }
 

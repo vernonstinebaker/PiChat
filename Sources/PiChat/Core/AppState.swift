@@ -18,6 +18,7 @@ public final class AppState {
     public let modelPreferences = ModelPreferences()
     public var mcpServers: [MCPServer] = []
     public var mcpActiveTools: [any Tool] = []
+    public var mcpToolCache: [String: [MCPToolInfo]] = [:]
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
@@ -189,6 +190,15 @@ public final class AppState {
         agentViewModels.removeValue(forKey: sessionID)
     }
 
+    public func selectModel(_ modelID: String) {
+        if let session = selectedSession {
+            session.selectedModel = modelID
+            agentViewModels.removeValue(forKey: session.id)
+        }
+        modelName = modelID
+        UserDefaults.standard.set(modelID, forKey: "lastSelectedModel")
+    }
+
     public func saveSettings() {
         if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
             UserDefaults.standard.set(encodedProfiles, forKey: "providerProfiles")
@@ -324,19 +334,22 @@ public final class AppState {
     }
 
     /// Connects to every enabled MCP server, fetches its tool list, and stores the result in `mcpActiveTools`.
-    public func refreshMCPTools() async {
+    public func refreshMCPTools(session: URLSession = .shared) async {
         var tools: [any Tool] = []
+        var cache: [String: [MCPToolInfo]] = [:]
         for server in mcpServers where server.enabled {
             guard let url = URL(string: server.url) else { continue }
-            let client = MCPClient(url: url)
+            let client = MCPClient(url: url, session: session)
             do {
                 let infos = try await client.fetchTools()
                 tools += infos.map { MCPClientTool(info: $0, client: client) }
+                cache[server.id] = infos
             } catch {
                 // Skip unreachable / unsupported servers silently
             }
         }
         mcpActiveTools = tools
+        mcpToolCache = cache
     }
 
     public func currentProviderProfile() -> ProviderProfile? {
@@ -426,6 +439,54 @@ public final class AppState {
         for session in sessions where session.selectedProviderID.isEmpty {
             session.selectedProviderID = defaultProviderIDForNewSession()
         }
+    }
+}
+
+// MARK: - Validation
+
+public extension AppState {
+    /// Validates that a provider endpoint is reachable and accepts requests.
+    func validateProvider(
+        _ profile: ProviderProfile,
+        authToken: String?,
+        session: URLSession = .shared
+    ) async throws {
+        guard let base = URL(string: profile.baseURL) else {
+            throw ProviderValidationError.invalidURL
+        }
+        let probe = base.appendingPathComponent("models")
+        var request = URLRequest(url: probe)
+        request.timeoutInterval = 8
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = authToken, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        do {
+            let (_, response) = try await session.data(for: request)
+            guard
+                let http = response as? HTTPURLResponse,
+                (200 ... 299).contains(http.statusCode) else
+            {
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                throw ProviderValidationError.badResponse(code)
+            }
+        } catch let error as ProviderValidationError {
+            throw error
+        } catch {
+            throw ProviderValidationError.unreachable(error.localizedDescription)
+        }
+    }
+
+    /// Validates an MCP server by connecting and fetching its tool list.
+    func validateMCPServer(
+        _ server: MCPServer,
+        session: URLSession = .shared
+    ) async throws -> [MCPToolInfo] {
+        guard let url = URL(string: server.url) else {
+            throw MCPClientError.invalidResponse
+        }
+        let client = MCPClient(url: url, session: session)
+        return try await client.fetchTools()
     }
 }
 

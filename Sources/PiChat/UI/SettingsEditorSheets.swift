@@ -12,6 +12,8 @@ struct ProviderEditorSheet: View {
     @State private var name: String
     @State private var baseURL: String
     @State private var authToken: String
+    @State private var isTesting = false
+    @State private var testError: String?
 
     init(editing: ProviderProfile?, initialAuthToken: String) {
         self.editing = editing
@@ -33,7 +35,7 @@ struct ProviderEditorSheet: View {
     }
 
     private var canSave: Bool {
-        !trimmedName.isEmpty && !trimmedBaseURL.isEmpty
+        !trimmedName.isEmpty && !trimmedBaseURL.isEmpty && !isTesting
     }
 
     var body: some View {
@@ -71,6 +73,19 @@ struct ProviderEditorSheet: View {
                                 .accessibilityIdentifier("settings.provider.apiKey")
                         }
                     }
+
+                    if let error = testError {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
                 }
                 .padding(24)
             }
@@ -78,26 +93,43 @@ struct ProviderEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isTesting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(editing == nil ? "Add" : "Save") {
-                        let profile = ProviderProfile(
-                            id: editing?.id ?? UUID().uuidString,
-                            name: trimmedName,
-                            kind: .openAICompatible,
-                            baseURL: trimmedBaseURL
-                        )
-                        appState.saveProviderProfile(profile, authToken: trimmedAuthToken)
-                        dismiss()
+                    if isTesting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(editing == nil ? "Add" : "Save") {
+                            Task { await saveWithValidation() }
+                        }
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("settings.provider.save")
                     }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("settings.provider.save")
                 }
             }
         }
         #if os(macOS)
-        .frame(width: 460, height: 380)
+        .frame(width: 460, height: 420)
         #endif
+    }
+
+    private func saveWithValidation() async {
+        isTesting = true
+        testError = nil
+        let profile = ProviderProfile(
+            id: editing?.id ?? UUID().uuidString,
+            name: trimmedName,
+            kind: .openAICompatible,
+            baseURL: trimmedBaseURL
+        )
+        do {
+            try await appState.validateProvider(profile, authToken: trimmedAuthToken.isEmpty ? nil : trimmedAuthToken)
+            appState.saveProviderProfile(profile, authToken: trimmedAuthToken)
+            dismiss()
+        } catch {
+            testError = error.localizedDescription
+        }
+        isTesting = false
     }
 
     private func labeledField(title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -113,6 +145,7 @@ struct ProviderEditorSheet: View {
 // MARK: - MCP Editor Sheet
 
 struct MCPEditorSheet: View {
+    @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
 
     let server: MCPServer
@@ -122,6 +155,8 @@ struct MCPEditorSheet: View {
     @State private var url: String
     @State private var transport: MCPServer.Transport
     @State private var enabled: Bool
+    @State private var isTesting = false
+    @State private var testError: String?
 
     init(server: MCPServer, onSave: @escaping (MCPServer) -> Void) {
         self.server = server
@@ -145,7 +180,7 @@ struct MCPEditorSheet: View {
     }
 
     private var canSave: Bool {
-        !trimmedName.isEmpty && !trimmedURL.isEmpty
+        !trimmedName.isEmpty && !trimmedURL.isEmpty && !isTesting
     }
 
     var body: some View {
@@ -186,6 +221,19 @@ struct MCPEditorSheet: View {
                     SettingsSurface {
                         Toggle("Enabled", isOn: $enabled)
                     }
+
+                    if let error = testError {
+                        HStack(spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.red)
+                            Text(error)
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                    }
                 }
                 .padding(24)
             }
@@ -193,26 +241,44 @@ struct MCPEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isTesting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isNew ? "Add" : "Save") {
-                        onSave(MCPServer(
-                            id: server.id,
-                            name: trimmedName,
-                            url: trimmedURL,
-                            transport: transport,
-                            enabled: enabled
-                        ))
-                        dismiss()
+                    if isTesting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(isNew ? "Add" : "Save") {
+                            Task { await saveWithValidation() }
+                        }
+                        .disabled(!canSave)
+                        .accessibilityIdentifier("settings.mcp.save")
                     }
-                    .disabled(!canSave)
-                    .accessibilityIdentifier("settings.mcp.save")
                 }
             }
         }
         #if os(macOS)
-        .frame(width: 460, height: 360)
+        .frame(width: 460, height: 420)
         #endif
+    }
+
+    private func saveWithValidation() async {
+        isTesting = true
+        testError = nil
+        let updated = MCPServer(
+            id: server.id,
+            name: trimmedName,
+            url: trimmedURL,
+            transport: transport,
+            enabled: enabled
+        )
+        do {
+            _ = try await appState.validateMCPServer(updated)
+            onSave(updated)
+            dismiss()
+        } catch {
+            testError = error.localizedDescription
+        }
+        isTesting = false
     }
 
     private func labeledField(title: String, @ViewBuilder content: () -> some View) -> some View {

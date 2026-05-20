@@ -81,3 +81,22 @@ public final class KeychainProviderCredentialStore: ProviderCredentialStore, @un
         }
     }
 }
+
+// MARK: - Validation Error
+
+public enum ProviderValidationError: LocalizedError, Sendable {
+    case invalidURL
+    case badResponse(Int)
+    case unreachable(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidURL:
+            "Invalid base URL — please check the endpoint."
+        case let .badResponse(code):
+            "Provider returned HTTP \(code). Check the URL and API key."
+        case let .unreachable(msg):
+            "Could not reach provider: \(msg)"
+        }
+    }
+}
