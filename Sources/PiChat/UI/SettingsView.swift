@@ -502,7 +502,7 @@ private struct MCPServerRow: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                     }
-                    Text(server.url)
+                    Text(server.detailText)
                         .font(.footnote.monospaced())
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)

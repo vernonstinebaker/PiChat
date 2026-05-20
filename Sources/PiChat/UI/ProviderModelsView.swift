@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ProviderModelsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
     let profile: ProviderProfile
     let authToken: String?
 
@@ -72,19 +71,6 @@ struct ProviderModelsView: View {
             }
         }
         .navigationTitle(profile.name)
-        .navigationBarBackButtonHidden()
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button {
-                    dismiss()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.left")
-                        Text("Providers")
-                    }
-                }
-            }
-        }
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
     }
