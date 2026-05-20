@@ -21,10 +21,10 @@ Trust the model — narrow tool surface, no hand-holding validation.
 ## Architecture rules
 1. **PIChat framework has zero SwiftUI/UIKit imports** — pure Foundation + Swift Concurrency
 2. **PIChatApp target** wraps the framework with SwiftUI views; depends on PIChat framework
-3. **LLMProvider protocol is the central seam** — never pass concrete providers into views
-4. **Provider implementations** (`MLXProvider`, `OpenAICompatibleProvider`) conform to `LLMProvider`
+3. **`Provider` protocol is the central seam** — never pass concrete providers into views
+4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`; `OpenAICompatibleProvider` is the legacy chat-probe path (still used in integration tests)
 5. **Tools** are small, single-purpose functions conforming to `Tool` protocol
-6. **AgentService** orchestrates the tool-call loop; `AgentSession` manages state/persistence
+6. **`Agent`** orchestrates the tool-call loop; **`AgentSession`** manages state/persistence
 7. **Test targets depend on PIChat framework** — `import PIChat` in tests
 
 ## TDD workflow
@@ -79,22 +79,27 @@ xcodegen generate
 When adding or updating model support, add a test case to `SystemPromptTests` and verify
 the model's format config detection. The following models are verified:
 
+Model IDs use the provider-prefixed format served by the local 5801 proxy
+(e.g. `Openrouter/x-ai/grok-4.20`, `z.AI/glm-5.1`). All catalog and local
+models route through `.local` (127.0.0.1:5801 / vdsmini:5801).
+
 - **US models** (OpenRouter / x.ai / Anthropic)
-  - Grok 3.4 (x.ai) — reasoning_content + native tool calls
-  - Claude Sonnet 4.6 (OpenRouter / GitHub Copilot) — no reasoning_content, native tool calls
-- **Chinese models** (various providers)
-  - MiniMax-m2.5, m2.7 (Infini-ai) — reasoning_content + native tool calls
-  - DeepSeek-v4-flash (SiliconFlow) — no reasoning_content, native tool calls
-  - DeepSeek-v4-pro (DeepSeek) — reasoning_content + native tool calls
-  - GLM-5.1 (z.ai) — no reasoning_content, native tool calls
-  - GLM-4.x (z.ai) — reasoning_content (inverted) + native tool calls
-  - Ling-flash-2.0 (SiliconFlow/InclusionAI) — reasoning_content + native tool calls
-  - Kimi-K2.6 (SiliconFlow/Pro/moonshotai) — reasoning_content + native tool calls
-  - MiMo-V2.5-Pro (OpenCode Go) — reasoning_content + native tool calls
-- **Local models** (MLX / Ollama / etc.)
-  - Phi-4 (reasoning) — reasoning_content + native tool calls
-  - Qwen3.x — reasoning_content + native tool calls
-  - Gemma — no reasoning_content, XML tool calls
+  - Grok 4.20 (`Openrouter/x-ai/grok-4.20`) — reasoning_content + native tool calls
+  - Claude Sonnet 4.6 (`Openrouter/anthropic/claude-sonnet-4.6`) — no reasoning_content, native tool calls
+- **Chinese models** (various providers via local proxy)
+  - MiniMax-m2.5 (`infini-ai/minimax-m2.5`) — reasoning_content + native tool calls
+  - DeepSeek-v4-flash (`SiliconFlow/deepseek-ai/DeepSeek-V4-Flash`) — no reasoning_content, native tool calls
+  - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
+  - GLM-5.1 (`z.AI/glm-5.1`) — no reasoning_content, native tool calls
+  - GLM-4.x (`z.AI/glm-4.*`, `SiliconFlow/Pro/zai-org/GLM-4.*`) — reasoning_content (inverted) + native tool calls
+  - Ling-flash-2.0 (`SiliconFlow/inclusionAI/Ling-flash-2.0`) — reasoning_content + native tool calls
+  - Kimi-K2.6 (`SiliconFlow/Pro/moonshotai/Kimi-K2.6`) — reasoning_content + native tool calls
+  - MiMo-V2.5-Pro (`OpenCode Go/mimo-v2.5-pro`) — reasoning_content + native tool calls
+- **Local models** (MLX / lmstudio-community / prism-ml — all dynamic, fetched from server)
+  - GLM-4.x (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — reasoning_content + native tool calls
+  - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + native tool calls
+  - Qwen3.x (`mlx-community/Qwen3.*`) — reasoning_content + native tool calls
+  - Gemma (`mlx-community/gemma-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
 
 ## Phase 0 — Foundation
@@ -106,3 +111,16 @@ the model's format config detection. The following models are verified:
 - [x] Create `AGENTS.md` with system prompt and sub-agent definitions
 - [x] Basic CLI target (`PIChatCLI`) for quick testing
 - [x] Xcode project (PIChat framework + PIChatApp + test targets) via XcodeGen
+
+## Phase 5 — Remove legacy AgentService/ChatViewModel stack
+- [x] Delete `AgentService`, `ChatViewModel`, and all legacy call sites
+- [x] Migrate all views and tests to `Agent` / `Provider` stack
+- [x] 250/250 unit tests pass; integration tests green against live endpoint
+- [x] Committed `a03c796` — 33 files, −1786/+474 lines
+
+## Phase 6 — Scope integration test matrix to catalog models
+- [x] Replace bare OpenRouter IDs with full provider-prefixed catalog IDs
+- [x] Local models fetched dynamically from server (no hardcoded list)
+- [x] `liveEndpointKind(for:)` routes all proxy-prefixed IDs to `.local`
+- [x] `requestedReasoningExpectation` delegates to `ModelFormatConfig.detect()`
+- [x] Committed `719c17c`
