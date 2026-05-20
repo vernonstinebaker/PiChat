@@ -1,10 +1,10 @@
 import Foundation
 
-public enum ProviderKind: String, Codable, Sendable, CaseIterable {
+public enum ProviderKind: String, Codable, Hashable, Sendable, CaseIterable {
     case openAICompatible
 }
 
-public struct ProviderProfile: Codable, Equatable, Sendable, Identifiable {
+public struct ProviderProfile: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var id: String
     public var name: String
     public var kind: ProviderKind
