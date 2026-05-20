@@ -79,6 +79,7 @@ struct MultiSessionTests {
     @Test func onStreamingCompleteSyncsSessionAndEvicts() async {
         let state = AppState()
         state.providerBaseURL = "http://127.0.0.1:5801"
+        state.providerFactory = { modelID, _ in UITestProvider(modelID: modelID) }
         let session = AgentSession(title: "Test")
         session.selectedModel = "test-model"
         state.sessions = [session]
@@ -87,9 +88,13 @@ struct MultiSessionTests {
         let vm = state.agentViewModel(for: session)
         vm.maxTokens = 1
 
-        // Use a slow provider so we can observe streaming state
         vm.send("hello")
-        try? await Task.sleep(nanoseconds: 500_000_000)
+
+        // Poll until streaming completes (network latency is variable; hard timeout of 10s)
+        let deadline = Date().addingTimeInterval(10)
+        while vm.isStreaming && Date() < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000) // 50 ms
+        }
 
         #expect(!vm.isStreaming)
         // When stream completes (nearly instant for MockProvider), the callback

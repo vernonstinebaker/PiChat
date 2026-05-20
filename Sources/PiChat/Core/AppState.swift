@@ -16,6 +16,7 @@ public final class AppState {
     public var requestTimeout: Double = 120.0
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
+    public var providerFactory: ((String, AgentSession?) -> any Provider)?
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
 
@@ -52,6 +53,9 @@ public final class AppState {
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
+        if let factory = providerFactory {
+            return factory(modelID, session)
+        }
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
             return UITestProvider(modelID: modelID)
         }

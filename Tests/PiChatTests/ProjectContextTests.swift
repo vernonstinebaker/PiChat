@@ -9,9 +9,9 @@ struct ProjectContextTests {
             base: "You are a helpful assistant.",
             projectPath: "/Users/vds/MyProject"
         )
-        #expect(prompt.contains("Selected project folder: /Users/vds/MyProject"))
+        #expect(prompt.contains("Project folder: /Users/vds/MyProject"))
         #expect(prompt.contains("You are a helpful assistant"))
-        #expect(prompt.contains("Use this folder as the default project context"))
+        #expect(prompt.contains("All read, write, edit, and shell tools use this as the working directory"))
         #expect(!prompt.contains("Current working directory"))
         #expect(!prompt.contains("Project files:"))
     }
@@ -40,7 +40,7 @@ struct ProjectContextTests {
             base: "You are a helpful assistant.",
             projectPath: tmp.path
         )
-        #expect(prompt.contains("Selected project folder: \(tmp.path)"))
+        #expect(prompt.contains("Project folder: \(tmp.path)"))
         #expect(!prompt.contains("test.swift"))
         #expect(!prompt.contains("readme.md"))
         #expect(!prompt.contains("Project files:"))
