@@ -56,6 +56,7 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
                     var lineBuffer = ""
                     var sseBuffer = ""
                     var accumulator = ToolCallAccumulator()
+                    var normalizer = ThinkTagStreamNormalizer(modelID: request.model)
 
                     for try await byte in bytes {
                         if Task.isCancelled { break }
@@ -71,10 +72,18 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
                                     let data = String(sseBuffer.dropFirst(6))
                                     sseBuffer = ""
                                     if data == "[DONE]" {
+                                        for emission in normalizer.finish() {
+                                            Self.yield(emission, continuation: continuation)
+                                        }
                                         continuation.finish()
                                         return
                                     }
-                                    Self.process(data: data, accumulator: &accumulator, continuation: continuation)
+                                    Self.process(
+                                        data: data,
+                                        accumulator: &accumulator,
+                                        normalizer: &normalizer,
+                                        continuation: continuation
+                                    )
                                 }
                                 sseBuffer = ""
                             } else {
@@ -92,8 +101,16 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
                     if sseBuffer.hasPrefix("data: ") {
                         let data = String(sseBuffer.dropFirst(6))
                         if data != "[DONE]" {
-                            Self.process(data: data, accumulator: &accumulator, continuation: continuation)
+                            Self.process(
+                                data: data,
+                                accumulator: &accumulator,
+                                normalizer: &normalizer,
+                                continuation: continuation
+                            )
                         }
+                    }
+                    for emission in normalizer.finish() {
+                        Self.yield(emission, continuation: continuation)
                     }
                     continuation.finish()
                 } catch {
@@ -131,6 +148,7 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
     private static func process(
         data: String,
         accumulator: inout ToolCallAccumulator,
+        normalizer: inout ThinkTagStreamNormalizer,
         continuation: AsyncThrowingStream<ChatStreamChunk, Error>.Continuation
     ) {
         guard let raw = data.data(using: .utf8) else { return }
@@ -170,15 +188,31 @@ public final class OpenAICompatibleProvider: LLMProvider, @unchecked Sendable {
             )
         }
 
-        let hasContent = delta?.content != nil || delta?.reasoning != nil || usage != nil
+        let normalizedContent = normalizer.ingest(content: delta?.content)
+        let hasContent = !normalizedContent.isEmpty || delta?.reasoning != nil || usage != nil
         let fr = finishReason == "stop" ? "stop" : finishReason
         if hasContent || fr != nil {
-            continuation.yield(ChatStreamChunk(
-                deltaReasoning: delta?.reasoning,
-                deltaContent: delta?.content,
-                usage: usage,
-                finishReason: fr
-            ))
+            if let reasoning = delta?.reasoning {
+                continuation.yield(ChatStreamChunk(deltaReasoning: reasoning))
+            }
+            for emission in normalizedContent {
+                yield(emission, continuation: continuation)
+            }
+            if usage != nil || fr != nil {
+                continuation.yield(ChatStreamChunk(usage: usage, finishReason: fr))
+            }
+        }
+    }
+
+    private static func yield(
+        _ emission: ThinkTagStreamNormalizer.Emission,
+        continuation: AsyncThrowingStream<ChatStreamChunk, Error>.Continuation
+    ) {
+        switch emission {
+        case let .reasoning(text):
+            continuation.yield(ChatStreamChunk(deltaReasoning: text))
+        case let .content(text):
+            continuation.yield(ChatStreamChunk(deltaContent: text))
         }
     }
 }

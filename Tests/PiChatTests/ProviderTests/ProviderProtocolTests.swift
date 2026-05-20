@@ -159,6 +159,80 @@ struct ProviderProtocolTests {
         #expect(MockSSEURLProtocol.capturedHeaders[endpoint]?["Authorization"] == "Bearer secret-token")
     }
 
+    @Test func openAICompatibleProviderNormalizesPhiStartOnlyThinkTagIntoReasoning() async throws {
+        let baseURL = URL(string: "http://mock-host/phi-think")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"choices":[{"delta":{"content":"<think>Planning the response"}}]}
+
+        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAICompatibleProvider(
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        let request = ChatCompletionRequest(
+            model: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
+            messages: [ChatMessage(role: "user", content: "Hello")],
+            stream: true
+        )
+
+        var reasoning = ""
+        var content = ""
+        for try await chunk in provider.stream(request) {
+            reasoning += chunk.deltaReasoning ?? ""
+            content += chunk.deltaContent ?? ""
+        }
+
+        #expect(reasoning == "Planning the response")
+        #expect(content.isEmpty)
+    }
+
+    @Test func openAICompatibleProviderLeavesNonPhiThinkTagsInContent() async throws {
+        let baseURL = URL(string: "http://mock-host/compat-think")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"choices":[{"delta":{"content":"<think>Planning the response"}}]}
+
+        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAICompatibleProvider(
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        let request = ChatCompletionRequest(
+            model: "meta-llama/Llama-3-8B-Instruct",
+            messages: [ChatMessage(role: "user", content: "Hello")],
+            stream: true
+        )
+
+        var reasoning = ""
+        var content = ""
+        for try await chunk in provider.stream(request) {
+            reasoning += chunk.deltaReasoning ?? ""
+            content += chunk.deltaContent ?? ""
+        }
+
+        #expect(reasoning.isEmpty)
+        #expect(content == "<think>Planning the response")
+    }
+
 }
 
 // MARK: - OpenAIProvider: double finish_reason regression test
