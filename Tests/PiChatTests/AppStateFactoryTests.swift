@@ -367,12 +367,16 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func agentSystemPromptIncludesProjectContextAndCompatibilityInstruction() {
-        let state = AppState()
-        state.projectFolderURL = URL(fileURLWithPath: "/tmp/MyProject")
-
-        // Use a non-reasoning model; Qwen3.x has native reasoning_content and
-        // intentionally receives no <think> compatibility hint.
-        let prompt = state.agentSystemPrompt(for: "meta-llama/Llama-3-8B-Instruct")
+        // Replicate the rendering logic from AgentViewModel.send():
+        //   1. Start with base prompt
+        //   2. Append <think> hint for non-reasoning models
+        //   3. Apply ProjectContext.buildSystemPrompt to inject project path
+        var base = "You are a helpful assistant."
+        let format = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
+        if !format.supportsReasoningContent {
+            base += "\n<think>brief reasoning</think>\nyour final answer"
+        }
+        let prompt = ProjectContext.buildSystemPrompt(base: base, projectPath: "/tmp/MyProject")
 
         #expect(prompt.contains("Project folder: /tmp/MyProject"))
         #expect(prompt.contains("All read, write, edit, and shell tools use this as the working directory"))

@@ -293,6 +293,18 @@ public final class AppState {
         return true
     }
 
+    public func moveProviderProfile(from source: IndexSet, to destination: Int) {
+        let moved = source.map { providerProfiles[$0] }
+        let remaining = providerProfiles.enumerated()
+            .filter { !source.contains($0.offset) }
+            .map(\.element)
+        let insertAt = destination - source.filter { $0 < destination }.count
+        var result = remaining
+        result.insert(contentsOf: moved, at: max(0, min(insertAt, result.count)))
+        providerProfiles = result
+        saveSettings()
+    }
+
     public func saveMCPServer(_ server: MCPServer) {
         if let idx = mcpServers.firstIndex(where: { $0.id == server.id }) {
             mcpServers[idx] = server
