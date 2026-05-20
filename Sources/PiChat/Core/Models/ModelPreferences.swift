@@ -23,25 +23,6 @@ public final class ModelPreferences {
         favoriteModelIDs.contains(modelID)
     }
 
-    public func sorted(_ models: [String]) -> [String] {
-        models.sorted {
-            let lhs = isFavorite($0)
-            let rhs = isFavorite($1)
-            if lhs != rhs {
-                return lhs && !rhs
-            }
-            let lhsName = shortName($0)
-            let rhsName = shortName($1)
-            let cmp = lhsName.localizedStandardCompare(rhsName)
-            if cmp != .orderedSame { return cmp == .orderedAscending }
-            return $0.localizedStandardCompare($1) == .orderedAscending
-        }
-    }
-
-    private func shortName(_ id: String) -> String {
-        id.components(separatedBy: "/").last ?? id
-    }
-
     private func save() {
         UserDefaults.standard.set(Array(favoriteModelIDs), forKey: defaultsKey)
     }

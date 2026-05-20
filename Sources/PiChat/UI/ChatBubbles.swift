@@ -36,90 +36,29 @@ struct ModelPickerView: View {
     @State private var errorMessage: String?
     @State private var searchText: String = ""
     @State private var showLocal = true
+    @State private var collapsedProviders: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Select Model")
-                        .font(.headline)
-                        .accessibilityIdentifier("chat.modelPicker.title")
-                    Spacer()
-                }
-                .padding(.horizontal)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-
-                if !localModels.isEmpty || !remoteModels.isEmpty {
-                    Picker("Source", selection: $showLocal) {
-                        Text("Local (\(localModels.count))").tag(true)
-                        Text("Remote (\(remoteModels.count))").tag(false)
-                    }
-                    .pickerStyle(.segmented)
-                    .padding()
-                }
-
-                Group {
-                    if isLoading {
-                        ProgressView("Loading models…")
-                            .frame(maxWidth: .infinity, minHeight: 200)
-                    } else if let errorMessage {
-                        VStack(spacing: 12) {
-                            Text("Error loading models")
-                                .font(.subheadline)
-                            Text(errorMessage)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Button("Retry") {
-                                Task { await loadModels() }
-                            }
-                        }
+            Group {
+                if isLoading {
+                    ProgressView("Loading models…")
                         .frame(maxWidth: .infinity, minHeight: 200)
-                    } else {
-                        List {
-                            let models = currentModels
-                            let filtered = filteredModels(from: models)
-
-                            if filtered.isEmpty {
-                                ContentUnavailableView.search(text: searchText)
-                            } else {
-                                let favorites = filtered.filter { modelPreferences.isFavorite($0) }
-                                let others = filtered.filter { !modelPreferences.isFavorite($0) }
-
-                                if searchText.isEmpty, !favorites.isEmpty {
-                                    Section("Favorites") {
-                                        ForEach(favorites, id: \.self) { model in
-                                            modelRow(model, isLocal: showLocal)
-                                                .contextMenu { favoriteMenu(model) }
-                                        }
-                                    }
-                                }
-
-                                Section(searchText.isEmpty ? (showLocal ? "Local" : "Remote") : "Matches") {
-                                    ForEach(others, id: \.self) { model in
-                                        modelRow(model, isLocal: showLocal)
-                                            .contextMenu { favoriteMenu(model) }
-                                    }
-                                }
-                            }
-
-                            Section("Custom") {
-                                HStack {
-                                    TextField("Enter model id…", text: $customModel)
-                                        .textFieldStyle(.plain)
-                                    Button("Use") {
-                                        guard !customModel.isEmpty else { return }
-                                        modelName = customModel
-                                        dismiss()
-                                    }
-                                    .disabled(customModel.isEmpty)
-                                }
-                            }
+                } else if let errorMessage {
+                    VStack(spacing: 12) {
+                        Text("Error loading models")
+                            .font(.subheadline)
+                        Text(errorMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Button("Retry") {
+                            Task { await loadModels() }
                         }
-                        .listStyle(.inset)
-                        .accessibilityIdentifier("chat.modelPicker.list")
                     }
+                    .frame(maxWidth: .infinity, minHeight: 200)
+                } else {
+                    pickerContent
                 }
             }
             .navigationTitle("Select Model")
@@ -138,6 +77,17 @@ struct ModelPickerView: View {
                     .disabled(isLoading)
                     .accessibilityIdentifier("chat.modelPicker.refresh")
                 }
+                if !localModels.isEmpty || !remoteModels.isEmpty {
+                    ToolbarItem(placement: .principal) {
+                        Picker("Source", selection: $showLocal) {
+                            Text("Local (\(localModels.count))").tag(true)
+                            Text("Remote (\(remoteModels.count))").tag(false)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 220)
+                        .accessibilityIdentifier("chat.modelPicker.sourcePicker")
+                    }
+                }
             }
         }
         .task {
@@ -145,39 +95,130 @@ struct ModelPickerView: View {
         }
     }
 
-    private var currentModels: [String] {
-        modelPreferences.sorted(showLocal ? localModels : remoteModels)
-    }
+    // MARK: - Picker content
 
-    private func filteredModels(from models: [String]) -> [String] {
-        guard !searchText.isEmpty else { return models }
-        return models.filter {
-            $0.localizedCaseInsensitiveContains(searchText)
+    private var pickerContent: some View {
+        List {
+            // Favorites
+            let allModels = localModels + remoteModels
+            let favModels = allModels.filter { modelPreferences.isFavorite($0) }
+            let filteredFavs = filteredModels(from: favModels)
+            if searchText.isEmpty, !filteredFavs.isEmpty {
+                Section {
+                    ForEach(filteredFavs, id: \.self) { model in
+                        modelRow(model, isLocal: localModels.contains(model))
+                    }
+                } header: {
+                    Label("Favorites", systemImage: "star.fill")
+                        .foregroundStyle(.yellow)
+                }
+            }
+
+            if showLocal {
+                // Local — flat list
+                let filtered = filteredModels(from: localModels)
+                Section {
+                    if filtered.isEmpty {
+                        ContentUnavailableView.search(text: searchText)
+                    } else {
+                        ForEach(filtered, id: \.self) { model in
+                            modelRow(model, isLocal: true)
+                        }
+                    }
+                } header: {
+                    Text("Local (\(filtered.count))")
+                }
+            } else {
+                // Remote — grouped by provider
+                let filtered = filteredModels(from: remoteModels)
+                if filtered.isEmpty {
+                    ContentUnavailableView.search(text: searchText)
+                } else {
+                    let groups = groupedModels(filtered)
+                    ForEach(groups, id: \.provider) { group in
+                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.provider)
+                        Section {
+                            if !isCollapsed {
+                                ForEach(group.models, id: \.self) { model in
+                                    modelRow(model, isLocal: false)
+                                }
+                            }
+                        } header: {
+                            providerHeader(group.provider, count: group.models.count, isCollapsed: isCollapsed)
+                        }
+                    }
+                }
+            }
+
+            // Custom model entry
+            Section("Custom") {
+                HStack {
+                    TextField("Enter model id…", text: $customModel)
+                        .textFieldStyle(.plain)
+                    Button("Use") {
+                        guard !customModel.isEmpty else { return }
+                        modelName = customModel
+                        dismiss()
+                    }
+                    .disabled(customModel.isEmpty)
+                }
+            }
         }
+        #if os(iOS)
+        .listStyle(.insetGrouped)
+        #else
+        .listStyle(.inset)
+        #endif
+        .accessibilityIdentifier("chat.modelPicker.list")
     }
 
-    private func favoriteMenu(_ model: String) -> some View {
+    // MARK: - Provider header
+
+    private func providerHeader(_ provider: String, count: Int, isCollapsed: Bool) -> some View {
         Button {
-            modelPreferences.toggleFavorite(modelID: model)
+            withAnimation(.spring(response: 0.25)) {
+                if isCollapsed {
+                    collapsedProviders.remove(provider)
+                } else {
+                    collapsedProviders.insert(provider)
+                }
+            }
         } label: {
-            Label(
-                modelPreferences.isFavorite(model) ? "Remove Favorite" : "Add Favorite",
-                systemImage: modelPreferences.isFavorite(model) ? "star.slash" : "star"
-            )
+            HStack {
+                Text(provider)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                Spacer()
+                Text("\(count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(.ultraThinMaterial, in: .capsule)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.bold())
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+            }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
     }
+
+    // MARK: - Row
 
     private func modelRow(_ model: String, isLocal: Bool) -> some View {
         Button {
             modelName = model
             dismiss()
         } label: {
-            HStack {
-                if isLocal {
-                    Image(systemName: "desktopcomputer")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            HStack(spacing: 12) {
+                Image(systemName: isLocal ? "cpu" : "cloud")
+                    .font(.caption)
+                    .foregroundStyle(isLocal ? .blue : .purple)
+                    .frame(width: 28, height: 28)
+                    .background((isLocal ? Color.blue : Color.purple).opacity(0.1), in: .circle)
+
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shortModelName(model))
                         .font(.subheadline)
@@ -187,7 +228,9 @@ struct ModelPickerView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+
                 Spacer()
+
                 if modelPreferences.isFavorite(model) {
                     Image(systemName: "star.fill")
                         .font(.caption)
@@ -202,6 +245,39 @@ struct ModelPickerView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { favoriteMenu(model) }
+    }
+
+    // MARK: - Helpers
+
+    private struct ProviderGroup {
+        let provider: String
+        let models: [String]
+    }
+
+    private func groupedModels(_ models: [String]) -> [ProviderGroup] {
+        var groups: [String: [String]] = [:]
+        for model in models {
+            let provider = model.components(separatedBy: "/").first ?? "Other"
+            groups[provider, default: []].append(model)
+        }
+        return groups.keys.sorted().map { ProviderGroup(provider: $0, models: groups[$0]!) }
+    }
+
+    private func filteredModels(from models: [String]) -> [String] {
+        let filtered = searchText.isEmpty ? models : models.filter { $0.localizedCaseInsensitiveContains(searchText) }
+        return filtered.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+    }
+
+    private func favoriteMenu(_ model: String) -> some View {
+        Button {
+            modelPreferences.toggleFavorite(modelID: model)
+        } label: {
+            Label(
+                modelPreferences.isFavorite(model) ? "Remove Favorite" : "Add Favorite",
+                systemImage: modelPreferences.isFavorite(model) ? "star.slash" : "star"
+            )
+        }
     }
 
     private func shortModelName(_ id: String) -> String {
@@ -232,7 +308,6 @@ struct ModelPickerView: View {
         }
     }
 
-    /// Select the best available model.
     private func autoSelectModel(local: [String], remote: [String]) {
         let catalog = ModelCatalog(local: local, remote: remote)
         guard let preferred = preferredModelID(catalog, modelName) else { return }

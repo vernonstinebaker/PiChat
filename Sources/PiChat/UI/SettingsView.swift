@@ -53,13 +53,14 @@ struct SettingsView: View {
 
     var body: some View {
         #if os(macOS)
-            NavigationSplitView {
-                settingsSidebar
-            } detail: {
-                paneContent(for: selectedPane)
+            TabView(selection: $selectedPane) {
+                ForEach(SettingsPane.allCases) { pane in
+                    paneContent(for: pane)
+                        .tabItem { Label(pane.rawValue, systemImage: pane.icon) }
+                        .tag(pane)
+                }
             }
-            .navigationSplitViewStyle(.balanced)
-            .frame(minWidth: 880, minHeight: 560)
+            .frame(minWidth: 620, minHeight: 440)
             .accessibilityIdentifier("settings.root")
             .sheet(item: $providerEditor) { editor in
                 ProviderEditorSheet(editing: editor.profile, initialAuthToken: editor.authToken)
@@ -105,31 +106,6 @@ struct SettingsView: View {
             }
             .onAppear { loadFromAppState() }
         #endif
-    }
-
-    private var settingsSidebar: some View {
-        List {
-            ForEach(SettingsPane.allCases) { pane in
-                let isSelected = selectedPane == pane
-                Button {
-                    selectedPane = pane
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: pane.icon)
-                            .foregroundStyle(isSelected ? Color.accentColor : .secondary)
-                            .frame(width: 18)
-                        Text(pane.rawValue)
-                        Spacer()
-                    }
-                    .padding(.vertical, 6)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .listRowBackground(isSelected ? Color.accentColor.opacity(0.12) : Color.clear)
-                .accessibilityIdentifier("settings.nav.\(pane.rawValue.lowercased())")
-            }
-        }
-        .listStyle(.sidebar)
     }
 
     private func paneContent(for pane: SettingsPane) -> some View {
