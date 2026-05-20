@@ -195,7 +195,11 @@ private func requestedCanonicalAgentProbe(_ modelID: String) async throws
         timeoutIntervalForRequest: 300,
         timeoutIntervalForResource: 600
     )
-    let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
+    let registry = ToolRegistry(tools: [
+        ReadTool(workingDirectory: requestedMatrixWorkingDir),
+        WriteTool(workingDirectory: requestedMatrixWorkingDir),
+        ShellTool(workingDirectory: requestedMatrixWorkingDir)
+    ])
     let agent = Agent(
         provider: provider,
         tools: registry,
