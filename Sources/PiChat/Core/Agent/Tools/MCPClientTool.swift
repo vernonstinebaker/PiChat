@@ -1,0 +1,32 @@
+import Foundation
+
+/// Wraps an MCP server tool as a PiChat `Tool`.
+public struct MCPClientTool: Tool {
+    public let definition: ToolDefinition
+    private let client: MCPClient
+    private let name: String
+
+    public init(info: MCPToolInfo, client: MCPClient) {
+        self.client = client
+        name = info.name
+        definition = ToolDefinition(
+            name: info.name,
+            description: info.description.isEmpty ? info.name : info.description,
+            inputSchema: info.inputSchema
+        )
+    }
+
+    public func execute(_ toolCall: ToolCall) async throws -> String {
+        let arguments: [String: JSONValue] = if toolCall.argumentsJSON.isEmpty || toolCall.argumentsJSON == "{}" {
+            [:]
+        } else if
+            let data = toolCall.argumentsJSON.data(using: .utf8),
+            let decoded = try? JSONDecoder().decode([String: JSONValue].self, from: data)
+        {
+            decoded
+        } else {
+            [:]
+        }
+        return try await client.callTool(name: name, arguments: arguments)
+    }
+}
