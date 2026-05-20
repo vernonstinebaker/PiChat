@@ -103,9 +103,9 @@ final class ChatViewUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitForEither([
-            app.staticTexts["Session Provider"],
-            app.buttons["chat.providers.manage"],
-            app.buttons["chat.model.session"]
+            app.staticTexts["System Prompt"],
+            app.textFields["chat.systemPrompt"],
+            app.staticTexts["Creativity"]
         ], timeout: 2))
 
         settingsButton.click()
@@ -266,9 +266,9 @@ final class ChatViewUITests: XCTestCase {
 
         XCTAssertTrue(app.staticTexts["Configuration"].waitForExistence(timeout: 5))
         XCTAssertTrue(waitForEither([
-            app.staticTexts["Session Provider"],
-            app.buttons["chat.providers.manage"],
-            app.buttons["chat.model.session"]
+            app.staticTexts["System Prompt"],
+            app.textFields["chat.systemPrompt"],
+            app.staticTexts["Creativity"]
         ], timeout: 5))
 
         settingsButton.click()

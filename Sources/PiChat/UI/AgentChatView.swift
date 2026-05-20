@@ -26,7 +26,6 @@ struct AgentChatView: View {
     @State private var showModelPicker = false
     @State private var showChatSettings = false
     @State private var showFolderPicker = false
-    @State private var inspectorPane: InspectorPane = .parameters
     @State private var conversationMode: ConversationMode = .agent
 
     var body: some View {
@@ -78,19 +77,6 @@ struct AgentChatView: View {
                     modelPreferences: appState.modelPreferences
                 )
                 .frame(width: 340, height: 440)
-            }
-        }
-        .inspector(isPresented: $showChatSettings) {
-            if let viewModel {
-                ChatSettingsSheet(
-                    viewModel: viewModel,
-                    selectedPane: $inspectorPane,
-                    selectedModelName: selectedModelName,
-                    onSelectModel: {
-                        inspectorPane = .settings
-                        showModelPicker = true
-                    }
-                )
             }
         }
     }
@@ -153,27 +139,6 @@ private extension AgentChatView {
 
     private var modelSelectorBar: some View {
         HStack(spacing: 12) {
-            if let providerProfile = selectedProviderProfile {
-                Menu {
-                    ForEach(appState.providerProfiles) { profile in
-                        Button(profile.name) {
-                            guard let session = appState.selectedSession else { return }
-                            appState.selectProviderProfile(profile.id, for: session)
-                            viewModel = appState.agentViewModel(for: session)
-                            currentSessionID = session.id
-                        }
-                    }
-                } label: {
-                    Label(providerProfile.name, systemImage: "network")
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 10)
-                        .background(Color.secondary.opacity(0.08), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("Provider Selector")
-            }
-
             Button {
                 showModelPicker = true
             } label: {
@@ -205,28 +170,34 @@ private extension AgentChatView {
                 .padding(.vertical, 10)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity)
             .accessibilityIdentifier("Model Selector")
 
             Button {
-                if showChatSettings {
-                    showChatSettings = false
-                } else {
-                    inspectorPane = .settings
-                    showChatSettings = true
-                }
+                showChatSettings.toggle()
             } label: {
-                Image(systemName: "gearshape")
+                Image(systemName: "line.3.horizontal.decrease")
                     .font(.body)
                     .frame(width: 32, height: 32)
-                    .background(Color.secondary.opacity(0.12), in: Circle())
+                    .background(
+                        showChatSettings
+                            ? Color.accentColor.opacity(0.15)
+                            : Color.secondary.opacity(0.12),
+                        in: Circle()
+                    )
             }
             .buttonStyle(.plain)
             .disabled(viewModel == nil)
             .accessibilityIdentifier("chat.settings")
             .accessibilityLabel("Session Settings")
+            .popover(isPresented: $showChatSettings, arrowEdge: .top) {
+                if let viewModel {
+                    ChatSettingsPopover(viewModel: viewModel)
+                }
+            }
         }
+        .padding(.horizontal, 12)
         .background(.bar)
-        .padding(.trailing, 12)
     }
 
     private var emptyState: some View {
