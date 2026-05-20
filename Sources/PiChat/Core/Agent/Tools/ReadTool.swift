@@ -1,6 +1,8 @@
 import Foundation
 
 public struct ReadTool: Tool {
+    let workingDirectory: String?
+
     public let definition = ToolDefinition(
         name: "read",
         description: "Read the contents of a file at the given path.",
@@ -9,14 +11,16 @@ public struct ReadTool: Tool {
             "properties": [
                 "filePath": [
                     "type": "string",
-                    "description": "Absolute path to the file to read"
+                    "description": "Absolute path, or relative to the project folder."
                 ]
             ],
             "required": ["filePath"]
         ]
     )
 
-    public init() {}
+    public init(workingDirectory: String? = nil) {
+        self.workingDirectory = workingDirectory
+    }
 
     public func execute(_ toolCall: ToolCall) async throws -> String {
         let args = try parseArgs(toolCall.argumentsJSON)
@@ -24,16 +28,23 @@ public struct ReadTool: Tool {
             return "Error: missing required argument 'filePath'"
         }
 
-        let url = URL(fileURLWithPath: filePath)
-        guard url.isFileURL else {
-            return "Error: not a valid file path: \(filePath)"
-        }
+        let url = resolved(path: filePath)
 
         do {
             return try String(contentsOf: url, encoding: .utf8)
         } catch {
             return "Error reading file: \(error.localizedDescription)"
         }
+    }
+
+    private func resolved(path: String) -> URL {
+        if (path as NSString).isAbsolutePath {
+            return URL(fileURLWithPath: path)
+        }
+        if let base = workingDirectory {
+            return URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent(path)
+        }
+        return URL(fileURLWithPath: path)
     }
 
     private func parseArgs(_ json: String) throws -> [String: Any] {

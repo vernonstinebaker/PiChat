@@ -1,6 +1,8 @@
 import Foundation
 
 public struct EditTool: Tool {
+    let workingDirectory: String?
+
     public let definition = ToolDefinition(
         name: "edit",
         description: "Perform exact string replacements in a file.",
@@ -9,7 +11,7 @@ public struct EditTool: Tool {
             "properties": [
                 "filePath": [
                     "type": "string",
-                    "description": "Absolute path to the file to edit"
+                    "description": "Absolute path, or relative to the project folder."
                 ],
                 "oldString": [
                     "type": "string",
@@ -28,7 +30,9 @@ public struct EditTool: Tool {
         ]
     )
 
-    public init() {}
+    public init(workingDirectory: String? = nil) {
+        self.workingDirectory = workingDirectory
+    }
 
     public func execute(_ toolCall: ToolCall) async throws -> String {
         let args = try parseArgs(toolCall.argumentsJSON)
@@ -40,7 +44,7 @@ public struct EditTool: Tool {
             return "Error: missing required arguments. Need 'filePath', 'oldString', and 'newString'."
         }
 
-        let url = URL(fileURLWithPath: filePath)
+        let url = resolved(path: filePath)
         let replaceAll = (args["replaceAll"] as? Bool) ?? false
 
         do {
@@ -68,10 +72,20 @@ public struct EditTool: Tool {
             }
 
             try updated.write(to: url, atomically: true, encoding: .utf8)
-            return "Successfully made \(count) replacement(s) in \(filePath)"
+            return "Successfully made \(count) replacement(s) in \(url.path)"
         } catch {
             return "Error editing file: \(error.localizedDescription)"
         }
+    }
+
+    private func resolved(path: String) -> URL {
+        if (path as NSString).isAbsolutePath {
+            return URL(fileURLWithPath: path)
+        }
+        if let base = workingDirectory {
+            return URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent(path)
+        }
+        return URL(fileURLWithPath: path)
     }
 
     private func parseArgs(_ json: String) throws -> [String: Any] {

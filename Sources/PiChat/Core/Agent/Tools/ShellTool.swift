@@ -1,6 +1,8 @@
 import Foundation
 
 public struct ShellTool: Tool {
+    let workingDirectory: String?
+
     public let definition = ToolDefinition(
         name: "shell",
         description: "Execute a shell command. Returns stdout and stderr.",
@@ -13,14 +15,16 @@ public struct ShellTool: Tool {
                 ],
                 "workdir": [
                     "type": "string",
-                    "description": "Optional working directory for the command"
+                    "description": "Working directory (defaults to the project folder if set)"
                 ]
             ],
             "required": ["command"]
         ]
     )
 
-    public init() {}
+    public init(workingDirectory: String? = nil) {
+        self.workingDirectory = workingDirectory
+    }
 
     public func execute(_ toolCall: ToolCall) async throws -> String {
         let args = try parseArgs(toolCall.argumentsJSON)
@@ -28,7 +32,7 @@ public struct ShellTool: Tool {
             return "Error: missing required argument 'command'"
         }
 
-        let workdir = args["workdir"] as? String
+        let workdir = (args["workdir"] as? String) ?? workingDirectory
         let shellPath = Self.detectShell()
 
         let process = Process()
