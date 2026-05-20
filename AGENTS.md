@@ -36,6 +36,7 @@ Trust the model — narrow tool surface, no hand-holding validation.
 ```bash
 swiftlint --strict
 swiftformat --lint Sources
+periphery scan
 xcodebuild test \
   -project PIChat.xcodeproj \
   -scheme PIChat \

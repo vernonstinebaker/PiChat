@@ -59,6 +59,15 @@ private let requestedKnownCanonicalLimitations: [String: String] = [
         "local serving path currently exposes reasoning output but does not reliably complete tool calls",
     "lmstudio-community/Phi-4-reasoning-plus-MLX-4bit":
         "local serving path currently exposes reasoning output but does not reliably complete tool calls",
+    "prism-ml/Ternary-Bonsai-8B-mlx-2bit":
+        "small model completes read and write steps but does not reliably call shell or produce a final text response",
+]
+
+// Catalog models with known server-side or persistent limitations on the canonical prompt.
+// These are skipped from hard failure — the issue is logged but not recorded as a test issue.
+private let requestedKnownCanonicalLimitationsCatalog: [String: String] = [
+    "OpenCode Go/deepseek-v4-pro":
+        "second turn after read result returns empty stream on the local proxy — server-side limitation",
 ]
 
 // MARK: — Reasoning expectation
@@ -222,11 +231,21 @@ private func requestedCanonicalAgentProbe(_ modelID: String) async throws
         case let .toolExecutionEnd(_, toolName, .success):
             toolsExecuted.append(toolName)
         case let .messageEnd(msg) where msg.role == .assistant:
-            finalContent = msg.contentText
-            reasoningContent = msg.content.compactMap { block in
-                if case let .thinking(content) = block { return content.thinking }
-                return nil
-            }.joined(separator: "")
+            // Only capture final content / reasoning from terminal (non-tool-call) turns.
+            // Tool-call turns contain reasoning that was produced *during* the tool loop, not
+            // the model's final summary — capturing that reasoning would mask a missing terminal
+            // response (e.g. deepseek-v4-pro calls read then produces an empty second turn).
+            let hasToolCalls = msg.content.contains {
+                if case .toolCall = $0 { return true }
+                return false
+            }
+            if !hasToolCalls {
+                finalContent = msg.contentText
+                reasoningContent = msg.content.compactMap { block in
+                    if case let .thinking(content) = block { return content.thinking }
+                    return nil
+                }.joined(separator: "")
+            }
         default:
             break
         }
@@ -261,6 +280,10 @@ private func requestedCanonicalInconsistencies(
 
     if finalContent.isEmpty, reasoningContent.isEmpty, toolsExecuted.isEmpty {
         issues.append("produced no tools, no final content, and no reasoning")
+    }
+
+    if !toolsExecuted.isEmpty, finalContent.isEmpty, reasoningContent.isEmpty {
+        issues.append("executed \(toolsExecuted.count) tool(s) but produced no final text response")
     }
 
     if modelID.lowercased().contains("phi-4"),
@@ -510,6 +533,12 @@ struct RequestedReferenceCanonicalPromptTests {
                 print(
                     "[canonical][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
                 )
+                if let limitation = requestedKnownCanonicalLimitationsCatalog[entry.modelID], !inconsistencies.isEmpty {
+                    print(
+                        "[canonical][\(entry.category)] \(entry.modelID): known limitation — \(limitation); inconsistencies=\(inconsistencies)"
+                    )
+                    continue
+                }
                 for inconsistency in inconsistencies {
                     Issue.record("\(entry.modelID): \(inconsistency)")
                 }
