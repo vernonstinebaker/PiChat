@@ -34,3 +34,4 @@ Package.resolved
 # Test artifacts
 /tmp/
 dependencies_summary.md
+default.profraw

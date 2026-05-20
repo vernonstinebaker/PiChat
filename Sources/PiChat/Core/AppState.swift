@@ -17,6 +17,7 @@ public final class AppState {
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
     public var mcpServers: [MCPServer] = []
+    public var mcpActiveTools: [any Tool] = []
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
@@ -51,6 +52,7 @@ public final class AppState {
             }
         }
         normalizeProviderSelection()
+        Task { await refreshMCPTools() }
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
@@ -102,7 +104,7 @@ public final class AppState {
             WriteTool(workingDirectory: workdir),
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
-        ]
+        ] + mcpActiveTools
         let provider = makeAgentProvider(for: modelID, session: session)
         let agent = Agent(
             provider: provider,
@@ -298,7 +300,7 @@ public final class AppState {
         let remaining = providerProfiles.enumerated()
             .filter { !source.contains($0.offset) }
             .map(\.element)
-        let insertAt = destination - source.filter { $0 < destination }.count
+        let insertAt = destination - source.count(where: { $0 < destination })
         var result = remaining
         result.insert(contentsOf: moved, at: max(0, min(insertAt, result.count)))
         providerProfiles = result
@@ -312,11 +314,29 @@ public final class AppState {
             mcpServers.append(server)
         }
         saveSettings()
+        Task { await refreshMCPTools() }
     }
 
     public func deleteMCPServer(_ id: String) {
         mcpServers.removeAll { $0.id == id }
         saveSettings()
+        Task { await refreshMCPTools() }
+    }
+
+    /// Connects to every enabled MCP server, fetches its tool list, and stores the result in `mcpActiveTools`.
+    public func refreshMCPTools() async {
+        var tools: [any Tool] = []
+        for server in mcpServers where server.enabled {
+            guard let url = URL(string: server.url) else { continue }
+            let client = MCPClient(url: url)
+            do {
+                let infos = try await client.fetchTools()
+                tools += infos.map { MCPClientTool(info: $0, client: client) }
+            } catch {
+                // Skip unreachable / unsupported servers silently
+            }
+        }
+        mcpActiveTools = tools
     }
 
     public func currentProviderProfile() -> ProviderProfile? {
