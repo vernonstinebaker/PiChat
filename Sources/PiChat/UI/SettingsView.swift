@@ -232,14 +232,8 @@ struct SettingsView: View {
                 ForEach(appState.providerProfiles) { profile in
                     ProviderCard(
                         profile: profile,
-                        isDefault: appState.selectedProviderProfileID == profile.id,
-                        isLastUsed: appState.lastUsedProviderProfileID == profile.id,
                         canDelete: appState.providerProfiles.count > 1,
-                        onUseAsDefault: {
-                            appState.selectedProviderProfileID = profile.id
-                            appState.lastUsedProviderProfileID = profile.id
-                            appState.saveSettings()
-                        },
+                        hasToken: appState.authToken(for: profile.id) != nil,
                         onEdit: {
                             providerEditor = ProviderEditorState(
                                 profile: profile,
@@ -311,9 +305,7 @@ struct SettingsView: View {
                     Text("Light").tag("light")
                     Text("Dark").tag("dark")
                 }
-                #if os(macOS)
-                .pickerStyle(.inline)
-                #endif
+                .pickerStyle(.segmented)
                 .onChange(of: colorScheme) { _, newValue in
                     UserDefaults.standard.set(newValue, forKey: "colorScheme")
                     applyColorScheme(newValue)
@@ -345,68 +337,84 @@ struct SettingsView: View {
 
 private struct ProviderCard: View {
     let profile: ProviderProfile
-    let isDefault: Bool
-    let isLastUsed: Bool
     let canDelete: Bool
-    let onUseAsDefault: () -> Void
+    let hasToken: Bool
     let onEdit: () -> Void
     let onDelete: () -> Void
 
+    @State private var isReachable: Bool?
+
     var body: some View {
         SettingsSurface {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top, spacing: 12) {
+            HStack(spacing: 12) {
+                // Icon with live status dot
+                ZStack(alignment: .topTrailing) {
                     Image(systemName: "network")
                         .font(.headline)
                         .foregroundStyle(Color.accentColor)
                         .frame(width: 36, height: 36)
                         .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Text(profile.name)
-                                .font(.headline)
-
-                            if isDefault {
-                                SettingsBadge(text: "Default", color: .accentColor)
-                            }
-
-                            if isLastUsed, !isDefault {
-                                SettingsBadge(text: "Last Used")
-                            }
-                        }
-
-                        Text(profile.baseURL)
-                            .font(.footnote.monospaced())
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                    }
-
-                    Spacer()
+                    Circle()
+                        .fill(statusColor)
+                        .frame(width: 9, height: 9)
+                        .shadow(color: statusColor.opacity(0.5), radius: isReachable == true ? 3 : 0)
+                        .offset(x: 4, y: -4)
                 }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text(profile.name)
+                            .font(.headline)
+                        if hasToken {
+                            Image(systemName: "key.fill")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.green)
+                        }
+                    }
+                    Text(profile.baseURL)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
+
+                Spacer()
 
                 HStack(spacing: 10) {
-                    if !isDefault {
-                        Button("Use as Default") {
-                            onUseAsDefault()
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
+                    Button("Edit") { onEdit() }
+                        .buttonStyle(.bordered)
 
-                    Button("Edit") {
-                        onEdit()
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button("Delete", role: .destructive) {
-                        onDelete()
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(!canDelete)
-
-                    Spacer()
+                    Button("Delete", role: .destructive) { onDelete() }
+                        .buttonStyle(.bordered)
+                        .disabled(!canDelete)
                 }
             }
+        }
+        .task { await checkReachability() }
+    }
+
+    private var statusColor: Color {
+        switch isReachable {
+        case .some(true): .green
+        case .some(false): .red
+        case .none: Color.gray.opacity(0.4)
+        }
+    }
+
+    private func checkReachability() async {
+        guard let base = URL(string: profile.baseURL) else {
+            isReachable = false
+            return
+        }
+        let probe = base.appendingPathComponent("models/local")
+        var request = URLRequest(url: probe)
+        request.timeoutInterval = 5
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (_, response) = try await URLSession.shared.data(for: request)
+            isReachable = (response as? HTTPURLResponse).map { (200 ... 299).contains($0.statusCode) }
+        } catch {
+            isReachable = false
         }
     }
 }
@@ -422,14 +430,24 @@ private struct MCPServerRow: View {
     var body: some View {
         SettingsSurface {
             HStack(spacing: 12) {
-                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
-                    .font(.headline)
-                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10)
-                    )
+                ZStack(alignment: .topTrailing) {
+                    Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                        .font(.headline)
+                        .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                        .frame(width: 36, height: 36)
+                        .background(
+                            (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: 10)
+                        )
+                    Circle()
+                        .fill(server.enabled ? Color.green : Color.red)
+                        .frame(width: 9, height: 9)
+                        .shadow(
+                            color: (server.enabled ? Color.green : Color.red).opacity(0.5),
+                            radius: server.enabled ? 3 : 0
+                        )
+                        .offset(x: 4, y: -4)
+                }
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
