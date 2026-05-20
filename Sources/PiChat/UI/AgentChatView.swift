@@ -392,16 +392,6 @@ private extension AgentChatView {
                 .help("Clear attached project")
             }
 
-            Spacer()
-
-            if let vm = viewModel {
-                Text("\(vm.messages.count) msgs")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .monospacedDigit()
-                    .accessibilityIdentifier("chat.messageCount")
-            }
-
             Button {
                 conversationMode = conversationMode == .agent ? .chat : .agent
             } label: {
@@ -420,6 +410,16 @@ private extension AgentChatView {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("chat.viewMode")
+
+            Spacer()
+
+            if let vm = viewModel {
+                Text("\(vm.messages.count) msgs")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .monospacedDigit()
+                    .accessibilityIdentifier("chat.messageCount")
+            }
         }
     }
 
