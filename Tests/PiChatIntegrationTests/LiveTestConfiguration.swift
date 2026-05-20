@@ -81,10 +81,12 @@ func liveTestEndpoint(_ kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
 }
 
 func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
-    if modelID.hasPrefix("lmstudio-community/") || modelID.hasPrefix("mlx-community/") {
-        return .local
-    }
-    return .remote
+    let localProxyPrefixes: [String] = [
+        "lmstudio-community/", "mlx-community/", "prism-ml/",
+        "Openrouter/", "infini-ai/", "SiliconFlow/", "z.AI/",
+        "OpenCode Go/", "Nvidia/", "Xiaomi MiMo/",
+    ]
+    return localProxyPrefixes.contains { modelID.hasPrefix($0) } ? .local : .remote
 }
 
 func liveTestWorkingDirectory() -> String {

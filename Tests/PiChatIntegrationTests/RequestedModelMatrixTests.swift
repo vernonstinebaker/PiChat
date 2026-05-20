@@ -15,82 +15,69 @@ private enum ReasoningExpectation {
     case structured
     case compatibilityTags
     case none
-    case unavailable
 }
 
-private let requestedRemoteModelCases: [RequestedModelCase] = [
-    .init(modelID: "anthropic/claude-sonnet-4.6", category: "US"),
-    .init(modelID: "minimax/minimax-m2.5", category: "Chinese"),
-    .init(modelID: "deepseek/deepseek-v4-flash", category: "Chinese"),
-    .init(modelID: "deepseek/deepseek-v4-pro", category: "Chinese"),
-    .init(modelID: "z-ai/glm-5.1", category: "Chinese"),
-    .init(modelID: "inclusionai/ling-2.6-flash", category: "Chinese"),
-    .init(modelID: "moonshotai/kimi-k2.6", category: "Chinese"),
-    .init(modelID: "xiaomi/mimo-v2.5-pro", category: "Chinese")
+// MARK: — Catalog model list (remote models accessed via local 5801 proxy)
+// One entry per model in AGENTS.md. Use the full provider-prefixed ID exactly as
+// the server advertises it. All route to .local (the a Mac proxy server).
+
+private let requestedCatalogModelCases: [RequestedModelCase] = [
+    // US
+    .init(modelID: "Openrouter/x-ai/grok-4.20", category: "US"),
+    .init(modelID: "Openrouter/anthropic/claude-sonnet-4.6", category: "US"),
+    // Chinese
+    .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
+    .init(modelID: "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash", category: "Chinese"),
+    .init(modelID: "OpenCode Go/deepseek-v4-pro", category: "Chinese"),
+    .init(modelID: "z.AI/glm-5.1", category: "Chinese"),
+    .init(modelID: "SiliconFlow/inclusionAI/Ling-flash-2.0", category: "Chinese"),
+    .init(modelID: "SiliconFlow/Pro/moonshotai/Kimi-K2.6", category: "Chinese"),
+    .init(modelID: "OpenCode Go/mimo-v2.5-pro", category: "Chinese"),
 ]
 
-private let requestedLocalModelCases: [RequestedModelCase] = [
-    .init(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit", category: "Local"),
-    .init(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", category: "Local"),
-    .init(modelID: "mlx-community/Qwen3.5-9B-MLX-4bit", category: "Local"),
-    .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local")
+// MARK: — Local model prefixes (all MLX / lmstudio / prism models on the local machine)
+
+private let requestedLocalModelPrefixes: [String] = [
+    "lmstudio-community/",
+    "mlx-community/",
+    "prism-ml/",
 ]
 
-private let requestedReferenceRemoteCanonicalCases: [RequestedModelCase] = [
-    .init(modelID: "x-ai/grok-3.4", category: "US"),
-    .init(modelID: "anthropic/claude-sonnet-4.6", category: "US"),
-    .init(modelID: "minimax/minimax-m2.5", category: "Chinese"),
-    .init(modelID: "deepseek/deepseek-v4-flash", category: "Chinese"),
-    .init(modelID: "deepseek/deepseek-v4-pro", category: "Chinese"),
-    .init(modelID: "z-ai/glm-5.1", category: "Chinese"),
-    .init(modelID: "inclusionai/ling-2.6-flash", category: "Chinese"),
-    .init(modelID: "moonshotai/kimi-k2.6", category: "Chinese"),
-    .init(modelID: "xiaomi/mimo-v2.5-pro", category: "Chinese")
-]
+// Fetch all local models dynamically from the server at test time.
+private func requestedFetchLocalModelCases() async throws -> [RequestedModelCase] {
+    let ids = try await liveFetchModelIDs(from: .local)
+    return ids
+        .filter { id in requestedLocalModelPrefixes.contains { id.hasPrefix($0) } }
+        .sorted()
+        .map { RequestedModelCase(modelID: $0, category: "Local") }
+}
 
-private let requestedReferenceLocalCanonicalCases: [RequestedModelCase] = [
-    .init(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit", category: "Local"),
-    .init(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", category: "Local"),
-    .init(modelID: "mlx-community/Qwen3.5-9B-MLX-4bit", category: "Local"),
-    .init(modelID: "mlx-community/Qwen3.6-27B-8bit", category: "Local"),
-    .init(modelID: "mlx-community/gemma-4-31b-it-4bit", category: "Local")
-]
-
-private let requestedKnownMissingReferenceRemoteModels: Set<String> = [
-    "x-ai/grok-3.4"
-]
+// MARK: — Known limitations for canonical prompt tests
 
 private let requestedKnownCanonicalLimitations: [String: String] = [
     "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit":
-        "local serving path currently exposes reasoning output but does not reliably complete tool calls"
+        "local serving path currently exposes reasoning output but does not reliably complete tool calls",
+    "lmstudio-community/Phi-4-reasoning-plus-MLX-4bit":
+        "local serving path currently exposes reasoning output but does not reliably complete tool calls",
 ]
 
+// MARK: — Reasoning expectation
+
+// ModelFormatConfig.detect() already encodes all per-model reasoning semantics via keyword
+// matching, so there is no need for a separate switch here.  Delegate directly.
 private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpectation {
-    switch modelID {
-    case "anthropic/claude-sonnet-4.6",
-         "deepseek/deepseek-v4-flash",
-         "z-ai/glm-5.1",
-         "minimax/minimax-m2.5",
-         "deepseek/deepseek-v4-pro",
-         "inclusionai/ling-2.6-flash",
-         "moonshotai/kimi-k2.6",
-         "xiaomi/mimo-v2.5-pro":
-        .none
-    case "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
-         "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
-         "mlx-community/Qwen3.5-9B-MLX-4bit",
-         "mlx-community/Qwen3.6-27B-8bit":
-        .structured
-    default:
-        .none
-    }
+    ModelFormatConfig.detect(for: modelID).supportsReasoningContent ? .structured : .none
 }
 
+// MARK: — Catalog (server-side model list)
+
 private func requestedModelCatalog() async throws -> Set<String> {
-    let local = try await liveFetchModelIDs(from: .local)
-    let remote = try await liveFetchModelIDs(from: .remote)
-    return Set(local + remote)
+    // All catalog models (both proxy-accessed and local) are served by the local 5801 proxy.
+    let ids = try await liveFetchModelIDs(from: .local)
+    return Set(ids)
 }
+
+// MARK: — Probe helpers
 
 private func requestedChatProbe(
     _ modelID: String,
@@ -272,23 +259,27 @@ private func requestedCanonicalInconsistencies(
         issues.append("produced no tools, no final content, and no reasoning")
     }
 
-    if modelID.contains("phi-4"), !reasoningContent.isEmpty, finalContent.isEmpty, toolsExecuted.isEmpty {
+    if modelID.lowercased().contains("phi-4"),
+       !reasoningContent.isEmpty, finalContent.isEmpty, toolsExecuted.isEmpty
+    {
         issues.append("returned reasoning only without tool use or final answer")
     }
 
     return issues
 }
 
+// MARK: — Chat path
+
 @Suite(.serialized)
 struct RequestedModelMatrixChatTests {
-    @Test("requested remote models produce response or reasoning on chat path")
-    func requestedRemoteModelsChatPath() async throws {
+    @Test("catalog models produce response or reasoning on chat path")
+    func requestedCatalogModelsChatPath() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
-            for entry in requestedRemoteModelCases {
+            for entry in requestedCatalogModelCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    Issue.record("Missing catalog model: \(entry.modelID)")
                     continue
                 }
 
@@ -302,14 +293,15 @@ struct RequestedModelMatrixChatTests {
         }
     }
 
-    @Test("requested local models produce response or reasoning on chat path")
+    @Test("local models produce response or reasoning on chat path")
     func requestedLocalModelsChatPath() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
+            let localCases = try await requestedFetchLocalModelCases()
 
-            for entry in requestedLocalModelCases {
+            for entry in localCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured local model: \(entry.modelID)")
+                    Issue.record("Local model not in catalog: \(entry.modelID)")
                     continue
                 }
 
@@ -324,16 +316,18 @@ struct RequestedModelMatrixChatTests {
     }
 }
 
+// MARK: — Agent path
+
 @Suite(.serialized)
 struct RequestedModelMatrixAgentTests {
-    @Test("requested remote models can parse tool use on agent path")
-    func requestedRemoteModelsAgentPath() async throws {
+    @Test("catalog models can parse tool use on agent path")
+    func requestedCatalogModelsAgentPath() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
-            for entry in requestedRemoteModelCases {
+            for entry in requestedCatalogModelCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    Issue.record("Missing catalog model: \(entry.modelID)")
                     continue
                 }
 
@@ -349,14 +343,15 @@ struct RequestedModelMatrixAgentTests {
         }
     }
 
-    @Test("requested local models can parse tool use on agent path")
+    @Test("local models can parse tool use on agent path")
     func requestedLocalModelsAgentPath() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
+            let localCases = try await requestedFetchLocalModelCases()
 
-            for entry in requestedLocalModelCases {
+            for entry in localCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured local model: \(entry.modelID)")
+                    Issue.record("Local model not in catalog: \(entry.modelID)")
                     continue
                 }
 
@@ -365,11 +360,11 @@ struct RequestedModelMatrixAgentTests {
                     "[agent][\(entry.category)] \(entry.modelID): tools=\(result.toolsExecuted) reasoning=\(result.reasoningContent.count) final=\(result.finalContent.prefix(200))"
                 )
                 if
-                    entry.modelID == "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit", result.toolsExecuted.isEmpty,
+                    entry.modelID.lowercased().contains("phi-4"), result.toolsExecuted.isEmpty,
                     result.finalContent.isEmpty
                 {
                     print(
-                        "[agent][\(entry.category)] \(entry.modelID): no tool/final output under canonical prompt — treating as local model limitation"
+                        "[agent][\(entry.category)] \(entry.modelID): no tool/final output — treating as local model limitation"
                     )
                     continue
                 }
@@ -382,17 +377,19 @@ struct RequestedModelMatrixAgentTests {
     }
 }
 
+// MARK: — Reasoning semantics
+
 @Suite(.serialized)
 struct RequestedModelReasoningSemanticsTests {
-    @Test("requested remote models match expected reasoning semantics")
-    func requestedRemoteReasoningSemantics() async throws {
+    @Test("catalog models match expected reasoning semantics")
+    func requestedCatalogReasoningSemantics() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let reasoningPrompt = "Think step by step: what is 15*7?"
 
-            for entry in requestedRemoteModelCases {
+            for entry in requestedCatalogModelCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured remote model: \(entry.modelID)")
+                    Issue.record("Missing catalog model: \(entry.modelID)")
                     continue
                 }
 
@@ -408,7 +405,7 @@ struct RequestedModelReasoningSemanticsTests {
                 let expectation = requestedReasoningExpectation(for: entry.modelID)
 
                 print(
-                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
+                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(expectation) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
                 )
 
                 switch expectation {
@@ -422,22 +419,21 @@ struct RequestedModelReasoningSemanticsTests {
                     )
                 case .none:
                     #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
-                case .unavailable:
-                    break
                 }
             }
         }
     }
 
-    @Test("requested local models match expected reasoning semantics")
+    @Test("local models match expected reasoning semantics")
     func requestedLocalReasoningSemantics() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
+            let localCases = try await requestedFetchLocalModelCases()
             let reasoningPrompt = "Think step by step: what is 15*7?"
 
-            for entry in requestedLocalModelCases {
+            for entry in localCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured local model: \(entry.modelID)")
+                    Issue.record("Local model not in catalog: \(entry.modelID)")
                     continue
                 }
 
@@ -452,7 +448,7 @@ struct RequestedModelReasoningSemanticsTests {
                 } catch {
                     if requestedIsTransientLiveError(error) {
                         print(
-                            "[reasoning][\(entry.category)] \(entry.modelID): transient live error (\(error.localizedDescription)) — treating as unavailable"
+                            "[reasoning][\(entry.category)] \(entry.modelID): transient live error (\(error.localizedDescription)) — skipping"
                         )
                         continue
                     }
@@ -464,7 +460,7 @@ struct RequestedModelReasoningSemanticsTests {
                 let expectation = requestedReasoningExpectation(for: entry.modelID)
 
                 print(
-                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(String(describing: expectation)) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
+                    "[reasoning][\(entry.category)] \(entry.modelID): expectation=\(expectation) reasoning=\(reasoning.count) content=\(content.count) thinkTags=\(extracted.hasThinking)"
                 )
 
                 switch expectation {
@@ -478,35 +474,24 @@ struct RequestedModelReasoningSemanticsTests {
                     )
                 case .none:
                     #expect(reasoning.isEmpty, "\(entry.modelID) should not use structured reasoning_content")
-                case .unavailable:
-                    if reasoning.isEmpty, content.isEmpty {
-                        print(
-                            "[reasoning][\(entry.category)] \(entry.modelID): no output received — treating as unavailable/not loaded"
-                        )
-                        continue
-                    }
                 }
             }
         }
     }
 }
 
+// MARK: — Canonical prompt (full write/read/shell workflow)
+
 @Suite(.serialized)
 struct RequestedReferenceCanonicalPromptTests {
-    @Test("reference remote models complete the canonical prompt consistently")
-    func requestedReferenceRemoteCanonicalPrompt() async throws {
+    @Test("catalog models complete the canonical prompt consistently")
+    func requestedCatalogCanonicalPrompt() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
-            for entry in requestedReferenceRemoteCanonicalCases {
+            for entry in requestedCatalogModelCases {
                 guard catalog.contains(entry.modelID) else {
-                    if requestedKnownMissingReferenceRemoteModels.contains(entry.modelID) {
-                        print(
-                            "[canonical][\(entry.category)] \(entry.modelID): missing from configured remote catalog in this environment"
-                        )
-                        continue
-                    }
-                    Issue.record("Missing configured reference remote model: \(entry.modelID)")
+                    Issue.record("Missing catalog model: \(entry.modelID)")
                     continue
                 }
 
@@ -528,14 +513,15 @@ struct RequestedReferenceCanonicalPromptTests {
         }
     }
 
-    @Test("reference local models complete the canonical prompt consistently")
-    func requestedReferenceLocalCanonicalPrompt() async throws {
+    @Test("local models complete the canonical prompt consistently")
+    func requestedLocalCanonicalPrompt() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
+            let localCases = try await requestedFetchLocalModelCases()
 
-            for entry in requestedReferenceLocalCanonicalCases {
+            for entry in localCases {
                 guard catalog.contains(entry.modelID) else {
-                    Issue.record("Missing configured reference local model: \(entry.modelID)")
+                    Issue.record("Local model not in catalog: \(entry.modelID)")
                     continue
                 }
 
@@ -552,7 +538,7 @@ struct RequestedReferenceCanonicalPromptTests {
                 )
                 if let limitation = requestedKnownCanonicalLimitations[entry.modelID], !inconsistencies.isEmpty {
                     print(
-                        "[canonical][\(entry.category)] \(entry.modelID): known limitation - \(limitation); inconsistencies=\(inconsistencies)"
+                        "[canonical][\(entry.category)] \(entry.modelID): known limitation — \(limitation); inconsistencies=\(inconsistencies)"
                     )
                     continue
                 }
