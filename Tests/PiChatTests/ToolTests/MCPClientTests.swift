@@ -4,7 +4,7 @@ import Testing
 
 // MARK: - Mock URLProtocol
 
-private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
+final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var responses: [(HTTPURLResponse, Data)] = []
     private static let lock = NSLock()
 
@@ -37,24 +37,24 @@ private final class MockURLProtocol: URLProtocol, @unchecked Sendable {
 
 // MARK: - Helpers
 
-private func mockSession() -> URLSession {
+func mockSession() -> URLSession {
     let config = URLSessionConfiguration.ephemeral
     config.protocolClasses = [MockURLProtocol.self]
     return URLSession(configuration: config)
 }
 
-private func makeHTTP(_ status: Int = 200) -> HTTPURLResponse {
-    HTTPURLResponse(url: URL(string: "http://test.mcp")!, statusCode: status, httpVersion: nil, headerFields: nil)!
+func makeHTTP(_ status: Int = 200, url: URL = URL(string: "http://test.mcp")!) -> HTTPURLResponse {
+    HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
 }
 
-private func jsonData(_ value: Any) -> Data {
+func jsonData(_ value: Any) -> Data {
     // swiftlint:disable:next force_try
     try! JSONSerialization.data(withJSONObject: value)
 }
 
 // Enqueues the three responses MCPClient.fetchTools() needs:
 // initialize → notification → tools/list
-private func enqueueFetchTools(tools: [[String: Any]]) {
+func enqueueFetchTools(tools: [[String: Any]]) {
     MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
     MockURLProtocol.enqueue(makeHTTP(), Data()) // notification ACK (ignored)
     MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": tools]]))

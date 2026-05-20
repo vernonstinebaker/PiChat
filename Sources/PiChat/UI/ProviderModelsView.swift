@@ -3,13 +3,14 @@ import SwiftUI
 
 struct ProviderModelsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
     let profile: ProviderProfile
     let authToken: String?
 
     @State private var catalog: ModelCatalog?
     @State private var isLoading = false
     @State private var loadError: String?
-    @State private var showLocal = true
+    @State private var showLocal = false // default remote until catalog loads
 
     private var localModels: [String] {
         catalog?.local ?? []
@@ -19,15 +20,21 @@ struct ProviderModelsView: View {
         catalog?.remote ?? []
     }
 
+    private var hasLocal: Bool {
+        !localModels.isEmpty
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Source", selection: $showLocal) {
-                Text("Local (\(localModels.count))").tag(true)
-                Text("Remote (\(remoteModels.count))").tag(false)
+            if hasLocal {
+                Picker("Source", selection: $showLocal) {
+                    Text("Local (\(localModels.count))").tag(true)
+                    Text("Remote (\(remoteModels.count))").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
 
             if isLoading {
                 Spacer()
@@ -65,6 +72,19 @@ struct ProviderModelsView: View {
             }
         }
         .navigationTitle(profile.name)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    dismiss()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.left")
+                        Text("Providers")
+                    }
+                }
+            }
+        }
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
     }
@@ -78,6 +98,10 @@ struct ProviderModelsView: View {
         loadError = nil
         do {
             catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: authToken)
+            // Auto-select local only if local models exist
+            if localModels.isEmpty {
+                showLocal = false
+            }
         } catch {
             loadError = error.localizedDescription
         }
@@ -85,13 +109,7 @@ struct ProviderModelsView: View {
     }
 
     private func setCurrentModel(_ modelID: String) {
-        if let session = appState.selectedSession {
-            session.selectedModel = modelID
-            // Invalidate cached view model so it's rebuilt with the new model on next use
-            appState.agentViewModels.removeValue(forKey: session.id)
-        }
-        appState.modelName = modelID
-        UserDefaults.standard.set(modelID, forKey: "lastSelectedModel")
+        appState.selectModel(modelID)
     }
 }
 
