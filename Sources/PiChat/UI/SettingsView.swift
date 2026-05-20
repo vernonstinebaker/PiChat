@@ -69,8 +69,17 @@ struct SettingsView: View {
                 .listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
             } detail: {
-                paneContent(for: selectedPane ?? .providers)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                NavigationStack {
+                    paneContent(for: selectedPane ?? .providers)
+                        .navigationDestination(for: ProviderProfile.self) { profile in
+                            ProviderModelsView(
+                                profile: profile,
+                                authToken: appState.authToken(for: profile.id)
+                            )
+                            .environment(appState)
+                        }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .navigationSplitViewStyle(.balanced)
             .frame(minWidth: 660, minHeight: 440)
@@ -240,10 +249,13 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(appState.providerProfiles) { profile in
-                    ProviderCard(
-                        profile: profile,
-                        hasToken: appState.authToken(for: profile.id) != nil
-                    )
+                    NavigationLink(value: profile) {
+                        ProviderCard(
+                            profile: profile,
+                            hasToken: appState.authToken(for: profile.id) != nil
+                        )
+                    }
+                    .buttonStyle(.plain)
                     .onTapGesture(count: 2) { editProvider(profile) }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         if appState.providerProfiles.count > 1 {
