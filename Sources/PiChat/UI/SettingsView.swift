@@ -64,14 +64,8 @@ struct SettingsView: View {
         #if os(macOS)
             NavigationSplitView {
                 List(SettingsPane.allCases, id: \.self, selection: $selectedPane) { pane in
-                    Group {
-                        if pane == .mcp {
-                            Label(pane.rawValue, systemImage: pane.icon)
-                                .accessibilityIdentifier("settings.sidebar.mcp")
-                        } else {
-                            Label(pane.rawValue, systemImage: pane.icon)
-                        }
-                    }
+                    Label(pane.rawValue, systemImage: pane.icon)
+                        .accessibilityIdentifier("settings.sidebar.\(pane.rawValue.lowercased())")
                 }
                 .listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
@@ -312,23 +306,20 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(appState.mcpServers) { server in
-                    Button {
-                        mcpEditor = server
-                    } label: {
-                        MCPServerRow(
-                            server: server,
-                            onTest: {
-                                do {
-                                    let result = try await appState.validateMCPServer(server)
-                                    appState.mcpToolCache[server.id] = result
-                                    return true
-                                } catch {
-                                    return false
-                                }
+                    MCPServerRow(
+                        server: server,
+                        onTest: {
+                            do {
+                                let result = try await appState.validateMCPServer(server)
+                                appState.mcpToolCache[server.id] = result
+                                return true
+                            } catch {
+                                return false
                             }
-                        )
-                    }
-                    .buttonStyle(.plain)
+                        }
+                    )
+                    .contentShape(Rectangle())
+                    .onTapGesture { mcpEditor = server }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) { appState.deleteMCPServer(server.id) }
                             label: { Label("Delete", systemImage: "trash") }
