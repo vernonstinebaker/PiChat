@@ -330,10 +330,10 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(nameField.waitForExistence(timeout: 5))
         clearAndType(nameField, text: "Test Server")
 
-        // Fill URL for HTTP transport (default)
-        let urlField = app.textFields["settings.mcp.url"]
-        XCTAssertTrue(urlField.waitForExistence(timeout: 5))
-        clearAndType(urlField, text: "http://localhost:8080/mcp")
+        // Fill command for stdio transport (default)
+        let commandField = app.textFields["settings.mcp.command"]
+        XCTAssertTrue(commandField.waitForExistence(timeout: 5))
+        clearAndType(commandField, text: "~/bin/my-mcp-server")
 
         let saveButton = app.buttons["settings.mcp.save"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 2))
@@ -360,13 +360,22 @@ final class ChatViewUITests: XCTestCase {
     // MARK: - Helpers
 
     private func navigateToMCPPane() {
-        // macOS NavigationSplitView sidebar — click via accessibility identifier
-        let mcp = app.descendants(matching: .any).matching(identifier: "settings.sidebar.mcp").firstMatch
-        if mcp.waitForExistence(timeout: 5) {
-            mcp.click()
-            // Brief pause for navigation
-            let deadline = Date().addingTimeInterval(0.5)
-            while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        let xcApp = app!
+        let strategies: [(XCUIApplication) -> XCUIElement?] = [
+            { app in app.buttons.matching(identifier: "settings.sidebar.mcp").firstMatch },
+            { app in app.staticTexts.matching(identifier: "settings.sidebar.mcp").firstMatch },
+            { app in app.buttons["MCP"].firstMatch },
+            { app in app.staticTexts["MCP"].firstMatch },
+            { app in app.staticTexts["MCP Servers"].firstMatch }
+        ]
+        for strategy in strategies {
+            if let el = strategy(xcApp), el.waitForExistence(timeout: 1) {
+                el.click()
+                let deadline = Date().addingTimeInterval(0.5)
+                while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+                return
+            }
         }
+        XCTFail("Could not find MCP sidebar item using any strategy")
     }
 }
