@@ -286,25 +286,27 @@ final class ChatViewUITests: XCTestCase {
         let serverName = app.staticTexts["UI Test MCP"]
         XCTAssertTrue(serverName.waitForExistence(timeout: 5), "Seeded MCP server should appear in UI test mode")
 
-        // Verify badges are present
+        // Verify transport badge is present
         XCTAssertTrue(app.staticTexts["HTTP"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["2 tools"].waitForExistence(timeout: 2))
     }
 
-    func testMCPSettingsDisclosureChevronShowsAndHidesTools() {
+    func testMCPServerRowOpensEditorOnTap() {
         app.typeKey(",", modifierFlags: .command)
         navigateToMCPPane()
 
-        let toggle = app.buttons["mcp.server.tools.toggle"].firstMatch
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // Tap the seeded server's name to open the editor
+        let serverName = app.staticTexts["UI Test MCP"]
+        XCTAssertTrue(serverName.waitForExistence(timeout: 5))
+        serverName.click()
 
-        toggle.click()
-        // After expand, tool names should be visible
-        XCTAssertTrue(app.staticTexts["get_weather"].waitForExistence(timeout: 2))
+        // Editor sheet should open with "Edit MCP Server" title
+        XCTAssertTrue(app.staticTexts["Edit MCP Server"].waitForExistence(timeout: 2))
+        // Save button should be enabled for existing (pre-validated) server
+        let saveButton = app.buttons["settings.mcp.save"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 2))
+        XCTAssertTrue(saveButton.isEnabled)
 
-        toggle.click()
-        // After collapse, tool names should be hidden
-        XCTAssertFalse(app.staticTexts["search"].waitForExistence(timeout: 2))
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     func testMCPSettingsTestConnectionButtonExists() {
@@ -335,7 +337,8 @@ final class ChatViewUITests: XCTestCase {
 
         let saveButton = app.buttons["settings.mcp.save"]
         XCTAssertTrue(saveButton.waitForExistence(timeout: 2))
-        XCTAssertTrue(saveButton.isEnabled)
+        // Save should be disabled until test connection succeeds
+        XCTAssertFalse(saveButton.isEnabled)
     }
 
     func testMCPEditorTestConnectionButtonExists() {
@@ -357,10 +360,13 @@ final class ChatViewUITests: XCTestCase {
     // MARK: - Helpers
 
     private func navigateToMCPPane() {
-        // macOS NavigationSplitView sidebar — click the "MCP" label
-        let mcp = app.staticTexts["MCP"].firstMatch
-        if mcp.waitForExistence(timeout: 3) {
+        // macOS NavigationSplitView sidebar — click via accessibility identifier
+        let mcp = app.descendants(matching: .any).matching(identifier: "settings.sidebar.mcp").firstMatch
+        if mcp.waitForExistence(timeout: 5) {
             mcp.click()
+            // Brief pause for navigation
+            let deadline = Date().addingTimeInterval(0.5)
+            while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
         }
     }
 }

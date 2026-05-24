@@ -168,6 +168,7 @@ struct MCPEditorSheet: View {
     @State private var saveError: String?
     @State private var isTesting = false
     @State private var testResult: MCPTestResult?
+    @State private var testSucceeded = false
 
     init(server: MCPServer, onSave: @escaping (MCPServer) -> Void) {
         self.server = server
@@ -189,6 +190,7 @@ struct MCPEditorSheet: View {
             initialValue: server.environment.sorted { $0.key < $1.key }
                 .map { MCPFormEntry(key: $0.key, value: $0.value) }
         )
+        _testSucceeded = State(initialValue: !server.name.isEmpty)
     }
 
     private var isNew: Bool {
@@ -201,6 +203,10 @@ struct MCPEditorSheet: View {
         case .stdio: return !command.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         case .httpSSE: return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+    }
+
+    private var canSave: Bool {
+        isValid && testSucceeded
     }
 
     private var toolPrefixPlaceholder: String {
@@ -422,6 +428,14 @@ struct MCPEditorSheet: View {
                         .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                     }
                 }
+                .onChange(of: name) { _, _ in resetTest() }
+                .onChange(of: transport) { _, _ in resetTest() }
+                .onChange(of: command) { _, _ in resetTest() }
+                .onChange(of: url) { _, _ in resetTest() }
+                .onChange(of: argumentEntries) { _, _ in resetTest() }
+                .onChange(of: envEntries) { _, _ in resetTest() }
+                .onChange(of: headerEntries) { _, _ in resetTest() }
+                .onChange(of: toolPrefix) { _, _ in resetTest() }
                 .padding(24)
             }
             .navigationTitle(isNew ? "Add MCP Server" : "Edit MCP Server")
@@ -437,7 +451,7 @@ struct MCPEditorSheet: View {
                         Button(isNew ? "Add" : "Save") {
                             Task { await saveWithValidation() }
                         }
-                        .disabled(!isValid)
+                        .disabled(!canSave)
                         .accessibilityIdentifier("settings.mcp.save")
                     }
                 }
@@ -485,13 +499,20 @@ struct MCPEditorSheet: View {
             testResult = MCPTestResult(
                 isSuccess: true,
                 message: tools.isEmpty
-                    ? "Connected successfully (no tools reported)"
+                    ? "Connected successfully"
                     : "Connected — \(tools.count) tool(s) found"
             )
+            testSucceeded = true
         } catch {
             testResult = MCPTestResult(isSuccess: false, message: error.localizedDescription)
+            testSucceeded = false
         }
         isTesting = false
+    }
+
+    private func resetTest() {
+        testResult = nil
+        testSucceeded = false
     }
 
     private func saveWithValidation() async {
@@ -518,7 +539,7 @@ private struct MCPTestResult {
 
 // MARK: - Private form helpers
 
-private struct MCPFormEntry: Identifiable {
+private struct MCPFormEntry: Identifiable, Equatable {
     var id = UUID()
     var key: String
     var value: String
