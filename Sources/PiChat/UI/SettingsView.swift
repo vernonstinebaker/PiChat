@@ -64,7 +64,14 @@ struct SettingsView: View {
         #if os(macOS)
             NavigationSplitView {
                 List(SettingsPane.allCases, id: \.self, selection: $selectedPane) { pane in
-                    Label(pane.rawValue, systemImage: pane.icon)
+                    Group {
+                        if pane == .mcp {
+                            Label(pane.rawValue, systemImage: pane.icon)
+                                .accessibilityIdentifier("settings.sidebar.mcp")
+                        } else {
+                            Label(pane.rawValue, systemImage: pane.icon)
+                        }
+                    }
                 }
                 .listStyle(.sidebar)
                 .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
@@ -305,24 +312,23 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(appState.mcpServers) { server in
-                    MCPServerRow(
-                        server: server,
-                        tools: appState.mcpToolCache[server.id] ?? [],
-                        onToggle: {
-                            var updated = server
-                            updated.enabled.toggle()
-                            appState.saveMCPServer(updated)
-                        },
-                        onTest: {
-                            do {
-                                let result = try await appState.validateMCPServer(server)
-                                appState.mcpToolCache[server.id] = result
-                                return true
-                            } catch {
-                                return false
+                    Button {
+                        mcpEditor = server
+                    } label: {
+                        MCPServerRow(
+                            server: server,
+                            onTest: {
+                                do {
+                                    let result = try await appState.validateMCPServer(server)
+                                    appState.mcpToolCache[server.id] = result
+                                    return true
+                                } catch {
+                                    return false
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                    .buttonStyle(.plain)
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) { appState.deleteMCPServer(server.id) }
                             label: { Label("Delete", systemImage: "trash") }
@@ -471,11 +477,8 @@ private struct ProviderCard: View {
 
 private struct MCPServerRow: View {
     let server: MCPServer
-    let tools: [MCPToolInfo]
-    let onToggle: () -> Void
     let onTest: () async -> Bool?
 
-    @State private var expanded = false
     @State private var testing = false
     @State private var liveStatus: Bool?
 
@@ -485,110 +488,58 @@ private struct MCPServerRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+        HStack(spacing: 12) {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                    .font(.headline)
+                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                    .frame(width: 36, height: 36)
+                    .background(
+                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 10)
+                    )
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 9, height: 9)
+                    .shadow(
+                        color: statusColor.opacity(0.5),
+                        radius: statusColor == .green ? 3 : 0
+                    )
+                    .offset(x: 4, y: -4)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(server.name)
                         .font(.headline)
-                        .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
-                        .frame(width: 36, height: 36)
-                        .background(
-                            (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
-                            in: RoundedRectangle(cornerRadius: 10)
-                        )
-                    Circle()
-                        .fill(statusColor)
-                        .frame(width: 9, height: 9)
-                        .shadow(
-                            color: statusColor.opacity(0.5),
-                            radius: statusColor == .green ? 3 : 0
-                        )
-                        .offset(x: 4, y: -4)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(server.name)
-                            .font(.headline)
-                        SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
-                        if !server.enabled {
-                            SettingsBadge(text: "Disabled")
-                        }
-                        if !tools.isEmpty {
-                            SettingsBadge(text: "\(tools.count) tools")
-                                .foregroundStyle(Color.accentColor)
-                        }
+                    SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                    if !server.enabled {
+                        SettingsBadge(text: "Disabled")
                     }
-                    Text(server.detailText)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
                 }
-
-                Spacer()
-
-                Button {
-                    testing = true
-                    Task {
-                        liveStatus = await onTest()
-                        testing = false
-                    }
-                } label: {
-                    Image(systemName: testing ? "arrow.triangle.2.circlepath" : "bolt")
-                        .font(.caption)
-                }
-                .buttonStyle(.plain)
-                .disabled(testing)
-                .accessibilityIdentifier("mcp.server.test")
-
-                if !tools.isEmpty {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
-                    } label: {
-                        Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                            .font(.caption.bold())
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(expanded ? "Collapse tools" : "Expand tools")
-                    .accessibilityIdentifier("mcp.server.tools.toggle")
-                }
-
-                Toggle(
-                    "",
-                    isOn: Binding(get: { server.enabled }, set: { _ in onToggle() })
-                )
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.small)
+                Text(server.detailText)
+                    .font(.footnote.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
             }
-            .padding(.vertical, 4)
 
-            if expanded, !tools.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Divider().padding(.vertical, 6)
-                    ForEach(tools, id: \.name) { tool in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tool.name)
-                                .font(.caption.monospaced())
-                                .fontWeight(.semibold)
-                            if !tool.description.isEmpty {
-                                Text(tool.description)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(2)
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .padding(.leading, 48)
-                        if tool.name != tools.last?.name {
-                            Divider().padding(.leading, 48)
-                        }
-                    }
+            Spacer()
+
+            Button {
+                testing = true
+                Task {
+                    liveStatus = await onTest()
+                    testing = false
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            } label: {
+                Image(systemName: testing ? "arrow.triangle.2.circlepath" : "bolt")
+                    .font(.caption)
             }
+            .buttonStyle(.plain)
+            .disabled(testing)
+            .accessibilityIdentifier("mcp.server.test")
         }
+        .padding(.vertical, 4)
     }
 }
 
