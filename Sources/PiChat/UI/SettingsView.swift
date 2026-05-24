@@ -312,6 +312,15 @@ struct SettingsView: View {
                             var updated = server
                             updated.enabled.toggle()
                             appState.saveMCPServer(updated)
+                        },
+                        onTest: {
+                            do {
+                                let result = try await appState.validateMCPServer(server)
+                                appState.mcpToolCache[server.id] = result
+                                return true
+                            } catch {
+                                return false
+                            }
                         }
                     )
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -464,8 +473,16 @@ private struct MCPServerRow: View {
     let server: MCPServer
     let tools: [MCPToolInfo]
     let onToggle: () -> Void
+    let onTest: () async -> Bool?
 
     @State private var expanded = false
+    @State private var testing = false
+    @State private var liveStatus: Bool?
+
+    private var statusColor: Color {
+        if let live = liveStatus { return live ? .green : .red }
+        return server.enabled ? .green : .red
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -480,11 +497,11 @@ private struct MCPServerRow: View {
                             in: RoundedRectangle(cornerRadius: 10)
                         )
                     Circle()
-                        .fill(server.enabled ? Color.green : Color.red)
+                        .fill(statusColor)
                         .frame(width: 9, height: 9)
                         .shadow(
-                            color: (server.enabled ? Color.green : Color.red).opacity(0.5),
-                            radius: server.enabled ? 3 : 0
+                            color: statusColor.opacity(0.5),
+                            radius: statusColor == .green ? 3 : 0
                         )
                         .offset(x: 4, y: -4)
                 }
@@ -510,6 +527,20 @@ private struct MCPServerRow: View {
 
                 Spacer()
 
+                Button {
+                    testing = true
+                    Task {
+                        liveStatus = await onTest()
+                        testing = false
+                    }
+                } label: {
+                    Image(systemName: testing ? "arrow.triangle.2.circlepath" : "bolt")
+                        .font(.caption)
+                }
+                .buttonStyle(.plain)
+                .disabled(testing)
+                .accessibilityIdentifier("mcp.server.test")
+
                 if !tools.isEmpty {
                     Button {
                         withAnimation(.easeInOut(duration: 0.18)) { expanded.toggle() }
@@ -520,6 +551,7 @@ private struct MCPServerRow: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(expanded ? "Collapse tools" : "Expand tools")
+                    .accessibilityIdentifier("mcp.server.tools.toggle")
                 }
 
                 Toggle(

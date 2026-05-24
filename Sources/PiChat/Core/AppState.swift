@@ -34,6 +34,28 @@ public final class AppState {
             if lastModel.isEmpty {
                 UserDefaults.standard.set(modelName, forKey: "lastSelectedModel")
             }
+            if mcpServers.isEmpty {
+                let seedServer = MCPServer(
+                    id: "ui-test-mcp-server",
+                    name: "UI Test MCP",
+                    transport: .httpSSE,
+                    enabled: true,
+                    url: "http://127.0.0.1:9999/mcp"
+                )
+                mcpServers = [seedServer]
+                mcpToolCache["ui-test-mcp-server"] = [
+                    MCPToolInfo(
+                        name: "get_weather",
+                        description: "Get the weather",
+                        inputSchema: ["type": .string("object")]
+                    ),
+                    MCPToolInfo(
+                        name: "search",
+                        description: "Search the knowledge base",
+                        inputSchema: ["type": .string("object")]
+                    )
+                ]
+            }
         }
         let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
@@ -129,129 +151,6 @@ public final class AppState {
         )
         viewModel.projectPath = projectFolderURL?.path
         return viewModel.configuredForLifecycle(in: self)
-    }
-
-    public func syncSession(_ session: AgentSession, from viewModel: AgentViewModel) {
-        session.selectedModel = viewModel.modelID
-        session.selectedProviderID = viewModel.providerProfileID
-        if !viewModel.providerProfileID.isEmpty {
-            selectedProviderProfileID = viewModel.providerProfileID
-            lastUsedProviderProfileID = viewModel.providerProfileID
-        }
-        session.messages = viewModel.messages.map(ChatMessage.init)
-        if
-            let firstUserMessage = session.messages.first(where: { $0.role == "user" }),
-            session.title == "New Session" || session.title == "Default"
-        {
-            session.title = String(firstUserMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        saveSession(session)
-    }
-
-    public func resolvedModelID(for session: AgentSession) -> String {
-        if !session.selectedModel.isEmpty {
-            return session.selectedModel
-        }
-        if !modelName.isEmpty {
-            return modelName
-        }
-        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
-        if !lastModel.isEmpty {
-            session.selectedModel = lastModel
-        }
-        return lastModel
-    }
-
-    public var hasModelName: Bool {
-        let stored = modelName
-        if !stored.isEmpty { return true }
-        if let last = UserDefaults.standard.string(forKey: "lastSelectedModel"), !last.isEmpty {
-            modelName = last
-            return true
-        }
-        return false
-    }
-
-    private func sessionPersistenceDir() -> URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    public func isSessionStreaming(_ session: AgentSession) -> Bool {
-        agentViewModels[session.id]?.isStreaming ?? false
-    }
-
-    public func evictFinishedViewModel(for sessionID: UUID) {
-        guard sessions.first(where: { $0.id == sessionID })?.id != selectedSession?.id else { return }
-        agentViewModels.removeValue(forKey: sessionID)
-    }
-
-    public func selectModel(_ modelID: String) {
-        if let session = selectedSession {
-            session.selectedModel = modelID
-            agentViewModels.removeValue(forKey: session.id)
-        }
-        modelName = modelID
-        UserDefaults.standard.set(modelID, forKey: "lastSelectedModel")
-    }
-
-    public func saveSettings() {
-        if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
-            UserDefaults.standard.set(encodedProfiles, forKey: "providerProfiles")
-        }
-        if let data = try? JSONEncoder().encode(mcpServers) {
-            UserDefaults.standard.set(data, forKey: "mcpServers")
-        }
-        UserDefaults.standard.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
-        UserDefaults.standard.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
-        UserDefaults.standard.set(providerBaseURL, forKey: "providerBaseURL")
-        UserDefaults.standard.set(modelName, forKey: "modelName")
-        UserDefaults.standard.set(temperature, forKey: "temperature")
-        UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
-        UserDefaults.standard.set(requestTimeout, forKey: "requestTimeout")
-        UserDefaults.standard.set(projectFolderURL?.path, forKey: "projectFolderPath")
-    }
-
-    private func loadSettings() {
-        providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
-        if
-            let data = UserDefaults.standard.data(forKey: "providerProfiles"),
-            let decoded = try? JSONDecoder().decode([ProviderProfile].self, from: data),
-            !decoded.isEmpty
-        {
-            providerProfiles = decoded
-        } else {
-            providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
-        }
-        selectedProviderProfileID = UserDefaults.standard.string(forKey: "selectedProviderProfileID")
-            ?? providerProfiles.first?.id ?? ""
-        lastUsedProviderProfileID = UserDefaults.standard.string(forKey: "lastUsedProviderProfileID")
-            ?? selectedProviderProfileID
-        modelName = UserDefaults.standard.string(forKey: "modelName") ?? ""
-        temperature = UserDefaults.standard.double(forKey: "temperature")
-        if temperature == 0 { temperature = 0.7 }
-        maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
-        if maxTokens == 0 { maxTokens = 8192 }
-        requestTimeout = UserDefaults.standard.double(forKey: "requestTimeout")
-        if requestTimeout == 0 { requestTimeout = 120.0 }
-        if
-            let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
-            !projectFolderPath.isEmpty
-        {
-            projectFolderURL = URL(fileURLWithPath: projectFolderPath)
-        }
-        loadSessions()
-        normalizeProviderSelection()
-        if
-            let data = UserDefaults.standard.data(forKey: "mcpServers"),
-            let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
-        {
-            mcpServers = decoded
-        }
     }
 
     public func authToken(for providerID: String) -> String? {
@@ -590,9 +489,136 @@ public extension AppState {
     }
 }
 
-// MARK: - Session Persistence (private)
+// MARK: - Session Management
 
-private extension AppState {
+public extension AppState {
+    func syncSession(_ session: AgentSession, from viewModel: AgentViewModel) {
+        session.selectedModel = viewModel.modelID
+        session.selectedProviderID = viewModel.providerProfileID
+        if !viewModel.providerProfileID.isEmpty {
+            selectedProviderProfileID = viewModel.providerProfileID
+            lastUsedProviderProfileID = viewModel.providerProfileID
+        }
+        session.messages = viewModel.messages.map(ChatMessage.init)
+        if
+            let firstUserMessage = session.messages.first(where: { $0.role == "user" }),
+            session.title == "New Session" || session.title == "Default"
+        {
+            session.title = String(firstUserMessage.content.prefix(40)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        saveSession(session)
+    }
+
+    func resolvedModelID(for session: AgentSession) -> String {
+        if !session.selectedModel.isEmpty {
+            return session.selectedModel
+        }
+        if !modelName.isEmpty {
+            return modelName
+        }
+        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
+        if !lastModel.isEmpty {
+            session.selectedModel = lastModel
+        }
+        return lastModel
+    }
+
+    var hasModelName: Bool {
+        let stored = modelName
+        if !stored.isEmpty { return true }
+        if let last = UserDefaults.standard.string(forKey: "lastSelectedModel"), !last.isEmpty {
+            modelName = last
+            return true
+        }
+        return false
+    }
+
+    func isSessionStreaming(_ session: AgentSession) -> Bool {
+        agentViewModels[session.id]?.isStreaming ?? false
+    }
+
+    func evictFinishedViewModel(for sessionID: UUID) {
+        guard sessions.first(where: { $0.id == sessionID })?.id != selectedSession?.id else { return }
+        agentViewModels.removeValue(forKey: sessionID)
+    }
+
+    func selectModel(_ modelID: String) {
+        if let session = selectedSession {
+            session.selectedModel = modelID
+            agentViewModels.removeValue(forKey: session.id)
+        }
+        modelName = modelID
+        UserDefaults.standard.set(modelID, forKey: "lastSelectedModel")
+    }
+}
+
+// MARK: - Session Persistence
+
+extension AppState {
+    func sessionPersistenceDir() -> URL {
+        let appSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first ?? FileManager.default.temporaryDirectory
+        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    public func saveSettings() {
+        if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
+            UserDefaults.standard.set(encodedProfiles, forKey: "providerProfiles")
+        }
+        if let data = try? JSONEncoder().encode(mcpServers) {
+            UserDefaults.standard.set(data, forKey: "mcpServers")
+        }
+        UserDefaults.standard.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
+        UserDefaults.standard.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
+        UserDefaults.standard.set(providerBaseURL, forKey: "providerBaseURL")
+        UserDefaults.standard.set(modelName, forKey: "modelName")
+        UserDefaults.standard.set(temperature, forKey: "temperature")
+        UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
+        UserDefaults.standard.set(requestTimeout, forKey: "requestTimeout")
+        UserDefaults.standard.set(projectFolderURL?.path, forKey: "projectFolderPath")
+    }
+
+    func loadSettings() {
+        providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
+        if
+            let data = UserDefaults.standard.data(forKey: "providerProfiles"),
+            let decoded = try? JSONDecoder().decode([ProviderProfile].self, from: data),
+            !decoded.isEmpty
+        {
+            providerProfiles = decoded
+        } else {
+            providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
+        }
+        selectedProviderProfileID = UserDefaults.standard.string(forKey: "selectedProviderProfileID")
+            ?? providerProfiles.first?.id ?? ""
+        lastUsedProviderProfileID = UserDefaults.standard.string(forKey: "lastUsedProviderProfileID")
+            ?? selectedProviderProfileID
+        modelName = UserDefaults.standard.string(forKey: "modelName") ?? ""
+        temperature = UserDefaults.standard.double(forKey: "temperature")
+        if temperature == 0 { temperature = 0.7 }
+        maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
+        if maxTokens == 0 { maxTokens = 8192 }
+        requestTimeout = UserDefaults.standard.double(forKey: "requestTimeout")
+        if requestTimeout == 0 { requestTimeout = 120.0 }
+        if
+            let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
+            !projectFolderPath.isEmpty
+        {
+            projectFolderURL = URL(fileURLWithPath: projectFolderPath)
+        }
+        loadSessions()
+        normalizeProviderSelection()
+        if
+            let data = UserDefaults.standard.data(forKey: "mcpServers"),
+            let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
+        {
+            mcpServers = decoded
+        }
+    }
+
     func saveSession(_ session: AgentSession) {
         session.updatedAt = Date()
         SessionStore.save(session.snapshot())
