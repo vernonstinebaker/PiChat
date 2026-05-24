@@ -278,4 +278,89 @@ final class ChatViewUITests: XCTestCase {
     func testSendButtonExists() {
         XCTAssertTrue(app.buttons["chat.send"].waitForExistence(timeout: 5))
     }
+
+    func testMCPSettingsShowsSeededServer() {
+        app.typeKey(",", modifierFlags: .command)
+        navigateToMCPPane()
+
+        let serverName = app.staticTexts["UI Test MCP"]
+        XCTAssertTrue(serverName.waitForExistence(timeout: 5), "Seeded MCP server should appear in UI test mode")
+
+        // Verify badges are present
+        XCTAssertTrue(app.staticTexts["HTTP"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["2 tools"].waitForExistence(timeout: 2))
+    }
+
+    func testMCPSettingsDisclosureChevronShowsAndHidesTools() {
+        app.typeKey(",", modifierFlags: .command)
+        navigateToMCPPane()
+
+        let toggle = app.buttons["mcp.server.tools.toggle"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+
+        toggle.click()
+        // After expand, tool names should be visible
+        XCTAssertTrue(app.staticTexts["get_weather"].waitForExistence(timeout: 2))
+
+        toggle.click()
+        // After collapse, tool names should be hidden
+        XCTAssertFalse(app.staticTexts["search"].waitForExistence(timeout: 2))
+    }
+
+    func testMCPSettingsTestConnectionButtonExists() {
+        app.typeKey(",", modifierFlags: .command)
+        navigateToMCPPane()
+
+        let testButton = app.buttons["mcp.server.test"].firstMatch
+        XCTAssertTrue(testButton.waitForExistence(timeout: 5))
+        XCTAssertFalse(testButton.isEnabled == false) // should be enabled since server exists
+    }
+
+    func testMCPEditorCanAddServer() {
+        app.typeKey(",", modifierFlags: .command)
+        navigateToMCPPane()
+
+        let addButton = app.buttons["settings.mcp.new"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.click()
+
+        let nameField = app.textFields["settings.mcp.name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        clearAndType(nameField, text: "Test Server")
+
+        // Fill URL for HTTP transport (default)
+        let urlField = app.textFields["settings.mcp.url"]
+        XCTAssertTrue(urlField.waitForExistence(timeout: 5))
+        clearAndType(urlField, text: "http://localhost:8080/mcp")
+
+        let saveButton = app.buttons["settings.mcp.save"]
+        XCTAssertTrue(saveButton.waitForExistence(timeout: 2))
+        XCTAssertTrue(saveButton.isEnabled)
+    }
+
+    func testMCPEditorTestConnectionButtonExists() {
+        app.typeKey(",", modifierFlags: .command)
+        navigateToMCPPane()
+
+        let addButton = app.buttons["settings.mcp.new"]
+        XCTAssertTrue(addButton.waitForExistence(timeout: 5))
+        addButton.click()
+
+        let nameField = app.textFields["settings.mcp.name"]
+        XCTAssertTrue(nameField.waitForExistence(timeout: 5))
+        clearAndType(nameField, text: "Test Connection Server")
+
+        let testButton = app.buttons["settings.mcp.test"]
+        XCTAssertTrue(testButton.waitForExistence(timeout: 2))
+    }
+
+    // MARK: - Helpers
+
+    private func navigateToMCPPane() {
+        // macOS NavigationSplitView sidebar — click the "MCP" label
+        let mcp = app.staticTexts["MCP"].firstMatch
+        if mcp.waitForExistence(timeout: 3) {
+            mcp.click()
+        }
+    }
 }

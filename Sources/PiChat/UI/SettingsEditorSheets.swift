@@ -166,6 +166,8 @@ struct MCPEditorSheet: View {
     // state
     @State private var isSaving = false
     @State private var saveError: String?
+    @State private var isTesting = false
+    @State private var testResult: MCPTestResult?
 
     init(server: MCPServer, onSave: @escaping (MCPServer) -> Void) {
         self.server = server
@@ -363,6 +365,50 @@ struct MCPEditorSheet: View {
                         }
                     }
 
+                    // Test Connection button
+                    MCPDivider()
+
+                    MCPSubsection(label: "Connection Test") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Button {
+                                isTesting = true
+                                testResult = nil
+                                Task { await testConnection() }
+                            } label: {
+                                if isTesting {
+                                    HStack(spacing: 8) {
+                                        ProgressView().controlSize(.small)
+                                        Text("Testing…")
+                                    }
+                                } else {
+                                    Label("Test Connection", systemImage: "bolt")
+                                }
+                            }
+                            .disabled(!isValid || isTesting)
+                            .accessibilityIdentifier("settings.mcp.test")
+
+                            if let result = testResult {
+                                HStack(spacing: 8) {
+                                    Image(
+                                        systemName: result.isSuccess
+                                            ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                                    )
+                                    .foregroundStyle(result.isSuccess ? .green : .red)
+                                    Text(result.message)
+                                        .font(.footnote)
+                                        .foregroundStyle(result.isSuccess ? .green : .red)
+                                }
+                                .padding(12)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    (result.isSuccess ? Color.green : Color.red).opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: 10)
+                                )
+                                .accessibilityIdentifier("settings.mcp.test.result")
+                            }
+                        }
+                    }
+
                     if let error = saveError {
                         HStack(spacing: 8) {
                             Image(systemName: "exclamationmark.triangle.fill")
@@ -432,6 +478,22 @@ struct MCPEditorSheet: View {
         )
     }
 
+    private func testConnection() async {
+        let candidate = buildServer()
+        do {
+            let tools = try await appState.validateMCPServer(candidate)
+            testResult = MCPTestResult(
+                isSuccess: true,
+                message: tools.isEmpty
+                    ? "Connected successfully (no tools reported)"
+                    : "Connected — \(tools.count) tool(s) found"
+            )
+        } catch {
+            testResult = MCPTestResult(isSuccess: false, message: error.localizedDescription)
+        }
+        isTesting = false
+    }
+
     private func saveWithValidation() async {
         isSaving = true
         saveError = nil
@@ -445,6 +507,13 @@ struct MCPEditorSheet: View {
         }
         isSaving = false
     }
+}
+
+// MARK: - Test Result
+
+private struct MCPTestResult {
+    let isSuccess: Bool
+    let message: String
 }
 
 // MARK: - Private form helpers
