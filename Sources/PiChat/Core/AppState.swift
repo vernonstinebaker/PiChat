@@ -1,5 +1,11 @@
 import Foundation
 
+public enum MCPServerHealthState: Sendable, Equatable {
+    case unknown
+    case healthy
+    case unhealthy
+}
+
 @MainActor
 @Observable
 public final class AppState {
@@ -19,6 +25,9 @@ public final class AppState {
     public var mcpServers: [MCPServer] = []
     public var mcpActiveTools: [any Tool] = []
     public var mcpToolCache: [String: [MCPToolInfo]] = [:]
+    public var mcpServerHealth: [String: MCPServerHealthState] = [:]
+    public var mcpToolRevision: Int = 0
+    public var uiTestMCPDiagnostics: String = ""
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
@@ -27,35 +36,7 @@ public final class AppState {
         self.credentialStore = credentialStore
         loadSettings()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
-            if modelName.isEmpty {
-                modelName = "ui-test-model"
-            }
-            let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
-            if lastModel.isEmpty {
-                UserDefaults.standard.set(modelName, forKey: "lastSelectedModel")
-            }
-            if mcpServers.isEmpty {
-                let seedServer = MCPServer(
-                    id: "ui-test-mcp-server",
-                    name: "UI Test MCP",
-                    transport: .httpSSE,
-                    enabled: true,
-                    url: "http://127.0.0.1:9999/mcp"
-                )
-                mcpServers = [seedServer]
-                mcpToolCache["ui-test-mcp-server"] = [
-                    MCPToolInfo(
-                        name: "get_weather",
-                        description: "Get the weather",
-                        inputSchema: ["type": .string("object")]
-                    ),
-                    MCPToolInfo(
-                        name: "search",
-                        description: "Search the knowledge base",
-                        inputSchema: ["type": .string("object")]
-                    )
-                ]
-            }
+            configureForUITests()
         }
         let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
@@ -75,7 +56,9 @@ public final class AppState {
             }
         }
         normalizeProviderSelection()
-        Task { await refreshMCPTools() }
+        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
+            Task { await refreshMCPTools() }
+        }
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
@@ -232,29 +215,6 @@ public final class AppState {
         Task { await refreshMCPTools() }
     }
 
-    /// Connects to every enabled HTTP MCP server, fetches its tool list, and stores the result in `mcpActiveTools`.
-    /// stdio servers are skipped — tool spawning is not yet supported.
-    public func refreshMCPTools(session: URLSession = .shared) async {
-        var tools: [any Tool] = []
-        var cache: [String: [MCPToolInfo]] = [:]
-        for server in mcpServers where server.enabled {
-            guard
-                server.transport == .httpSSE,
-                let urlString = server.url,
-                let url = URL(string: urlString) else { continue }
-            let client = MCPClient(url: url, session: session)
-            do {
-                let infos = try await client.fetchTools()
-                tools += infos.map { MCPClientTool(info: $0, client: client) }
-                cache[server.id] = infos
-            } catch {
-                // Skip unreachable / unsupported servers silently
-            }
-        }
-        mcpActiveTools = tools
-        mcpToolCache = cache
-    }
-
     public func currentProviderProfile() -> ProviderProfile? {
         providerProfiles.first(where: { $0.id == selectedProviderProfileID }) ?? providerProfiles.first
     }
@@ -309,14 +269,7 @@ public final class AppState {
         selectedProviderProfileID = providerID
         lastUsedProviderProfileID = providerID
 
-        if let existing = agentViewModels[session.id] {
-            let rebuilt = makeAgentViewModel(for: resolvedModelID(for: session), session: session)
-            rebuilt.restoreSession(id: session.id, messages: existing.messages)
-            rebuilt.temperature = existing.temperature
-            rebuilt.maxTokens = existing.maxTokens
-            rebuilt.systemPrompt = existing.systemPrompt
-            agentViewModels[session.id] = rebuilt
-        }
+        rebuildAgentViewModel(for: session, ifNotStreaming: true)
 
         saveSession(session)
     }
@@ -341,61 +294,6 @@ public final class AppState {
 
         for session in sessions where session.selectedProviderID.isEmpty {
             session.selectedProviderID = defaultProviderIDForNewSession()
-        }
-    }
-}
-
-// MARK: - Validation
-
-public extension AppState {
-    /// Validates that a provider endpoint is reachable and accepts requests.
-    func validateProvider(
-        _ profile: ProviderProfile,
-        authToken: String?,
-        session: URLSession = .shared
-    ) async throws {
-        guard let base = URL(string: profile.baseURL) else {
-            throw ProviderValidationError.invalidURL
-        }
-        let probe = base.appendingPathComponent("models")
-        var request = URLRequest(url: probe)
-        request.timeoutInterval = 8
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let token = authToken, !token.isEmpty {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        }
-        do {
-            let (_, response) = try await session.data(for: request)
-            guard
-                let http = response as? HTTPURLResponse,
-                (200 ... 299).contains(http.statusCode) else
-            {
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                throw ProviderValidationError.badResponse(code)
-            }
-        } catch let error as ProviderValidationError {
-            throw error
-        } catch {
-            throw ProviderValidationError.unreachable(error.localizedDescription)
-        }
-    }
-
-    /// Validates an MCP server.
-    /// - HTTP servers: connects via MCPClient and fetches the tool list.
-    /// - stdio servers: skips HTTP validation and returns an empty tool list.
-    func validateMCPServer(
-        _ server: MCPServer,
-        session: URLSession = .shared
-    ) async throws -> [MCPToolInfo] {
-        switch server.transport {
-        case .stdio:
-            return []
-        case .httpSSE:
-            guard let urlString = server.url, let url = URL(string: urlString) else {
-                throw MCPClientError.invalidResponse
-            }
-            let client = MCPClient(url: url, session: session)
-            return try await client.fetchTools()
         }
     }
 }
@@ -641,6 +539,7 @@ private extension AgentViewModel {
             guard let appState else { return }
             if let session = appState.sessions.first(where: { $0.id == vm.sessionID }) {
                 appState.syncSession(session, from: vm)
+                appState.rebuildAgentViewModel(for: session, ifNotStreaming: true)
             }
             appState.evictFinishedViewModel(for: vm.sessionID)
         }

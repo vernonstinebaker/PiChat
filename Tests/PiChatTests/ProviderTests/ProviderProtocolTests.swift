@@ -233,6 +233,45 @@ struct ProviderProtocolTests {
         #expect(content == "<think>Planning the response")
     }
 
+    @Test func openAICompatibleProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
+        let baseURL = URL(string: "http://mock-host/empty-tool-schema")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        MockSSEURLProtocol.capturedRequestBodies = [:]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAICompatibleProvider(
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        let request = ChatCompletionRequest(
+            model: "test-model",
+            messages: [ChatMessage(role: "user", content: "List my Vikunja projects")],
+            stream: true,
+            tools: [ToolDefinition(name: "vikunja_list_projects", description: "List projects")]
+        )
+
+        for try await _ in provider.stream(request) {}
+
+        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
+        let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
+        let jsonTools = try #require(jsonObject["tools"] as? [[String: Any]])
+        let function = try #require(jsonTools.first?["function"] as? [String: Any])
+        let parameters = try #require(function["parameters"] as? [String: Any])
+
+        #expect(parameters["type"] as? String == "object")
+        #expect((parameters["properties"] as? [String: Any])?.isEmpty == true)
+        #expect((parameters["required"] as? [Any])?.isEmpty == true)
+    }
+
 }
 
 // MARK: - OpenAIProvider: double finish_reason regression test
@@ -351,6 +390,44 @@ struct OpenAIProviderFinishReasonTests {
         #expect(assistantMessage["content"] is NSNull)
         let toolCalls = try #require(assistantMessage["tool_calls"] as? [[String: Any]])
         #expect(toolCalls.count == 1)
+    }
+
+    @Test func openAIProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
+        let baseURL = URL(string: "http://mock-host/openai-empty-tool-schema")!
+        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
+        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        data: {"object":"chat.completion.chunk","id":"test-empty","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """
+        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
+        MockSSEURLProtocol.capturedRequestBodies = [:]
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockSSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        for try await _ in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "List my Vikunja projects"))])],
+            tools: [ToolDefinition(name: "vikunja_list_projects", description: "List projects")],
+            options: StreamOptions()
+        ) {}
+
+        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
+        let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
+        let jsonTools = try #require(jsonObject["tools"] as? [[String: Any]])
+        let function = try #require(jsonTools.first?["function"] as? [String: Any])
+        let parameters = try #require(function["parameters"] as? [String: Any])
+
+        #expect(parameters["type"] as? String == "object")
+        #expect((parameters["properties"] as? [String: Any])?.isEmpty == true)
+        #expect((parameters["required"] as? [Any])?.isEmpty == true)
     }
 
     @Test func toolCallsNotDroppedByTrailingStopChunk() async throws {

@@ -117,10 +117,12 @@ struct AgentTests {
 
         for try await _ in agent.run(input: "Hello") {}
 
-        #expect(provider.capturedMessages.first?.role == .system)
-        #expect(provider.capturedMessages.first?.contentText == "Project context here")
-        #expect(provider.capturedMessages.last?.role == .user)
-        #expect(provider.capturedOptions?.thinkingEnabled == true)
+        let capturedMessages = await provider.capturedMessages
+        let capturedOptions = await provider.capturedOptions
+        #expect(capturedMessages.first?.role == .system)
+        #expect(capturedMessages.first?.contentText == "Project context here")
+        #expect(capturedMessages.last?.role == .user)
+        #expect(capturedOptions?.thinkingEnabled == true)
     }
 
     @Test func agentPreservesStructuredReasoningBlocks() async throws {
@@ -163,6 +165,89 @@ struct AgentTests {
 
         #expect(usageReceived != nil)
         #expect(usageReceived?.totalTokens == 30)
+    }
+
+    @Test func agentFiltersMCPToolsPerTurn() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let registry = ToolRegistry(tools: [
+            ReadTool(),
+            CustomTool(definition: ToolDefinition(
+                name: "weather__get_weather",
+                description: "Get current weather forecast"
+            )) { _ in "sunny" },
+            CustomTool(definition: ToolDefinition(
+                name: "calendar__list_events",
+                description: "List calendar events"
+            )) { _ in "[]" }
+        ])
+        let agent = Agent(provider: provider, tools: registry)
+
+        for try await _ in agent.run(input: "What is the weather in Paris?") {}
+
+        let capturedTools = await provider.capturedTools
+        #expect(capturedTools.contains(where: { $0.name == "read" }))
+        #expect(capturedTools.contains(where: { $0.name == "weather__get_weather" }))
+        #expect(!capturedTools.contains(where: { $0.name == "calendar__list_events" }))
+    }
+
+    @Test func agentIncludesAllServerToolsWhenServerPrefixIsExplicitlyMentioned() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let registry = ToolRegistry(tools: [
+            ReadTool(),
+            CustomTool(definition: ToolDefinition(
+                name: "vikunja__list_projects",
+                description: "List all Vikunja projects"
+            )) { _ in "[]" },
+            CustomTool(definition: ToolDefinition(
+                name: "vikunja__count_tasks",
+                description: "Count Vikunja tasks using a filter"
+            )) { _ in "0" },
+            CustomTool(definition: ToolDefinition(
+                name: "mattermost__search_posts",
+                description: "Search Mattermost posts"
+            )) { _ in "[]" }
+        ])
+        let agent = Agent(provider: provider, tools: registry)
+
+        for try await _ in agent.run(input: "Use Vikunja MCP to determine how many projects we're currently tracking.") {}
+
+        let capturedTools = await provider.capturedTools
+        #expect(capturedTools.contains(where: { $0.name == "read" }))
+        #expect(capturedTools.contains(where: { $0.name == "vikunja__list_projects" }))
+        #expect(capturedTools.contains(where: { $0.name == "vikunja__count_tasks" }))
+        #expect(!capturedTools.contains(where: { $0.name == "mattermost__search_posts" }))
+    }
+
+    @Test func agentIncludesAllServerToolsWhenRecentContextMentionsServerPrefix() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let registry = ToolRegistry(tools: [
+            CustomTool(definition: ToolDefinition(
+                name: "vikunja__list_projects",
+                description: "List all Vikunja projects"
+            )) { _ in "[]" },
+            CustomTool(definition: ToolDefinition(
+                name: "vikunja__count_tasks",
+                description: "Count Vikunja tasks using a filter"
+            )) { _ in "0" },
+            CustomTool(definition: ToolDefinition(
+                name: "mattermost__search_posts",
+                description: "Search Mattermost posts"
+            )) { _ in "[]" }
+        ])
+        let agent = Agent(provider: provider, tools: registry)
+
+        let priorMessages = [
+            Message(role: .user, content: [.text(TextContent(text: "Let's use Vikunja MCP for this."))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Sure."))]),
+            Message(role: .user, content: [.text(TextContent(text: "How many projects are we currently tracking?"))])
+        ]
+
+        for try await _ in agent.run(messages: priorMessages) {}
+
+        let capturedTools = await provider.capturedTools
+        #expect(capturedTools.contains(where: { $0.name == "vikunja__list_projects" }))
+        #expect(capturedTools.contains(where: { $0.name == "vikunja__count_tasks" }))
+        #expect(!capturedTools.contains(where: { $0.name == "mattermost__search_posts" }))
     }
 
     @Test func agentRejectsConcurrentRuns() async throws {
@@ -434,8 +519,19 @@ final class CapturingProvider: Provider, @unchecked Sendable {
     let name = "capturing"
     let api = "test"
     let modelID: String
-    var capturedMessages: [Message] = []
-    var capturedOptions: StreamOptions?
+    private let state = CapturedProviderState()
+
+    var capturedMessages: [Message] {
+        get async { await state.messages }
+    }
+
+    var capturedTools: [ToolDefinition] {
+        get async { await state.tools }
+    }
+
+    var capturedOptions: StreamOptions? {
+        get async { await state.options }
+    }
 
     init(modelID: String) {
         self.modelID = modelID
@@ -447,14 +543,27 @@ final class CapturingProvider: Provider, @unchecked Sendable {
         tools: [ToolDefinition],
         options: StreamOptions
     ) -> AsyncThrowingStream<StreamEvent, Error> {
-        capturedMessages = messages
-        capturedOptions = options
         return AsyncThrowingStream { continuation in
-            continuation.yield(.start)
-            continuation.yield(.usage(ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30)))
-            continuation.yield(.done(finishReason: .stop))
-            continuation.finish()
+            Task {
+                await state.capture(messages: messages, tools: tools, options: options)
+                continuation.yield(.start)
+                continuation.yield(.usage(ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30)))
+                continuation.yield(.done(finishReason: .stop))
+                continuation.finish()
+            }
         }
+    }
+}
+
+actor CapturedProviderState {
+    private(set) var messages: [Message] = []
+    private(set) var tools: [ToolDefinition] = []
+    private(set) var options: StreamOptions?
+
+    func capture(messages: [Message], tools: [ToolDefinition], options: StreamOptions) {
+        self.messages = messages
+        self.tools = tools
+        self.options = options
     }
 }
 

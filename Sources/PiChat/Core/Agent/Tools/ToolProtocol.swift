@@ -20,6 +20,10 @@ public struct ToolRegistry: Sendable {
         tools.values.map(\.definition)
     }
 
+    public func allTools() -> [any Tool] {
+        Array(tools.values)
+    }
+
     public func execute(toolCall: ToolCall) async throws -> String {
         guard let tool = tools[toolCall.name] else {
             throw ToolError.unknownTool(toolCall.name)

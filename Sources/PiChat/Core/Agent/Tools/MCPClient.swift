@@ -35,39 +35,106 @@ public struct MCPToolInfo: Sendable, Equatable {
 
 /// Lightweight MCP client using Streamable HTTP transport (JSON-RPC over POST).
 public actor MCPClient {
-    private let url: URL
-    private let session: URLSession
-    private var idCounter = 0
+    enum Transport {
+        case http(URL, headers: [String: String])
+        #if os(macOS)
+            case stdio(command: String, arguments: [String], environment: [String: String]?)
+        #endif
+    }
 
-    public init(url: URL, session: URLSession = .shared) {
-        self.url = url
+    let transport: Transport
+    let session: URLSession
+    let httpRequestTimeout: TimeInterval = 15
+    private var idCounter = 0
+    private var isInitialized = false
+    private var cachedTools: [MCPToolInfo] = []
+    var httpSessionID: String?
+
+    #if os(macOS)
+        var stdioProcess: Process?
+        var stdioInput: Pipe?
+        var stdioOutput: Pipe?
+        var stdioError: Pipe?
+        var stdioBuffer = Data()
+        var cachedStdioErrorText = ""
+        var didDrainStdioError = false
+    #endif
+
+    public init(url: URL, headers: [String: String] = [:], session: URLSession = .shared) {
+        transport = .http(url, headers: headers)
         self.session = session
+    }
+
+    #if os(macOS)
+        public init(
+            command: String,
+            arguments: [String] = [],
+            environment: [String: String] = [:],
+            session: URLSession = .shared
+        ) {
+            transport = .stdio(
+                command: command,
+                arguments: arguments,
+                environment: environment.isEmpty ? nil : environment
+            )
+            self.session = session
+        }
+    #endif
+
+    deinit {
+        #if os(macOS)
+            stdioProcess?.terminate()
+        #endif
     }
 
     /// Initializes the MCP connection and returns the server's tool list.
     public func fetchTools() async throws -> [MCPToolInfo] {
-        let initParams: JSONValue = .object([
-            "protocolVersion": .string("2024-11-05"),
-            "capabilities": .object([:]),
-            "clientInfo": .object(["name": .string("PiChat"), "version": .string("1.0")])
-        ])
-        _ = try await rpc(method: "initialize", params: initParams)
-        await notify(method: "notifications/initialized")
-        let result = try await rpc(method: "tools/list", params: .object([:]))
-        guard
-            case let .object(obj) = result,
-            case let .array(arr) = obj["tools"] else { return [] }
-        return arr.compactMap { MCPToolInfo(json: $0) }
+        try await ensureInitialized()
+        return cachedTools
     }
 
     /// Calls a named tool with the given arguments and returns the text output.
     public func callTool(name: String, arguments: [String: JSONValue]) async throws -> String {
+        try await ensureInitialized()
+
         let params: JSONValue = .object([
             "name": .string(name),
             "arguments": .object(arguments)
         ])
         let result = try await rpc(method: "tools/call", params: params)
         return textContent(from: result)
+    }
+
+    private func ensureInitialized() async throws {
+        guard !isInitialized else { return }
+
+        let initParams: JSONValue = .object([
+            "protocolVersion": .string("2024-11-05"),
+            "capabilities": .object([:]),
+            "clientInfo": .object(["name": .string("PiChat"), "version": .string("1.0")])
+        ])
+        _ = try await rpc(method: "initialize", params: initParams)
+
+        switch transport {
+        case .http:
+            break
+        #if os(macOS)
+            case .stdio:
+                try sendStdioNotification(method: "notifications/initialized")
+        #endif
+        }
+
+        let result = try await rpc(method: "tools/list", params: .object([:]))
+        guard
+            case let .object(obj) = result,
+            case let .array(arr) = obj["tools"] else
+        {
+            cachedTools = []
+            isInitialized = true
+            return
+        }
+        cachedTools = arr.compactMap { MCPToolInfo(json: $0) }
+        isInitialized = true
     }
 
     // MARK: Private
@@ -79,73 +146,21 @@ public actor MCPClient {
 
     private func rpc(method: String, params: JSONValue) async throws -> JSONValue {
         let id = nextID()
-        let body: JSONValue = .object([
-            "jsonrpc": .string("2.0"),
-            "id": .int(id),
-            "method": .string(method),
-            "params": params
-        ])
-        let data = try JSONEncoder().encode(body)
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        request.httpBody = data
-        let (responseData, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw MCPClientError.invalidResponse
-        }
-        guard (200 ... 299).contains(http.statusCode) else {
-            throw MCPClientError.httpError(http.statusCode)
-        }
-        let contentType = http.value(forHTTPHeaderField: "Content-Type") ?? ""
-        if contentType.contains("text/event-stream") {
-            return try parseSSEResult(from: responseData)
-        }
-        let decoded = try JSONDecoder().decode(MCPRPCResponse.self, from: responseData)
-        if let err = decoded.error {
-            throw MCPClientError.rpcError(err.code, err.message)
-        }
-        return decoded.result ?? .null
-    }
-
-    private func notify(method: String) async {
-        let body: JSONValue = .object([
-            "jsonrpc": .string("2.0"),
-            "method": .string(method)
-        ])
-        guard
-            let data = try? JSONEncoder().encode(body),
-            var request = Optional(URLRequest(url: url)) else { return }
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = data
-        _ = try? await session.data(for: request)
-    }
-
-    private func parseSSEResult(from data: Data) throws -> JSONValue {
-        guard let text = String(data: data, encoding: .utf8) else {
-            throw MCPClientError.invalidResponse
-        }
-        var currentData = ""
-        for line in text.components(separatedBy: "\n") {
-            if line.isEmpty {
-                if
-                    let jsonData = currentData.data(using: .utf8),
-                    let decoded = try? JSONDecoder().decode(MCPRPCResponse.self, from: jsonData)
-                {
-                    if let err = decoded.error {
-                        throw MCPClientError.rpcError(err.code, err.message)
-                    }
-                    return decoded.result ?? .null
+        switch transport {
+        case let .http(url, headers):
+            return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
+        #if os(macOS)
+            case let .stdio(command, arguments, environment):
+                if stdioProcess == nil {
+                    try startStdioProcess(command: command, arguments: arguments, environment: environment)
                 }
-                currentData = ""
-            } else if line.hasPrefix("data: ") {
-                currentData += String(line.dropFirst(6))
-            }
+                return try sendStdioRPC(method: method, params: params, id: id)
+        #endif
         }
-        throw MCPClientError.invalidResponse
     }
+
+    #if os(macOS)
+    #endif
 
     private func textContent(from value: JSONValue) -> String {
         guard case let .object(obj) = value else { return jsonString(value) }
@@ -168,12 +183,13 @@ public actor MCPClient {
 
 // MARK: - Wire types
 
-private struct MCPRPCResponse: Decodable {
+struct JSONRPCResponse: Decodable {
+    let id: Int?
     let result: JSONValue?
-    let error: MCPRPCError?
+    let error: JSONRPCError?
 }
 
-private struct MCPRPCError: Decodable {
+struct JSONRPCError: Decodable {
     let code: Int
     let message: String
 }
@@ -184,12 +200,14 @@ public enum MCPClientError: LocalizedError, Sendable {
     case invalidResponse
     case httpError(Int)
     case rpcError(Int, String)
+    case processError(String)
 
     public var errorDescription: String? {
         switch self {
         case .invalidResponse: "Invalid MCP server response"
         case let .httpError(code): "MCP HTTP error \(code)"
         case let .rpcError(code, msg): "MCP error \(code): \(msg)"
+        case let .processError(message): message
         }
     }
 }

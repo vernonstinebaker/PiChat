@@ -299,7 +299,7 @@ private struct OpenAITool: Encodable {
         function = OpenAIFunction(
             name: def.name,
             description: def.description,
-            parameters: def.inputSchema
+            parameters: def.normalizedInputSchema
         )
     }
 }

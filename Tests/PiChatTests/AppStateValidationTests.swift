@@ -101,6 +101,19 @@ struct AppStateValidationTests {
         #expect(tools[0].name == "search")
     }
 
+    @Test func mcpServerTransportDecodesStreamableHTTP() throws {
+        let data = jsonData([
+            "id": "s1",
+            "name": "Mattermost",
+            "transport": "streamable_http",
+            "enabled": true,
+            "url": "https://mm.agility.plus/mcp"
+        ])
+
+        let server = try JSONDecoder().decode(MCPServer.self, from: data)
+        #expect(server.transport == .httpSSE)
+    }
+
     @MainActor
     @Test func validateMCPServerThrowsOnError() async {
         let state = makeState()
@@ -115,20 +128,18 @@ struct AppStateValidationTests {
     }
 
     @MainActor
-    @Test func validateMCPServerStdioSkipsHTTP() async throws {
+    @Test func validateMCPServerStdioThrowsWhenCommandIsInvalid() async throws {
         let state = makeState()
         let server = MCPServer(
             id: "s1",
             name: "stdio-server",
             transport: .stdio,
             enabled: true,
-            command: "/usr/bin/python3",
-            arguments: ["server.py"]
+            command: "/definitely/not/a/real/mcp-server"
         )
-        // Nothing enqueued — stdio must never make HTTP calls
-        MockURLProtocol.reset()
-        let tools = try await state.validateMCPServer(server, session: mockSession())
-        #expect(tools.isEmpty)
+        await #expect(throws: (any Error).self) {
+            _ = try await state.validateMCPServer(server, session: mockSession())
+        }
     }
 
     // MARK: - Tool cache
@@ -144,6 +155,7 @@ struct AppStateValidationTests {
         await state.refreshMCPTools(session: session)
         #expect(state.mcpToolCache["s1"]?.count == 1)
         #expect(state.mcpToolCache["s1"]?[0].name == "do_thing")
+        #expect(state.mcpServerHealth["s1"] == .healthy)
     }
 
     @MainActor
@@ -158,7 +170,7 @@ struct AppStateValidationTests {
     }
 
     @MainActor
-    @Test func refreshMCPToolsSkipsStdioServers() async {
+    @Test func refreshMCPToolsSkipsInvalidStdioServers() async {
         let state = makeState()
         state.mcpServers = [
             MCPServer(
@@ -166,12 +178,11 @@ struct AppStateValidationTests {
                 name: "stdio-server",
                 transport: .stdio,
                 enabled: true,
-                command: "/usr/bin/python3"
+                command: "/definitely/not/a/real/mcp-server"
             )
         ]
-        // Nothing enqueued — stdio must never make HTTP calls
-        MockURLProtocol.reset()
         await state.refreshMCPTools(session: mockSession())
         #expect(state.mcpToolCache["s1"] == nil)
+        #expect(state.mcpServerHealth["s1"] == .unhealthy)
     }
 }

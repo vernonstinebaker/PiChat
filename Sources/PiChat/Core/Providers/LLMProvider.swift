@@ -93,6 +93,15 @@ public struct ToolDefinition: Codable, Hashable, Sendable, Equatable {
         self.description = description
         self.inputSchema = inputSchema
     }
+
+    var normalizedInputSchema: [String: JSONValue] {
+        guard inputSchema.isEmpty else { return inputSchema }
+        return [
+            "type": .string("object"),
+            "properties": .object([:]),
+            "required": .array([])
+        ]
+    }
 }
 
 // MARK: - Tool Call

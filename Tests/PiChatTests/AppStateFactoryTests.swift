@@ -268,6 +268,88 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
+    @Test func refreshMCPToolsRebuildsCachedViewModelWithNewMCPTools() async throws {
+        let provider = CapturingProvider(modelID: "test-model")
+        let state = AppState()
+        state.providerFactory = { _, _ in provider }
+
+        let session = AgentSession(title: "Session")
+        session.selectedProviderID = "local"
+        session.selectedModel = "test-model"
+        state.sessions = [session]
+        state.selectedSession = session
+
+        let original = state.agentViewModel(for: session)
+        #expect(original === state.agentViewModels[session.id])
+
+        state.mcpServers = [
+            MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
+        ]
+
+        let sessionStub = mockSession()
+        enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]])
+        await state.refreshMCPTools(session: sessionStub)
+
+        let rebuilt = try #require(state.agentViewModels[session.id])
+        #expect(rebuilt !== original)
+
+        rebuilt.send("What is the weather in Paris?")
+        for _ in 0 ..< 100 where rebuilt.isStreaming {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!rebuilt.isStreaming)
+
+        let capturedTools = await provider.capturedTools
+        #expect(capturedTools.contains(where: { $0.name == "weather__get_weather" }))
+    }
+
+    @MainActor
+    @Test func uiTestConfigImportReplacesPersistedMCPServers() throws {
+        let defaults = UserDefaults.standard
+        let previousMode = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"]
+        let previousConfig = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_CONFIG"]
+        let previousNames = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_SERVER_NAMES"]
+        let previousMCPServers = defaults.object(forKey: "mcpServers")
+        let previousModelName = defaults.object(forKey: "modelName")
+        let previousLastModel = defaults.object(forKey: "lastSelectedModel")
+
+        defer {
+            restoreEnvironment(previousMode, key: "PICHAT_UI_TEST_MODE")
+            restoreEnvironment(previousConfig, key: "PICHAT_UI_TEST_MCP_CONFIG")
+            restoreEnvironment(previousNames, key: "PICHAT_UI_TEST_MCP_SERVER_NAMES")
+            restore(defaults, value: previousMCPServers, key: "mcpServers")
+            restore(defaults, value: previousModelName, key: "modelName")
+            restore(defaults, value: previousLastModel, key: "lastSelectedModel")
+        }
+
+        let persisted = MCPServer(
+            id: "ui-test-mcp-server",
+            name: "UI Test MCP",
+            transport: .httpSSE,
+            enabled: true,
+            url: "http://127.0.0.1:9999/mcp"
+        )
+        defaults.set(try JSONEncoder().encode([persisted]), forKey: "mcpServers")
+        defaults.removeObject(forKey: "modelName")
+        defaults.removeObject(forKey: "lastSelectedModel")
+
+        let configURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("json")
+        try sampleUITestMCPConfigData.write(to: configURL)
+        defer { try? FileManager.default.removeItem(at: configURL) }
+
+        setenv("PICHAT_UI_TEST_MODE", "1", 1)
+        setenv("PICHAT_UI_TEST_MCP_CONFIG", configURL.path, 1)
+        setenv("PICHAT_UI_TEST_MCP_SERVER_NAMES", "vikunja,webdav,mattermost", 1)
+
+        let state = AppState()
+
+        #expect(state.mcpServers.map(\.name) == ["vikunja", "webdav", "mattermost"])
+        #expect(!state.mcpServers.contains(where: { $0.name == "UI Test MCP" }))
+    }
+
+    @MainActor
     @Test func preferredModelIDReturnsCurrentModelWhenAvailable() {
         let state = AppState()
 
@@ -392,6 +474,58 @@ private func restore(_ defaults: UserDefaults, value: Any?, key: String) {
         defaults.removeObject(forKey: key)
     }
 }
+
+private func restoreEnvironment(_ value: String?, key: String) {
+    if let value {
+        setenv(key, value, 1)
+    } else {
+        unsetenv(key)
+    }
+}
+
+private let sampleUITestMCPConfigData = Data(
+    """
+    {
+      "mcp_servers": [
+        {
+          "id": "1",
+          "name": "vikunja",
+          "transport": "stdio",
+          "enabled": true,
+          "command": "/tmp/vikunja-mcp",
+          "arguments": [],
+          "environment": {},
+          "headers": {},
+          "toolPrefix": "vikunja"
+        },
+        {
+          "id": "2",
+          "name": "webdav",
+          "transport": "stdio",
+          "enabled": true,
+          "command": "/tmp/webdav-mcp",
+          "arguments": [],
+          "environment": {},
+          "headers": {},
+          "toolPrefix": "webdav"
+        },
+        {
+          "id": "3",
+          "name": "mattermost",
+          "transport": "streamable_http",
+          "enabled": true,
+          "url": "https://example.com/mcp",
+          "arguments": [],
+          "environment": {},
+          "headers": {
+            "Authorization": "Bearer token"
+          },
+          "toolPrefix": "mattermost"
+        }
+      ]
+    }
+    """.utf8
+)
 
 private final class InMemoryCredentialStore: ProviderCredentialStore, @unchecked Sendable {
     private var tokens: [String: String]

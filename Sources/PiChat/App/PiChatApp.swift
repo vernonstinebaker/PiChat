@@ -3,12 +3,13 @@ import SwiftUI
 
 @main
 public struct PiChatApp: App {
-    @State private var appState = AppState()
+    @State private var appState: AppState
 
     public init() {
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
-            resetUITestState()
+            Self.resetUITestState()
         }
+        _appState = State(initialValue: AppState())
     }
 
     public var body: some Scene {
@@ -39,11 +40,7 @@ public struct PiChatApp: App {
         }
     }
 
-    private func resetUITestState() {
-        if let bundleIdentifier = Bundle.main.bundleIdentifier {
-            UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
-        }
-
+    private static func resetUITestState() {
         for manifest in SessionStore.listSessions() {
             SessionStore.delete(manifest.id)
         }
