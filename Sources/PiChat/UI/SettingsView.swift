@@ -296,6 +296,15 @@ struct SettingsView: View {
 
     private var mcpPane: some View {
         List {
+            if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
+                Section {
+                    Text(appState.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.uiTestMCPDiagnostics)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("settings.mcp.uiTest.diagnostics")
+                }
+            }
+
             if appState.mcpServers.isEmpty {
                 ContentUnavailableView(
                     "No MCP Servers",
@@ -308,18 +317,11 @@ struct SettingsView: View {
                 ForEach(appState.mcpServers) { server in
                     MCPServerRow(
                         server: server,
-                        onTest: {
-                            do {
-                                let result = try await appState.validateMCPServer(server)
-                                appState.mcpToolCache[server.id] = result
-                                return true
-                            } catch {
-                                return false
-                            }
-                        }
+                        health: appState.mcpServerHealth[server.id] ?? .unknown,
+                        tools: appState.mcpToolCache[server.id] ?? [],
+                        onEdit: { mcpEditor = server },
+                        onDelete: { appState.deleteMCPServer(server.id) }
                     )
-                    .contentShape(Rectangle())
-                    .onTapGesture { mcpEditor = server }
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) { appState.deleteMCPServer(server.id) }
                             label: { Label("Delete", systemImage: "trash") }
@@ -468,69 +470,179 @@ private struct ProviderCard: View {
 
 private struct MCPServerRow: View {
     let server: MCPServer
-    let onTest: () async -> Bool?
+    let health: MCPServerHealthState
+    let tools: [MCPToolInfo]
+    let onEdit: () -> Void
+    let onDelete: () -> Void
 
-    @State private var testing = false
-    @State private var liveStatus: Bool?
+    @State private var expanded = false
 
     private var statusColor: Color {
-        if let live = liveStatus { return live ? .green : .red }
-        return server.enabled ? .green : .red
+        guard server.enabled else { return Color.gray.opacity(0.4) }
+        switch health {
+        case .healthy:
+            return .green
+        case .unhealthy:
+            return .red
+        case .unknown:
+            return Color.gray.opacity(0.4)
+        }
+    }
+
+    private var statusDescription: String {
+        if !server.enabled {
+            return "disabled"
+        }
+
+        switch health {
+        case .healthy:
+            return "healthy"
+        case .unhealthy:
+            return "unhealthy"
+        case .unknown:
+            return "unknown"
+        }
+    }
+
+    private var rowIdentifier: String {
+        "mcp.server.row.\(server.name)"
+    }
+
+    private var healthIdentifier: String {
+        "\(rowIdentifier).health"
+    }
+
+    private var toolsToggleIdentifier: String {
+        "\(rowIdentifier).tools.toggle"
+    }
+
+    private var editIdentifier: String {
+        "\(rowIdentifier).edit"
+    }
+
+    private var deleteIdentifier: String {
+        "\(rowIdentifier).delete"
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            ZStack(alignment: .topTrailing) {
-                Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
-                    .font(.headline)
-                    .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
-                    .frame(width: 36, height: 36)
-                    .background(
-                        (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 10)
-                    )
-                Circle()
-                    .fill(statusColor)
-                    .frame(width: 9, height: 9)
-                    .shadow(
-                        color: statusColor.opacity(0.5),
-                        radius: statusColor == .green ? 3 : 0
-                    )
-                    .offset(x: 4, y: -4)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                            .font(.headline)
+                            .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
+                            .frame(width: 36, height: 36)
+                            .background(
+                                (server.enabled ? Color.accentColor : Color.secondary).opacity(0.12),
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                        Circle()
+                            .fill(statusColor)
+                            .frame(width: 9, height: 9)
+                            .shadow(
+                                color: statusColor.opacity(0.5),
+                                radius: health == .healthy ? 3 : 0
+                            )
+                            .offset(x: 4, y: -4)
+                    }
+                    .accessibilityIdentifier(healthIdentifier)
+                    .accessibilityValue(statusDescription)
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    Text(server.name)
-                        .font(.headline)
-                    SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
-                    if !server.enabled {
-                        SettingsBadge(text: "Disabled")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text(server.name)
+                                .font(.headline)
+                            SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                            if !server.enabled {
+                                SettingsBadge(text: "Disabled")
+                            }
+                        }
+                        Text(server.detailText)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { onEdit() }
+
+                HStack(spacing: 12) {
+                    if !tools.isEmpty {
+                        Button {
+                            expanded.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("\(tools.count)")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.secondary.opacity(0.08), in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(tools.count) tools")
+                        .accessibilityValue(expanded ? "expanded" : "collapsed")
+                        .accessibilityIdentifier("mcp.server.tools.toggle")
+                        .accessibilityIdentifier(toolsToggleIdentifier)
+                    }
+
+                    Button(action: onEdit) {
+                        Image(systemName: "pencil")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("mcp.server.edit")
+                    .accessibilityIdentifier(editIdentifier)
+
+                    Button(role: .destructive, action: onDelete) {
+                        Image(systemName: "trash")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("mcp.server.delete")
+                    .accessibilityIdentifier(deleteIdentifier)
+                }
+            }
+            .padding(.vertical, 4)
+
+            if expanded, !tools.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Divider().padding(.vertical, 6)
+                    ForEach(tools, id: \.name) { tool in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tool.name)
+                                .font(.caption.monospaced())
+                                .fontWeight(.semibold)
+                            if !tool.description.isEmpty {
+                                Text(tool.description)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                        .padding(.leading, 48)
+                        if tool.name != tools.last?.name {
+                            Divider().padding(.leading, 48)
+                        }
                     }
                 }
-                Text(server.detailText)
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                .transition(.opacity)
             }
-
-            Spacer()
-
-            Button {
-                testing = true
-                Task {
-                    liveStatus = await onTest()
-                    testing = false
-                }
-            } label: {
-                Image(systemName: testing ? "arrow.triangle.2.circlepath" : "bolt")
-                    .font(.caption)
-            }
-            .buttonStyle(.plain)
-            .disabled(testing)
-            .accessibilityIdentifier("mcp.server.test")
         }
-        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(rowIdentifier)
+        .accessibilityValue(statusDescription)
+        .accessibilityLabel(server.name)
     }
 }
 

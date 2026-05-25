@@ -40,8 +40,22 @@ public struct ModelCatalogService: Sendable {
             return ModelCatalog(local: local, remote: remote)
         }
 
-        let combined = try await fetchModels(baseURL: profile.baseURL, path: "/v1/models", authToken: authToken)
+        let combinedPath = combinedModelsPath(for: profile.baseURL)
+        let combined = try await fetchModels(baseURL: profile.baseURL, path: combinedPath, authToken: authToken)
         return ModelCatalog(local: combined, remote: [])
+    }
+
+    private func combinedModelsPath(for baseURL: String) -> String {
+        guard let url = URL(string: baseURL) else {
+            return "/v1/models"
+        }
+
+        let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if path.hasSuffix("v1") {
+            return "/models"
+        }
+
+        return "/v1/models"
     }
 
     private func fetchModels(

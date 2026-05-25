@@ -51,6 +51,9 @@ struct AgentChatView: View {
                 await validateAndAutoSelectModel()
             }
         }
+        .onChange(of: appState.mcpToolRevision) { _, _ in
+            reloadViewModelForMCPToolChange()
+        }
         .onChange(of: viewModel?.messages.count ?? 0) { _, _ in
             syncSelectedSession()
         }
@@ -492,6 +495,19 @@ private extension AgentChatView {
         viewModel = newViewModel
         currentSessionID = session.id
         syncSelectedSession()
+    }
+
+    private func reloadViewModelForMCPToolChange() {
+        guard let session = appState.selectedSession else { return }
+
+        if viewModel?.isStreaming == true {
+            return
+        }
+
+        let cached = appState.agentViewModel(for: session)
+        appState.syncSession(session, from: cached)
+        viewModel = cached
+        currentSessionID = session.id
     }
 
     private func syncSelectedSession() {

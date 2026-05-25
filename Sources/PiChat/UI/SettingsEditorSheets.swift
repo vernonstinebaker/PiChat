@@ -410,6 +410,10 @@ struct MCPEditorSheet: View {
                                     (result.isSuccess ? Color.green : Color.red).opacity(0.08),
                                     in: RoundedRectangle(cornerRadius: 10)
                                 )
+                                .accessibilityLabel(
+                                    result.isSuccess ? "MCP connection success" : "MCP connection failure"
+                                )
+                                .accessibilityValue(result.message)
                                 .accessibilityIdentifier("settings.mcp.test.result")
                             }
                         }
@@ -467,13 +471,23 @@ struct MCPEditorSheet: View {
         let resolvedPrefix = toolPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
         let envDict = Dictionary(
             uniqueKeysWithValues: envEntries
-                .filter { !$0.key.isEmpty }
-                .map { ($0.key, $0.value) }
+                .map {
+                    (
+                        $0.key.trimmingCharacters(in: .whitespacesAndNewlines),
+                        $0.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    )
+                }
+                .filter { !$0.0.isEmpty }
         )
         let headersDict = Dictionary(
             uniqueKeysWithValues: headerEntries
-                .filter { !$0.key.isEmpty }
-                .map { ($0.key, $0.value) }
+                .map {
+                    (
+                        $0.key.trimmingCharacters(in: .whitespacesAndNewlines),
+                        $0.value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    )
+                }
+                .filter { !$0.0.isEmpty }
         )
         let argsList = argumentEntries
             .map { $0.value.trimmingCharacters(in: .whitespacesAndNewlines) }

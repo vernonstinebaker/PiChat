@@ -8,39 +8,45 @@ struct TimelineRunView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.spring(response: 0.3)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 10) {
-                    Label(promptTitle, systemImage: "text.bubble")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+            if let prompt = run.prompt {
+                TimelinePromptView(
+                    prompt: prompt,
+                    eventCount: run.entries.count,
+                    isExpanded: isExpanded,
+                    onToggle: toggleExpanded
+                )
+            } else if !run.entries.isEmpty {
+                Button(action: toggleExpanded) {
+                    HStack(spacing: 10) {
+                        Label("Run", systemImage: "text.bubble")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
 
-                    Spacer()
+                        Spacer()
 
-                    Text("\(run.entries.count) event\(run.entries.count == 1 ? "" : "s")")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        Text(eventLabel)
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
 
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.bold())
-                        .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.bold())
+                            .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .contentShape(.rect)
                 }
-                .padding(14)
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("timeline.run.toggle")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("timeline.run.toggle")
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let prompt = run.prompt {
-                        TimelinePromptView(prompt: prompt)
-                    }
-
                     if !run.entries.isEmpty {
-                        Divider()
-                            .overlay(.white.opacity(0.12))
+                        if run.prompt != nil {
+                            Divider()
+                                .overlay(.white.opacity(0.12))
+                        }
 
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(run.entries.enumerated()), id: \.element.id) { idx, entry in
@@ -69,22 +75,22 @@ struct TimelineRunView: View {
         }
     }
 
-    private var promptTitle: String {
-        guard let prompt = run.prompt else { return "Run" }
-        let text = promptText(from: prompt).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return "Run" }
-        return String(text.prefix(60))
+    private var eventLabel: String {
+        "\(run.entries.count) event\(run.entries.count == 1 ? "" : "s")"
     }
 
-    private func promptText(from message: Message) -> String {
-        message.content.compactMap {
-            if case let .text(content) = $0 { content.text } else { nil }
-        }.joined()
+    private func toggleExpanded() {
+        withAnimation(.spring(response: 0.3)) {
+            isExpanded.toggle()
+        }
     }
 }
 
 private struct TimelinePromptView: View {
     let prompt: Message
+    let eventCount: Int
+    let isExpanded: Bool
+    let onToggle: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -93,6 +99,22 @@ private struct TimelinePromptView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
+
+                if eventCount > 0 {
+                    Button(action: onToggle) {
+                        HStack(spacing: 8) {
+                            Text("\(eventCount) event\(eventCount == 1 ? "" : "s")")
+                                .font(.caption2)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.bold())
+                                .rotationEffect(.degrees(isExpanded ? 0 : -90))
+                        }
+                        .foregroundStyle(.tertiary)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("timeline.run.toggle")
+                }
             }
 
             Text(promptText)
@@ -102,6 +124,8 @@ private struct TimelinePromptView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .contentShape(.rect)
+        .onTapGesture(perform: onToggle)
         .accessibilityIdentifier("timeline.run.prompt")
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

@@ -4,6 +4,27 @@ public struct MCPServer: Identifiable, Codable, Sendable {
     public enum Transport: String, Codable, CaseIterable, Sendable {
         case httpSSE
         case stdio
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            let rawValue = try container.decode(String.self)
+            switch rawValue {
+            case "httpSSE", "streamable_http", "streamableHTTP", "http":
+                self = .httpSSE
+            case "stdio":
+                self = .stdio
+            default:
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "Unsupported MCP transport: \(rawValue)"
+                )
+            }
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var container = encoder.singleValueContainer()
+            try container.encode(rawValue)
+        }
     }
 
     public var id: String

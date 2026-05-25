@@ -4,13 +4,15 @@ import Foundation
 public struct MCPClientTool: Tool {
     public let definition: ToolDefinition
     private let client: MCPClient
-    private let name: String
+    private let rawName: String
 
-    public init(info: MCPToolInfo, client: MCPClient) {
+    public init(info: MCPToolInfo, client: MCPClient, prefix: String = "") {
         self.client = client
-        name = info.name
+        rawName = info.name
+        let trimmedPrefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedName = trimmedPrefix.isEmpty ? info.name : "\(trimmedPrefix)__\(info.name)"
         definition = ToolDefinition(
-            name: info.name,
+            name: resolvedName,
             description: info.description.isEmpty ? info.name : info.description,
             inputSchema: info.inputSchema
         )
@@ -27,6 +29,6 @@ public struct MCPClientTool: Tool {
         } else {
             [:]
         }
-        return try await client.callTool(name: name, arguments: arguments)
+        return try await client.callTool(name: rawName, arguments: arguments)
     }
 }

@@ -51,6 +51,30 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote.isEmpty)
     }
 
+    @Test func fetchCatalogFallsBackToCombinedEndpointWithoutDuplicatingV1Path() async throws {
+        let baseURL = URL(string: "http://mock-host/catalog-fallback/v1")!
+        let localURL = baseURL.appendingPathComponent("models/local").absoluteString
+        let remoteURL = baseURL.appendingPathComponent("models/remote").absoluteString
+        let combinedURL = baseURL.appendingPathComponent("models").absoluteString
+        ModelCatalogURLProtocol.responses = [
+            localURL: .failure(404),
+            remoteURL: .failure(404),
+            combinedURL: .success(#"{"data":[{"id":"fallback-model"}]}"#)
+        ]
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [ModelCatalogURLProtocol.self]
+        let service = ModelCatalogService(session: URLSession(configuration: config))
+
+        let catalog = try await service.fetchCatalog(
+            for: ProviderProfile(name: "Test", kind: .openAICompatible, baseURL: baseURL.absoluteString),
+            authToken: nil
+        )
+
+        #expect(catalog.local == ["fallback-model"])
+        #expect(catalog.remote.isEmpty)
+    }
+
     @Test func fetchCatalogAddsAuthorizationHeaderWhenTokenPresent() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-auth")!
         let localURL = baseURL.appendingPathComponent("models/local").absoluteString
