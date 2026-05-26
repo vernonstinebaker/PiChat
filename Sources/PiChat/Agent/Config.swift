@@ -7,17 +7,32 @@ public struct AgentConfig: Sendable {
     public var maxTokens: Int?
     public var queueCapacity: Int
 
+    /// Fraction (0…1) of `maxToolIterations` at which a one-shot steering
+    /// message is injected, giving the model room to conclude gracefully
+    /// before the hard cap.  1.0 effectively disables the warning.
+    /// Clamped to [0, 1] at init.
+    public var softHandoffThreshold: Double
+
+    /// Minimum `maxToolIterations` below which the soft-handoff warning is
+    /// suppressed (caps like 3 or 4 would fire on the first turn and add
+    /// noise rather than help).
+    public var softHandoffMinCap: Int
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
         temperature: Double? = nil,
         maxTokens: Int? = nil,
-        queueCapacity: Int = 100
+        queueCapacity: Int = 100,
+        softHandoffThreshold: Double = 0.8,
+        softHandoffMinCap: Int = 5
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.queueCapacity = queueCapacity
+        self.softHandoffThreshold = min(1.0, max(0.0, softHandoffThreshold))
+        self.softHandoffMinCap = softHandoffMinCap
     }
 }

@@ -209,7 +209,8 @@ struct AgentTests {
         ])
         let agent = Agent(provider: provider, tools: registry)
 
-        for try await _ in agent.run(input: "Use Vikunja MCP to determine how many projects we're currently tracking.") {}
+        for try await _ in agent
+            .run(input: "Use Vikunja MCP to determine how many projects we're currently tracking.") {}
 
         let capturedTools = await provider.capturedTools
         #expect(capturedTools.contains(where: { $0.name == "read" }))
@@ -494,6 +495,58 @@ struct AgentTests {
         #expect(executedArguments.count == 1)
         #expect(assistantMessages.last?.contentText.contains("stop here instead of repeating") == true)
     }
+
+    @Test func agentSendsSoftHandoffAtThreshold() async throws {
+        let provider = MultiTurnToolProvider(maxTurns: 10)
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads a file"),
+            handler: { _ in "file content" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 10)
+        )
+
+        for try await _ in agent.run(input: "Read files") {}
+
+        let messages = await agent.messages
+        let matched = messages.filter { $0.contentText.contains("tool call turns") }
+        #expect(matched.count == 1)
+        #expect(matched[0].contentText.contains("8 of 10"))
+    }
+
+    @Test func softHandoffDoesNotFireBelowMinCap() async throws {
+        let provider = MultiTurnToolProvider(maxTurns: 3)
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads a file"),
+            handler: { _ in "file content" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 4, softHandoffMinCap: 5)
+        )
+        for try await _ in agent.run(input: "Read files") {}
+        let messages = await agent.messages
+        #expect(!messages.contains(where: { $0.contentText.contains("tool call turns") }))
+    }
+
+    @Test func softHandoffDisabledAtUnitThreshold() async throws {
+        let provider = MultiTurnToolProvider(maxTurns: 6)
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads a file"),
+            handler: { _ in "file content" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 6, softHandoffThreshold: 1.0)
+        )
+        for try await _ in agent.run(input: "Read files") {}
+        let messages = await agent.messages
+        #expect(!messages.contains(where: { $0.contentText.contains("tool call turns") }))
+    }
 }
 
 // MARK: - Error Mock Provider
@@ -543,7 +596,7 @@ final class CapturingProvider: Provider, @unchecked Sendable {
         tools: [ToolDefinition],
         options: StreamOptions
     ) -> AsyncThrowingStream<StreamEvent, Error> {
-        return AsyncThrowingStream { continuation in
+        AsyncThrowingStream { continuation in
             Task {
                 await state.capture(messages: messages, tools: tools, options: options)
                 continuation.yield(.start)
@@ -654,7 +707,12 @@ final class TextToolCallsMarkupProvider: Provider {
         AsyncThrowingStream { continuation in
             continuation.yield(.start)
             continuation.yield(.thinkingDelta("I should run a shell command."))
-            continuation.yield(.textDelta(#"<tool_calls>[{"arguments":{"command":"ls -la"},"id":"call_1","name":"zsh"}]</tool_calls>"#))
+            continuation
+                .yield(
+                    .textDelta(
+                        #"<tool_calls>[{"arguments":{"command":"ls -la"},"id":"call_1","name":"zsh"}]</tool_calls>"#
+                    )
+                )
             continuation.yield(.done(finishReason: .stop))
             continuation.finish()
         }
@@ -790,6 +848,44 @@ final class DuplicateToolLoopProvider: Provider {
     }
 }
 
+// MARK: - Soft handoff
+
+final class MultiTurnToolProvider: Provider {
+    let name = "multi-turn-tool"
+    let api = "test"
+    let modelID = "multi-turn-tool"
+    let maxTurns: Int
+    private let turns = Locked(0)
+
+    init(maxTurns: Int) {
+        self.maxTurns = maxTurns
+    }
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await turns.next()
+                continuation.yield(.start)
+                if turn < maxTurns {
+                    continuation.yield(.toolCallStart(id: "call_\(turn)", name: "read"))
+                    continuation.yield(.toolCallDelta(delta: "{\"filePath\":\"/tmp/file_\(turn).txt\"}"))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
+                } else {
+                    continuation.yield(.textDelta("All done."))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
 actor Locked<Value> {
     private var valueStore: Value
 
@@ -806,5 +902,7 @@ actor Locked<Value> {
         return valueStore
     }
 
-    var value: Value { valueStore }
+    var value: Value {
+        valueStore
+    }
 }
