@@ -126,12 +126,39 @@ public actor Agent {
         var turnIndex = 0
         let format = ModelFormatConfig.detect(for: provider.modelID)
         var previousToolCallSignature: [String]?
+        var didSendSoftHandoff = false
 
         while turnIndex < config.maxToolIterations {
             if let abort, abort.isAborted { return }
             if Task.isCancelled { return }
 
             turnIndex += 1
+
+            // Soft handoff: at >=softHandoffThreshold of the cap, inject a
+            // one-shot steering message so the model has room to conclude
+            // gracefully before the hard stop.  The message lands in the
+            // steering queue and is consumed on the same turn (pushSteering
+            // happens before popSteering on each iteration).
+            if
+                !didSendSoftHandoff,
+                config.maxToolIterations >= config.softHandoffMinCap
+            {
+                let threshold = Int(Double(config.maxToolIterations) * config.softHandoffThreshold)
+                if turnIndex >= threshold, turnIndex < config.maxToolIterations {
+                    didSendSoftHandoff = true
+                    let text = "Note: You have used \(turnIndex) of "
+                        + "\(config.maxToolIterations) tool call turns.  "
+                        + "If you have enough information, please provide "
+                        + "your final answer now rather than making additional "
+                        + "tool calls."
+                    let handoff = Message(
+                        role: .user,
+                        content: [.text(TextContent(text: text))]
+                    )
+                    queue.pushSteering(handoff)
+                }
+            }
+
             continuation.yield(.turnStart(index: turnIndex))
 
             let steeringMessages = queue.popSteering()
