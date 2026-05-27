@@ -3,7 +3,6 @@ import SwiftUI
 
 struct ProviderModelsView: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
     let profile: ProviderProfile
     let authToken: String?
 
@@ -73,32 +72,10 @@ struct ProviderModelsView: View {
         }
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    Task { await loadCatalog() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .disabled(isLoading)
-            }
-        }
-        #if os(macOS)
-        .navigationBarBackButtonHidden(true)
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(action: { dismiss() }) {
-                    Image(systemName: "chevron.backward")
-                }
-            }
-            ToolbarItem(placement: .principal) {
-                Text(profile.name)
-                    .font(.headline)
-            }
-        }
-        #else
         .navigationTitle(profile.name)
-        #endif
+        .refreshable {
+            await loadCatalog()
+        }
     }
 
     private var currentModelID: String {
