@@ -26,18 +26,28 @@ struct TypingIndicatorView: View {
 struct ModelPickerView: View {
     @Binding var modelName: String
     let preferredModelID: (ModelCatalog, String) -> String?
-    let providerProfile: ProviderProfile
-    let authToken: String?
+    let providerProfiles: [ProviderProfile]
+    let authTokenProvider: (String) -> String?
     let modelPreferences: ModelPreferences
+    let currentProviderID: String
+    let onProviderSwitch: ((String) -> Void)?
     @State private var customModel: String = ""
     @State private var localModels: [String] = []
-    @State private var remoteModels: [String] = []
+    @State private var remoteGroups: [ProviderModelGroup] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var searchText: String = ""
     @State private var showLocal = true
     @State private var collapsedProviders: Set<String> = []
+    @State private var modelToProvider: [String: String] = [:]
     @Environment(\.dismiss) private var dismiss
+
+    private struct ProviderModelGroup: Identifiable {
+        let providerName: String
+        let providerID: String
+        let models: [String]
+        var id: String { providerID }
+    }
 
     var body: some View {
         NavigationStack {
@@ -59,10 +69,11 @@ struct ModelPickerView: View {
                     .frame(maxWidth: .infinity, minHeight: 200)
                 } else {
                     VStack(spacing: 0) {
-                        if !localModels.isEmpty || !remoteModels.isEmpty {
+                        let remoteCount = remoteGroups.flatMap(\.models).count
+                        if !localModels.isEmpty || remoteCount > 0 {
                             Picker("Source", selection: $showLocal) {
                                 Text("Local (\(localModels.count))").tag(true)
-                                Text("Remote (\(remoteModels.count))").tag(false)
+                                Text("Remote (\(remoteCount))").tag(false)
                             }
                             .pickerStyle(.segmented)
                             .padding(.horizontal, 16)
@@ -101,7 +112,7 @@ struct ModelPickerView: View {
     private var pickerContent: some View {
         List {
             // Favorites
-            let allModels = localModels + remoteModels
+            let allModels = localModels + remoteGroups.flatMap(\.models)
             let favModels = allModels.filter { modelPreferences.isFavorite($0) }
             let filteredFavs = filteredModels(from: favModels)
             if searchText.isEmpty, !filteredFavs.isEmpty {
@@ -137,14 +148,13 @@ struct ModelPickerView: View {
                     Text("Local (\(filtered.count))")
                 }
             } else {
-                // Remote — grouped by provider
-                let filtered = filteredModels(from: remoteModels)
-                if filtered.isEmpty {
+                // Remote — grouped by provider profile
+                let groups = filteredRemoteGroups()
+                if groups.isEmpty {
                     ContentUnavailableView.search(text: searchText)
                 } else {
-                    let groups = groupedModels(filtered)
-                    ForEach(groups, id: \.provider) { group in
-                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.provider)
+                    ForEach(groups, id: \.providerID) { group in
+                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.providerName)
                         Section {
                             if !isCollapsed {
                                 ForEach(group.models, id: \.self) { model in
@@ -152,7 +162,7 @@ struct ModelPickerView: View {
                                 }
                             }
                         } header: {
-                            providerHeader(group.provider, count: group.models.count, isCollapsed: isCollapsed)
+                            providerHeader(group.providerName, count: group.models.count, isCollapsed: isCollapsed)
                         }
                     }
                 }
@@ -218,6 +228,9 @@ struct ModelPickerView: View {
     private func modelRow(_ model: String, isLocal: Bool) -> some View {
         Button {
             modelName = model
+            if let providerID = modelToProvider[model], providerID != currentProviderID {
+                onProviderSwitch?(providerID)
+            }
             dismiss()
         } label: {
             HStack(spacing: 12) {
@@ -296,6 +309,15 @@ struct ModelPickerView: View {
         return filtered.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
     }
 
+    private func filteredRemoteGroups() -> [ProviderModelGroup] {
+        if searchText.isEmpty { return remoteGroups }
+        return remoteGroups.compactMap { group in
+            let filtered = group.models.filter { $0.localizedCaseInsensitiveContains(searchText) }
+                .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+            return filtered.isEmpty ? nil : ProviderModelGroup(providerName: group.providerName, providerID: group.providerID, models: filtered)
+        }
+    }
+
     private func shortModelName(_ id: String) -> String {
         id.components(separatedBy: "/").last ?? id
     }
@@ -305,22 +327,47 @@ struct ModelPickerView: View {
         errorMessage = nil
         defer { isLoading = false }
 
-        do {
-            let catalog = try await ModelCatalogService().fetchCatalog(
-                for: providerProfile,
-                authToken: authToken
-            )
+        var allLocal: [String] = []
+        var groups: [ProviderModelGroup] = []
+        var mapping: [String: String] = [:]
+        var lastError: Error?
 
-            localModels = modelPreferences.orderedLocalModels(catalog.local)
-            remoteModels = catalog.remote
-
-            autoSelectModel(local: localModels, remote: remoteModels)
-
-            if !modelName.isEmpty, remoteModels.contains(modelName), !localModels.contains(modelName) {
-                showLocal = false
+        for profile in providerProfiles {
+            let token = authTokenProvider(profile.id)
+            do {
+                let catalog = try await ModelCatalogService().fetchCatalog(
+                    for: profile,
+                    authToken: token
+                )
+                allLocal.append(contentsOf: catalog.local)
+                if !catalog.remote.isEmpty {
+                    groups.append(ProviderModelGroup(
+                        providerName: profile.name,
+                        providerID: profile.id,
+                        models: catalog.remote.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+                    ))
+                }
+                for model in catalog.local + catalog.remote {
+                    mapping[model] = profile.id
+                }
+            } catch {
+                lastError = error
             }
-        } catch {
-            errorMessage = error.localizedDescription
+        }
+
+        localModels = modelPreferences.orderedLocalModels(allLocal)
+        remoteGroups = groups
+        modelToProvider = mapping
+
+        let allRemote = groups.flatMap(\.models)
+        autoSelectModel(local: localModels, remote: allRemote)
+
+        if localModels.isEmpty, allRemote.isEmpty, let lastError {
+            errorMessage = lastError.localizedDescription
+        }
+
+        if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
+            showLocal = false
         }
     }
 
