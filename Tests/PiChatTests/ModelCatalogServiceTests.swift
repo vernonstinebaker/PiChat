@@ -47,8 +47,8 @@ struct ModelCatalogServiceTests {
             authToken: nil
         )
 
-        #expect(catalog.local == ["fallback-model"])
-        #expect(catalog.remote.isEmpty)
+        #expect(catalog.local.isEmpty)
+        #expect(catalog.remote == ["fallback-model"])
     }
 
     @Test func fetchCatalogFallsBackToCombinedEndpointWithoutDuplicatingV1Path() async throws {
@@ -71,8 +71,8 @@ struct ModelCatalogServiceTests {
             authToken: nil
         )
 
-        #expect(catalog.local == ["fallback-model"])
-        #expect(catalog.remote.isEmpty)
+        #expect(catalog.local.isEmpty)
+        #expect(catalog.remote == ["fallback-model"])
     }
 
     @Test func fetchCatalogAddsAuthorizationHeaderWhenTokenPresent() async throws {

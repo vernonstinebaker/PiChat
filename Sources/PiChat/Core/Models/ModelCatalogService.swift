@@ -42,7 +42,7 @@ public struct ModelCatalogService: Sendable {
 
         let combinedPath = combinedModelsPath(for: profile.baseURL)
         let combined = try await fetchModels(baseURL: profile.baseURL, path: combinedPath, authToken: authToken)
-        return ModelCatalog(local: combined, remote: [])
+        return ModelCatalog(local: [], remote: combined)
     }
 
     private func combinedModelsPath(for baseURL: String) -> String {
