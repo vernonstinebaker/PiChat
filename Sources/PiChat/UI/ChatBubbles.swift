@@ -31,6 +31,7 @@ struct ModelPickerView: View {
     let modelPreferences: ModelPreferences
     let currentProviderID: String
     let onProviderSwitch: ((String) -> Void)?
+    let cachedCatalogs: [String: ModelCatalog]
     @State private var customModel: String = ""
     @State private var localModels: [String] = []
     @State private var remoteGroups: [ProviderModelGroup] = []
@@ -323,6 +324,12 @@ struct ModelPickerView: View {
     }
 
     private func loadModels() async {
+        // Populate from cache first for instant display
+        if !cachedCatalogs.isEmpty {
+            populateFromCache()
+        }
+
+        // Refresh from network
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
@@ -365,6 +372,38 @@ struct ModelPickerView: View {
         if localModels.isEmpty, allRemote.isEmpty, let lastError {
             errorMessage = lastError.localizedDescription
         }
+
+        if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
+            showLocal = false
+        }
+    }
+
+    private func populateFromCache() {
+        var allLocal: [String] = []
+        var groups: [ProviderModelGroup] = []
+        var mapping: [String: String] = [:]
+
+        for profile in providerProfiles {
+            guard let catalog = cachedCatalogs[profile.id] else { continue }
+            allLocal.append(contentsOf: catalog.local)
+            if !catalog.remote.isEmpty {
+                groups.append(ProviderModelGroup(
+                    providerName: profile.name,
+                    providerID: profile.id,
+                    models: catalog.remote.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+                ))
+            }
+            for model in catalog.local + catalog.remote {
+                mapping[model] = profile.id
+            }
+        }
+
+        localModels = modelPreferences.orderedLocalModels(allLocal)
+        remoteGroups = groups
+        modelToProvider = mapping
+
+        let allRemote = groups.flatMap(\.models)
+        autoSelectModel(local: localModels, remote: allRemote)
 
         if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
             showLocal = false

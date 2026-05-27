@@ -73,6 +73,16 @@ struct ProviderModelsView: View {
         }
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await loadCatalog() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .disabled(isLoading)
+            }
+        }
         #if os(macOS)
         .navigationBarBackButtonHidden(true)
         .toolbar {

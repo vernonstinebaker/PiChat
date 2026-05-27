@@ -253,7 +253,15 @@ struct SettingsView: View {
                     NavigationLink(value: profile) {
                         ProviderCard(
                             profile: profile,
-                            hasToken: appState.authToken(for: profile.id) != nil
+                            hasToken: appState.authToken(for: profile.id) != nil,
+                            authToken: appState.authToken(for: profile.id),
+                            modelCount: appState.modelCount(for: profile.id),
+                            onEdit: { editProvider(profile) },
+                            onDelete: {
+                                if appState.providerProfiles.count > 1 {
+                                    _ = appState.deleteProviderProfile(profile.id)
+                                }
+                            }
                         )
                     }
                     .buttonStyle(.plain)
@@ -399,6 +407,10 @@ struct SettingsView: View {
 private struct ProviderCard: View {
     let profile: ProviderProfile
     let hasToken: Bool
+    let authToken: String?
+    let modelCount: Int
+    let onEdit: () -> Void
+    let onDelete: () -> Void
 
     @State private var isReachable: Bool?
 
@@ -435,6 +447,34 @@ private struct ProviderCard: View {
             }
 
             Spacer()
+
+            HStack(spacing: 12) {
+                if modelCount > 0 {
+                    Text("\(modelCount)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.secondary.opacity(0.08), in: Capsule())
+                        .accessibilityLabel("\(modelCount) models")
+                }
+
+                Button(action: onEdit) {
+                    Image(systemName: "pencil")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("provider.edit")
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("provider.delete")
+            }
         }
         .padding(.vertical, 4)
         .task { await checkReachability() }
@@ -457,6 +497,9 @@ private struct ProviderCard: View {
         var request = URLRequest(url: probe)
         request.timeoutInterval = 5
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let authToken, !authToken.isEmpty {
+            request.setValue("Bearer \(authToken)", forHTTPHeaderField: "Authorization")
+        }
         do {
             let (_, response) = try await URLSession.shared.data(for: request)
             isReachable = (response as? HTTPURLResponse).map { (200 ... 299).contains($0.statusCode) }
