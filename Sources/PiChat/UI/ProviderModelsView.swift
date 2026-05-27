@@ -11,6 +11,7 @@ struct ProviderModelsView: View {
     @State private var isLoading = false
     @State private var loadError: String?
     @State private var showLocal = false // default remote until catalog loads
+    @State private var searchText = ""
 
     private var localModels: [String] {
         catalog?.local ?? []
@@ -20,11 +21,41 @@ struct ProviderModelsView: View {
         catalog?.remote ?? []
     }
 
+    private var filteredLocalModels: [String] {
+        guard !searchText.isEmpty else { return localModels }
+        return localModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
+    }
+
+    private var filteredRemoteModels: [String] {
+        guard !searchText.isEmpty else { return remoteModels }
+        return remoteModels.filter { $0.localizedCaseInsensitiveContains(searchText) }
+    }
+
     private var hasLocal: Bool {
         !localModels.isEmpty
     }
 
     var body: some View {
+        #if os(macOS)
+        NavigationStack {
+            content
+                .navigationTitle(profile.name)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            dismiss()
+                        }
+                    }
+                }
+                .frame(width: 480, height: 400)
+        }
+        #else
+        content
+            .navigationTitle(profile.name)
+        #endif
+    }
+
+    private var content: some View {
         VStack(spacing: 0) {
             if hasLocal {
                 Picker("Source", selection: $showLocal) {
@@ -61,7 +92,7 @@ struct ProviderModelsView: View {
                     description: Text("This provider did not return any remote models.")
                 )
             } else {
-                List(showLocal ? localModels : remoteModels, id: \.self) { modelID in
+                List(showLocal ? filteredLocalModels : filteredRemoteModels, id: \.self) { modelID in
                     ModelIDRow(
                         modelID: modelID,
                         isCurrent: currentModelID == modelID,
@@ -76,23 +107,7 @@ struct ProviderModelsView: View {
         .refreshable {
             await loadCatalog()
         }
-        #if os(macOS)
-        .navigationTitle("")
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(action: { dismiss() }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "chevron.backward")
-                            .font(.system(size: 14, weight: .semibold))
-                        Text(profile.name)
-                            .font(.system(size: 14, weight: .semibold))
-                    }
-                }
-            }
-        }
-        #else
-        .navigationTitle(profile.name)
-        #endif
+        .searchable(text: $searchText, prompt: "Search models…")
     }
 
     private var currentModelID: String {
@@ -103,7 +118,9 @@ struct ProviderModelsView: View {
         isLoading = true
         loadError = nil
         do {
-            catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: authToken)
+            let fetchedCatalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: authToken)
+            catalog = fetchedCatalog
+            appState.cachedModelCatalogs[profile.id] = fetchedCatalog
             // Auto-select local only if local models exist
             if localModels.isEmpty {
                 showLocal = false

@@ -104,7 +104,11 @@ struct ModelPickerView: View {
             }
         }
         .task {
-            await loadModels()
+            if cachedCatalogs.isEmpty {
+                await loadModels()
+            } else {
+                populateFromCache()
+            }
         }
     }
 
