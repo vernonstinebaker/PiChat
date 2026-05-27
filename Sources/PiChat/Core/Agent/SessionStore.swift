@@ -26,7 +26,11 @@ public enum SessionStore {
 
     public static func delete(_ id: UUID) {
         let url = sessionDir.appendingPathComponent("\(id.uuidString).json")
-        try? FileManager.default.removeItem(at: url)
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            print("[SessionStore] Failed to delete session file: \(error)")
+        }
     }
 
     public static func listSessions() -> [SessionManifest] {

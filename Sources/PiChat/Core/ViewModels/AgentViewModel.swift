@@ -25,7 +25,6 @@ public final class AgentViewModel {
     }
 
     private let agent: Agent
-    private let persistence: SessionPersistence?
     private var abortSignal = AbortSignal()
     private var streamTask: Task<Void, Never>?
 
@@ -64,15 +63,13 @@ public final class AgentViewModel {
         systemPrompt: String = "You are a helpful assistant.",
         temperature: Double = 0.7,
         maxTokens: Int = 8192,
-        providerProfileID: String = "",
-        persistence: SessionPersistence? = nil
+        providerProfileID: String = ""
     ) {
         self.agent = agent
         self.systemPrompt = systemPrompt
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.providerProfileID = providerProfileID
-        self.persistence = persistence
     }
 
     public func send(_ text: String) {
@@ -115,7 +112,6 @@ public final class AgentViewModel {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 isStreaming = false
-                saveToPersistence()
                 onStreamingComplete?(self)
             }
         }
@@ -201,19 +197,4 @@ public final class AgentViewModel {
         currentResponse = newResponse
     }
 
-    private func saveToPersistence() {
-        guard let persistence else { return }
-        let session = PersistedSession(
-            id: sessionID,
-            title: messages.first?.contentText ?? "Session",
-            messages: messages,
-            config: PersistedSessionConfig(
-                model: agent.provider.modelID,
-                provider: agent.provider.name
-            )
-        )
-        Task {
-            try? await persistence.writeSession(session)
-        }
-    }
 }

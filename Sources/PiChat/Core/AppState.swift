@@ -162,16 +162,12 @@ public final class AppState {
                 maxTokens: maxTokens
             )
         )
-        let persistence = JSONLSessionStore(
-            directory: sessionPersistenceDir()
-        )
         let viewModel = AgentViewModel(
             agent: agent,
             systemPrompt: defaultSystemPrompt,
             temperature: temperature,
             maxTokens: maxTokens,
-            providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID,
-            persistence: persistence
+            providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
         )
         viewModel.projectPath = projectFolderURL?.path
         return viewModel.configuredForLifecycle(in: self)
@@ -579,12 +575,18 @@ extension AppState {
 
     func loadSessions() {
         let manifests = SessionStore.listSessions()
-        sessions = manifests.compactMap { manifest in
-            guard let data = manifest.load() else { return nil }
+        var loaded: [AgentSession] = []
+        for manifest in manifests {
+            guard let data = manifest.load() else {
+                // Delete orphaned/corrupted session files (e.g. old PersistedSession format)
+                SessionStore.delete(manifest.id)
+                continue
+            }
             let session = AgentSession(id: manifest.id, title: data.title)
             session.restore(from: data)
-            return session
+            loaded.append(session)
         }
+        sessions = loaded
     }
 }
 
