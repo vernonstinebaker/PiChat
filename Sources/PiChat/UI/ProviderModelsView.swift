@@ -70,14 +70,9 @@ struct ProviderModelsView: View {
                 .listStyle(.plain)
             }
         }
+        .navigationTitle(profile.name)
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(profile.name)
-                    .font(.headline)
-            }
-        }
     }
 
     private var currentModelID: String {
