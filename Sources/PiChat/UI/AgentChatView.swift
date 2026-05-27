@@ -63,22 +63,24 @@ struct AgentChatView: View {
             }
         }
         .sheet(isPresented: $showModelPicker) {
-            ModelPickerView(
-                modelName: Binding(
-                    get: { selectedModelName },
-                    set: {
-                        updateSelectedModel($0)
-                        UserDefaults.standard.set($0, forKey: "lastSelectedModel")
-                    }
-                ),
-                preferredModelID: { catalog, currentModelID in
-                    appState.preferredModelID(for: catalog, currentModelID: currentModelID)
-                },
-                providerProfiles: appState.providerProfiles,
-                authTokenProvider: { appState.authToken(for: $0) },
-                modelPreferences: appState.modelPreferences
-            )
-            .frame(width: 340, height: 440)
+            if let providerProfile = selectedProviderProfile {
+                ModelPickerView(
+                    modelName: Binding(
+                        get: { selectedModelName },
+                        set: {
+                            updateSelectedModel($0)
+                            UserDefaults.standard.set($0, forKey: "lastSelectedModel")
+                        }
+                    ),
+                    preferredModelID: { catalog, currentModelID in
+                        appState.preferredModelID(for: catalog, currentModelID: currentModelID)
+                    },
+                    providerProfile: providerProfile,
+                    authToken: appState.authToken(for: providerProfile.id),
+                    modelPreferences: appState.modelPreferences
+                )
+                .frame(width: 340, height: 440)
+            }
         }
     }
 }

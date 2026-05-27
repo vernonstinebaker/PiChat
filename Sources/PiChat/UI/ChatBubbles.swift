@@ -26,8 +26,8 @@ struct TypingIndicatorView: View {
 struct ModelPickerView: View {
     @Binding var modelName: String
     let preferredModelID: (ModelCatalog, String) -> String?
-    let providerProfiles: [ProviderProfile]
-    let authTokenProvider: (String) -> String?
+    let providerProfile: ProviderProfile
+    let authToken: String?
     let modelPreferences: ModelPreferences
     @State private var customModel: String = ""
     @State private var localModels: [String] = []
@@ -305,37 +305,22 @@ struct ModelPickerView: View {
         errorMessage = nil
         defer { isLoading = false }
 
-        var allLocal: [String] = []
-        var allRemote: [String] = []
-        var lastError: Error?
+        do {
+            let catalog = try await ModelCatalogService().fetchCatalog(
+                for: providerProfile,
+                authToken: authToken
+            )
 
-        for profile in providerProfiles {
-            let token = authTokenProvider(profile.id)
-            do {
-                let catalog = try await ModelCatalogService().fetchCatalog(
-                    for: profile,
-                    authToken: token
-                )
-                allLocal.append(contentsOf: catalog.local)
-                for model in catalog.remote {
-                    allRemote.append("\(profile.name)/\(model)")
-                }
-            } catch {
-                lastError = error
+            localModels = modelPreferences.orderedLocalModels(catalog.local)
+            remoteModels = catalog.remote
+
+            autoSelectModel(local: localModels, remote: remoteModels)
+
+            if !modelName.isEmpty, remoteModels.contains(modelName), !localModels.contains(modelName) {
+                showLocal = false
             }
-        }
-
-        localModels = modelPreferences.orderedLocalModels(allLocal)
-        remoteModels = allRemote
-
-        autoSelectModel(local: localModels, remote: remoteModels)
-
-        if localModels.isEmpty, remoteModels.isEmpty, let lastError {
-            errorMessage = lastError.localizedDescription
-        }
-
-        if !modelName.isEmpty, remoteModels.contains(modelName), !localModels.contains(modelName) {
-            showLocal = false
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 
