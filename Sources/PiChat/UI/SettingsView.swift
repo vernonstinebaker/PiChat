@@ -453,7 +453,7 @@ private struct ProviderCard: View {
             isReachable = false
             return
         }
-        let probe = base.appendingPathComponent("models/local")
+        let probe = base.appendingPathComponent("models")
         var request = URLRequest(url: probe)
         request.timeoutInterval = 5
         request.setValue("application/json", forHTTPHeaderField: "Accept")
