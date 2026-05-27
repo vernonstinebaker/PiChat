@@ -164,9 +164,16 @@ private extension AgentChatView {
                         Text("Select Model")
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(selectedModelName)
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(selectedProviderProfile?.name ?? "")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Text(shortModelName(selectedModelName))
+                                .font(.subheadline)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
                     }
 
                     Spacer()
