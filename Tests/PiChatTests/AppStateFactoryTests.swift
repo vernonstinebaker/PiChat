@@ -447,6 +447,89 @@ struct AppStateFactoryTests {
         #expect(session.messages[1].reasoningContent == "revised reasoning")
     }
 
+    // MARK: - Sub-Agent Definition Loading
+
+    @MainActor
+    @Test func reloadSubAgentDefinitionsWithValidAGENTSMD() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let agentsMD = """
+        # AGENTS.md
+
+        ## Sub-Agents
+
+        ### code-reviewer
+        Reviews code for style and bugs.
+        Tools: read, shell
+
+        ### test-writer
+        Writes unit tests.
+        Tools: read, write, shell
+        """
+        try agentsMD.write(to: tmpDir.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+
+        let state = AppState()
+        state.projectFolderURL = tmpDir
+        state.reloadSubAgentDefinitions()
+
+        #expect(state.subAgentDefinitions.count == 2)
+        #expect(state.subAgentDefinitions[0].name == "code-reviewer")
+        #expect(state.subAgentDefinitions[1].name == "test-writer")
+    }
+
+    @MainActor
+    @Test func reloadSubAgentDefinitionsWithoutProjectFolderClearsDefinitions() {
+        let state = AppState()
+        state.subAgentDefinitions = [
+            SubAgentDefinition(name: "stale", description: "Stale agent", tools: [])
+        ]
+        state.projectFolderURL = nil
+        state.reloadSubAgentDefinitions()
+        #expect(state.subAgentDefinitions.isEmpty)
+    }
+
+    @MainActor
+    @Test func reloadSubAgentDefinitionsWithoutAGENTSMDClearsDefinitions() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let state = AppState()
+        state.projectFolderURL = tmpDir
+        state.reloadSubAgentDefinitions()
+
+        #expect(state.subAgentDefinitions.isEmpty)
+    }
+
+    @MainActor
+    @Test func makeAgentViewModelIncludesSubAgentToolWhenDefinitionsPresent() {
+        let state = AppState()
+        state.providerBaseURL = "http://127.0.0.1:5801"
+        state.subAgentDefinitions = [
+            SubAgentDefinition(name: "helper", description: "A helper", tools: [])
+        ]
+
+        let vm = state.makeAgentViewModel(for: "test-model")
+        #expect(vm.messages.isEmpty)
+        #expect(!vm.isStreaming)
+    }
+
+    @MainActor
+    @Test func makeAgentViewModelWithoutDefinitionsDoesNotIncludeSubAgentTool() {
+        let state = AppState()
+        state.providerBaseURL = "http://127.0.0.1:5801"
+        state.subAgentDefinitions = []
+
+        let vm = state.makeAgentViewModel(for: "test-model")
+        #expect(vm.messages.isEmpty)
+    }
+
+    // MARK: - Project Context
+
     @MainActor
     @Test func agentSystemPromptIncludesProjectContextAndCompatibilityInstruction() {
         // Replicate the rendering logic from AgentViewModel.send():

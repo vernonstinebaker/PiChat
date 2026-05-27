@@ -29,6 +29,8 @@ public final class AppState {
     public var mcpToolRevision: Int = 0
     public var uiTestMCPDiagnostics: String = ""
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
+    public var subAgentDefinitions: [SubAgentDefinition] = []
+    let subAgentConcurrencyLimiter = SubAgentConcurrencyLimiter(max: 3)
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
 
@@ -105,12 +107,32 @@ public final class AppState {
 
     public func makeAgentViewModel(for modelID: String, session: AgentSession) -> AgentViewModel {
         let workdir = projectFolderURL?.path
-        let tools: [any Tool] = [
+        var tools: [any Tool] = [
             ReadTool(workingDirectory: workdir),
             WriteTool(workingDirectory: workdir),
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
         ] + mcpActiveTools
+
+        if !subAgentDefinitions.isEmpty {
+            let fallbackURL = URL(string: "http://127.0.0.1:5801")!
+            let subAgentTool = SubAgentTool(
+                definitions: subAgentDefinitions,
+                providerFactory: { @MainActor @Sendable [weak self, modelID, session] in
+                    guard let self else {
+                        return OpenAIProvider(
+                            name: "fallback", api: "openai-completions",
+                            modelID: modelID, baseURL: fallbackURL, authToken: nil
+                        )
+                    }
+                    return self.makeAgentProvider(for: modelID, session: session)
+                },
+                allTools: ToolRegistry(tools: tools),
+                limiter: subAgentConcurrencyLimiter
+            )
+            tools.append(subAgentTool)
+        }
+
         let provider = makeAgentProvider(for: modelID, session: session)
         let agent = Agent(
             provider: provider,
@@ -134,6 +156,19 @@ public final class AppState {
         )
         viewModel.projectPath = projectFolderURL?.path
         return viewModel.configuredForLifecycle(in: self)
+    }
+
+    public func reloadSubAgentDefinitions() {
+        if let projectURL = projectFolderURL {
+            let agentsURL = projectURL.appendingPathComponent("AGENTS.md")
+            if let data = try? Data(contentsOf: agentsURL),
+               let markdown = String(data: data, encoding: .utf8)
+            {
+                subAgentDefinitions = SubAgentLoader.parse(markdown)
+                return
+            }
+        }
+        subAgentDefinitions = []
     }
 
     public func authToken(for providerID: String) -> String? {
@@ -507,6 +542,7 @@ extension AppState {
         {
             projectFolderURL = URL(fileURLWithPath: projectFolderPath)
         }
+        reloadSubAgentDefinitions()
         loadSessions()
         normalizeProviderSelection()
         if
