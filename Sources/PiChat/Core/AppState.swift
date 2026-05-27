@@ -31,6 +31,7 @@ public final class AppState {
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     public var subAgentDefinitions: [SubAgentDefinition] = []
     let subAgentConcurrencyLimiter = SubAgentConcurrencyLimiter(max: 3)
+    public var cachedModelCatalogs: [String: ModelCatalog] = [:]
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
 
@@ -60,7 +61,25 @@ public final class AppState {
         normalizeProviderSelection()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
             Task { await refreshMCPTools() }
+            Task { await refreshModelCatalogs() }
         }
+    }
+
+    public func refreshModelCatalogs() async {
+        for profile in providerProfiles {
+            let token = authToken(for: profile.id)
+            do {
+                let catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: token)
+                cachedModelCatalogs[profile.id] = catalog
+            } catch {
+                cachedModelCatalogs.removeValue(forKey: profile.id)
+            }
+        }
+    }
+
+    public func modelCount(for providerID: String) -> Int {
+        guard let catalog = cachedModelCatalogs[providerID] else { return 0 }
+        return catalog.local.count + catalog.remote.count
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {

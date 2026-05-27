@@ -91,7 +91,8 @@ private extension AgentChatView {
                 if let session = appState.selectedSession {
                     appState.selectProviderProfile(providerID, for: session)
                 }
-            }
+            },
+            cachedCatalogs: appState.cachedModelCatalogs
         )
         .frame(width: 340, height: 440)
     }
