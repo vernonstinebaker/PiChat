@@ -63,29 +63,39 @@ struct AgentChatView: View {
             }
         }
         .sheet(isPresented: $showModelPicker) {
-            if let providerProfile = selectedProviderProfile {
-                ModelPickerView(
-                    modelName: Binding(
-                        get: { selectedModelName },
-                        set: {
-                            updateSelectedModel($0)
-                            UserDefaults.standard.set($0, forKey: "lastSelectedModel")
-                        }
-                    ),
-                    preferredModelID: { catalog, currentModelID in
-                        appState.preferredModelID(for: catalog, currentModelID: currentModelID)
-                    },
-                    providerProfile: providerProfile,
-                    authToken: appState.authToken(for: providerProfile.id),
-                    modelPreferences: appState.modelPreferences
-                )
-                .frame(width: 340, height: 440)
-            }
+            modelPickerSheet
         }
     }
 }
 
 private extension AgentChatView {
+    private var modelPickerSheet: some View {
+        let modelBinding = Binding(
+            get: { selectedModelName },
+            set: {
+                updateSelectedModel($0)
+                UserDefaults.standard.set($0, forKey: "lastSelectedModel")
+            }
+        )
+        let providerID = selectedProviderProfile?.id ?? appState.providerProfiles.first?.id ?? ""
+        return ModelPickerView(
+            modelName: modelBinding,
+            preferredModelID: { catalog, currentModelID in
+                appState.preferredModelID(for: catalog, currentModelID: currentModelID)
+            },
+            providerProfiles: appState.providerProfiles,
+            authTokenProvider: { appState.authToken(for: $0) },
+            modelPreferences: appState.modelPreferences,
+            currentProviderID: providerID,
+            onProviderSwitch: { providerID in
+                if let session = appState.selectedSession {
+                    appState.selectProviderProfile(providerID, for: session)
+                }
+            }
+        )
+        .frame(width: 340, height: 440)
+    }
+
     private var messagesArea: some View {
         ScrollViewReader { proxy in
             ScrollView {
