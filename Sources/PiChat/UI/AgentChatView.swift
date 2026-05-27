@@ -348,6 +348,7 @@ private extension AgentChatView {
             .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
                 guard case let .success(url) = result else { return }
                 appState.projectFolderURL = url
+                appState.reloadSubAgentDefinitions()
                 appState.saveSettings()
                 rebuildViewModelPreservingMessages()
             }
@@ -355,6 +356,7 @@ private extension AgentChatView {
             if appState.projectFolderURL != nil {
                 Button {
                     appState.projectFolderURL = nil
+                    appState.reloadSubAgentDefinitions()
                     appState.saveSettings()
                     rebuildViewModelPreservingMessages()
                 } label: {

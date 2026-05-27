@@ -18,6 +18,16 @@ public struct AgentConfig: Sendable {
     /// noise rather than help).
     public var softHandoffMinCap: Int
 
+    /// Maximum number of sub-agents that can run concurrently.
+    public var maxSubAgentConcurrency: Int
+
+    /// Sub-agent definitions available for delegation.
+    public var subAgentDefinitions: [SubAgentDefinition]
+
+    /// Factory for creating fresh provider instances for sub-agents.
+    /// When nil, sub-agent delegation is unavailable.
+    public var providerFactory: (@Sendable () async -> any Provider)?
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -25,7 +35,10 @@ public struct AgentConfig: Sendable {
         maxTokens: Int? = nil,
         queueCapacity: Int = 100,
         softHandoffThreshold: Double = 0.8,
-        softHandoffMinCap: Int = 5
+        softHandoffMinCap: Int = 5,
+        maxSubAgentConcurrency: Int = 3,
+        subAgentDefinitions: [SubAgentDefinition] = [],
+        providerFactory: (@Sendable () async -> any Provider)? = nil
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -34,5 +47,8 @@ public struct AgentConfig: Sendable {
         self.queueCapacity = queueCapacity
         self.softHandoffThreshold = min(1.0, max(0.0, softHandoffThreshold))
         self.softHandoffMinCap = softHandoffMinCap
+        self.maxSubAgentConcurrency = maxSubAgentConcurrency
+        self.subAgentDefinitions = subAgentDefinitions
+        self.providerFactory = providerFactory
     }
 }
