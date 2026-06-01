@@ -208,6 +208,7 @@ public actor Agent {
             var emittedAssistantStart = false
             var streamToolCalls: [StreamToolCall] = []
             var streamError: Error?
+            var streamDone = false
             var isInverted = false
             var textChunksBeforeThinking = 0
             let assistantMessageID = assistantMessage.id
@@ -263,6 +264,7 @@ public actor Agent {
                 case let .usage(usage):
                     continuation.yield(.usageUpdate(usage))
                 case let .done(reason):
+                    streamDone = true
                     if reason == .toolCalls {
                         // Preserve compatibility-style <think>...</think> reasoning before removing
                         // any text preamble that should not be sent back on the tool follow-up turn.
@@ -298,6 +300,16 @@ public actor Agent {
 
             if let error = streamError {
                 throw PiChatError.wrapProviderError(error, providerName: provider.name)
+            }
+
+            // If the stream ended without a .done event but we have partial
+            // content, preserve it so the user/session retains what was streamed.
+            if !streamDone, emittedAssistantStart {
+                normalizeTextToolCalls(in: &assistantMessage.content)
+                normalizeAssistantContent(&assistantMessage.content)
+                messages.append(assistantMessage)
+                trimMessagesIfNeeded()
+                continuation.yield(.messageEnd(assistantMessage))
             }
 
             let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)
