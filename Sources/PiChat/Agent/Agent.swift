@@ -318,43 +318,47 @@ public actor Agent {
             }
             previousToolCallSignature = currentToolCallSignature
 
+            let scheduler = ToolScheduler()
+            let batches = scheduler.planBatches(allToolCalls)
             let localTools = tools
-            await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
-                for call in allToolCalls {
-                    continuation.yield(.toolExecutionStart(
-                        toolCallID: call.id,
-                        toolName: call.name
-                    ))
-                    group.addTask {
-                        do {
-                            let result = try await localTools.execute(toolCall: call)
-                            return (call, .success(result))
-                        } catch {
-                            return (call, .failure(error))
+            for batch in batches {
+                await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
+                    for call in batch {
+                        continuation.yield(.toolExecutionStart(
+                            toolCallID: call.id,
+                            toolName: call.name
+                        ))
+                        group.addTask {
+                            do {
+                                let result = try await localTools.execute(toolCall: call)
+                                return (call, .success(result))
+                            } catch {
+                                return (call, .failure(error))
+                            }
                         }
                     }
-                }
 
-                for await (call, result) in group {
-                    continuation.yield(.toolExecutionEnd(
-                        toolCallID: call.id,
-                        toolName: call.name,
-                        result: result
-                    ))
+                    for await (call, result) in group {
+                        continuation.yield(.toolExecutionEnd(
+                            toolCallID: call.id,
+                            toolName: call.name,
+                            result: result
+                        ))
 
-                    let contentText: String = switch result {
-                    case let .success(res):
-                        res
-                    case let .failure(error):
-                        "Error: \(error.localizedDescription)"
+                        let contentText: String = switch result {
+                        case let .success(res):
+                            res
+                        case let .failure(error):
+                            "Error: \(error.localizedDescription)"
+                        }
+
+                        messages.append(Message(
+                            role: .tool,
+                            content: [.text(TextContent(text: contentText))],
+                            toolCallID: call.id,
+                            toolName: call.name
+                        ))
                     }
-
-                    messages.append(Message(
-                        role: .tool,
-                        content: [.text(TextContent(text: contentText))],
-                        toolCallID: call.id,
-                        toolName: call.name
-                    ))
                 }
             }
 
