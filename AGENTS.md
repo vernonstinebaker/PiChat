@@ -78,16 +78,22 @@ xcodegen generate
 
 ## Verified model list (run `SystemPromptTests` before committing)
 When adding or updating model support, add a test case to `SystemPromptTests` and verify
-the model's format config detection. The following models are verified:
+the model's format config detection. The following models are verified.
+
+The full regression matrix lives in `Tests/PiChatIntegrationTests/RequestedModelMatrixTests.swift`
+and is the source of truth for which catalog models are exercised end-to-end.  When a newer
+version of a model becomes available on the local 5801 proxy, prefer it (e.g. M3 over M2.5).
 
 Model IDs use the provider-prefixed format served by the local 5801 proxy
-(e.g. `Openrouter/x-ai/grok-4.20`, `z.AI/glm-5.1`). All catalog and local
-models route through `.local` (127.0.0.1:5801 / a Mac:5801).
+(e.g. `Openrouter/x-ai/grok-4.3`, `OpenCode Go/minimax-m3`). All catalog and local
+models route through `.local` (a Mac:5801 — there is no proxy on 127.0.0.1).
 
 - **US models** (OpenRouter / x.ai / Anthropic)
+  - Grok 4.3 (`Openrouter/x-ai/grok-4.3`) — reasoning_content + native tool calls
   - Grok 4.20 (`Openrouter/x-ai/grok-4.20`) — reasoning_content + native tool calls
   - Claude Sonnet 4.6 (`Openrouter/anthropic/claude-sonnet-4.6`) — no reasoning_content, native tool calls
 - **Chinese models** (various providers via local proxy)
+  - MiniMax-M3 (`OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — reasoning_content + native tool calls
   - MiniMax-m2.5 (`infini-ai/minimax-m2.5`) — reasoning_content + native tool calls
   - DeepSeek-v4-flash (`SiliconFlow/deepseek-ai/DeepSeek-V4-Flash`) — no reasoning_content, native tool calls
   - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
@@ -102,4 +108,10 @@ models route through `.local` (127.0.0.1:5801 / a Mac:5801).
   - Qwen3.x (`mlx-community/Qwen3.*`) — reasoning_content + native tool calls
   - Gemma (`mlx-community/gemma-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
+
+### Running the model regression suite
+```bash
+ssh a MacBook Air 'cd ~/Programming/Swift/PiChat && swift test \
+  --filter "RequestedModelMatrixChatTests|RequestedModelMatrixAgentTests|RequestedModelReasoningSemanticsTests|RequestedReferenceCanonicalPromptTests|LiveModelTests"'
+```
 
