@@ -21,11 +21,20 @@ private enum ReasoningExpectation {
 // One entry per model in AGENTS.md. Use the full provider-prefixed ID exactly as
 // the server advertises it. All route to .local (the vdsmini proxy server).
 
+// Latest verified catalog models.  When a newer version becomes available
+// (e.g. MiniMax M3, Grok 4.3, Claude Opus 4.8), prefer it over older variants.
+// Providers shift; the IDs below are what the local 5801 proxy advertises today.
+// Local alternatives: `Openrouter/minimax/minimax-m3`, `OpenCode Go/minimax-m3`,
+// `Openrouter/x-ai/grok-4.3`.  We keep multiple providers to surface provider
+// drift (e.g. reasoning_content format differences between routes).
 private let requestedCatalogModelCases: [RequestedModelCase] = [
     // US
+    .init(modelID: "Openrouter/x-ai/grok-4.3", category: "US"),
     .init(modelID: "Openrouter/x-ai/grok-4.20", category: "US"),
     .init(modelID: "Openrouter/anthropic/claude-sonnet-4.6", category: "US"),
     // Chinese
+    .init(modelID: "OpenCode Go/minimax-m3", category: "Chinese"),
+    .init(modelID: "Openrouter/minimax/minimax-m3", category: "Chinese"),
     .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
     .init(modelID: "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash", category: "Chinese"),
     .init(modelID: "OpenCode Go/deepseek-v4-pro", category: "Chinese"),
