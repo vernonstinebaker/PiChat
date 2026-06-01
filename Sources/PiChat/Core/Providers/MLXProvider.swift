@@ -7,15 +7,16 @@ public final class MLXProvider: LLMProvider, Sendable {
 
     public init(
         baseURL: URL,
-        timeoutIntervalForRequest: TimeInterval = 60,
+        timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval = 600,
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.baseURL = baseURL
 
+        let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
-            c.timeoutIntervalForRequest = timeoutIntervalForRequest
+            c.timeoutIntervalForRequest = resolvedTimeout
             c.timeoutIntervalForResource = timeoutIntervalForResource
             return c
         }()

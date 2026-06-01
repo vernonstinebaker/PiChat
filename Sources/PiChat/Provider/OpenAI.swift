@@ -1,5 +1,27 @@
 import Foundation
 
+// MARK: - Provider-aware timeout resolution
+
+/// Default request timeout for remote (cloud) providers, in seconds.
+public let DEFAULT_REMOTE_REQUEST_TIMEOUT: TimeInterval = 60
+/// Default request timeout for local providers (Ollama, LM Studio, etc.), in seconds.
+public let DEFAULT_LOCAL_REQUEST_TIMEOUT: TimeInterval = 600
+
+/// Returns `true` when the URL targets a local/loopback inference server.
+public func isLocalProviderURL(_ url: URL) -> Bool {
+    guard let host = url.host?.lowercased() else { return false }
+    return host == "localhost"
+        || host == "127.0.0.1"
+        || host.hasPrefix("127.")
+        || host == "::1"
+        || host == "0.0.0.0"
+}
+
+/// Resolve the appropriate request timeout for a provider base URL.
+public func resolveProviderRequestTimeout(baseURL: URL) -> TimeInterval {
+    isLocalProviderURL(baseURL) ? DEFAULT_LOCAL_REQUEST_TIMEOUT : DEFAULT_REMOTE_REQUEST_TIMEOUT
+}
+
 // MARK: - OpenAI Provider
 
 public final class OpenAIProvider: Provider {
@@ -26,7 +48,7 @@ public final class OpenAIProvider: Provider {
         modelID: String,
         baseURL: URL,
         authToken: String? = nil,
-        timeoutIntervalForRequest: TimeInterval = 60,
+        timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval = 300,
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
@@ -35,10 +57,11 @@ public final class OpenAIProvider: Provider {
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken
-        timeoutInterval = timeoutIntervalForRequest
+        let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
+        timeoutInterval = resolvedTimeout
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
-            c.timeoutIntervalForRequest = timeoutIntervalForRequest
+            c.timeoutIntervalForRequest = resolvedTimeout
             c.timeoutIntervalForResource = timeoutIntervalForResource
             return c
         }()
