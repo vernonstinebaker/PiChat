@@ -422,6 +422,37 @@ struct AgentTests {
         #expect(duration < 0.18)
     }
 
+    @Test func agentRespectsMaxConcurrentTools() async throws {
+        // Four read tools in one batch, but maxConcurrentTools=2.
+        // Should take ~0.2s (two waves of 0.1s each), not ~0.1s (all four parallel).
+        let provider = MultipleToolsProvider(toolNames: ["read", "read", "read", "read"])
+        let counter = ConcurrentCounter()
+        let readTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in
+                await counter.enter()
+                try await Task.sleep(nanoseconds: 50_000_000)
+                await counter.exit()
+                return "done"
+            }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool]),
+            config: AgentConfig(maxToolIterations: 1, maxConcurrentTools: 2)
+        )
+
+        let start = Date()
+        for try await _ in agent.run(input: "Do multiple things") {}
+        let duration = Date().timeIntervalSince(start)
+
+        // With cap=2, four 0.05s tools need 2 waves = ~0.10s.
+        // Without cap, would be ~0.05s.
+        #expect(duration >= 0.08, "Should respect maxConcurrentTools=2")
+        let maxConcurrent = await counter.maxConcurrent
+        #expect(maxConcurrent <= 2, "Never more than 2 tools concurrent")
+    }
+
     @Test func agentSerializesIncompatibleTools() async throws {
         // write tools are not parallel-safe, so they must execute sequentially
         let provider = MultipleToolsProvider(toolNames: ["write", "write"])
@@ -1040,6 +1071,22 @@ actor Locked<Value> {
 
     var value: Value {
         valueStore
+    }
+}
+
+// MARK: - Concurrency counter for parallelism tests
+
+actor ConcurrentCounter {
+    private var current = 0
+    private(set) var maxConcurrent = 0
+
+    func enter() {
+        current += 1
+        maxConcurrent = max(maxConcurrent, current)
+    }
+
+    func exit() {
+        current -= 1
     }
 }
 
