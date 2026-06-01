@@ -84,3 +84,15 @@ public enum ToolAbortError: LocalizedError, Sendable {
         "Tool execution aborted"
     }
 }
+
+public struct ToolApprovalDenialError: LocalizedError, Sendable {
+    public let reason: String
+
+    public init(reason: String) {
+        self.reason = reason
+    }
+
+    public var errorDescription: String? {
+        "Tool denied: \(reason)"
+    }
+}

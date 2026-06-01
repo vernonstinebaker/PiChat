@@ -32,6 +32,10 @@ public struct AgentConfig: Sendable {
     /// Defaults to a host-scaled value clamped to [8, 64].
     public var maxConcurrentTools: Int
 
+    /// Optional handler invoked before executing a tool. Return `.deny` to
+    /// prevent execution and surface the reason as a tool error.
+    public var toolApprovalHandler: ToolApprovalHandler?
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -43,7 +47,8 @@ public struct AgentConfig: Sendable {
         maxSubAgentConcurrency: Int = 3,
         subAgentDefinitions: [SubAgentDefinition] = [],
         providerFactory: (@Sendable () async -> any Provider)? = nil,
-        maxConcurrentTools: Int? = nil
+        maxConcurrentTools: Int? = nil,
+        toolApprovalHandler: ToolApprovalHandler? = nil
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -56,6 +61,7 @@ public struct AgentConfig: Sendable {
         self.subAgentDefinitions = subAgentDefinitions
         self.providerFactory = providerFactory
         self.maxConcurrentTools = maxConcurrentTools ?? resolveDefaultConcurrentToolLimit()
+        self.toolApprovalHandler = toolApprovalHandler
     }
 }
 
@@ -68,3 +74,27 @@ func resolveDefaultConcurrentToolLimit() -> Int {
     let processors = ProcessInfo.processInfo.processorCount
     return max(MIN_CONCURRENT_TOOLS, min(MAX_AUTO_CONCURRENT_TOOLS, processors))
 }
+
+// MARK: - Tool Approval
+
+/// Details for a pending tool approval request.
+public struct ToolApprovalRequest: Sendable {
+    public let toolCallID: String
+    public let toolName: String
+    public let arguments: String
+
+    public init(toolCallID: String, toolName: String, arguments: String) {
+        self.toolCallID = toolCallID
+        self.toolName = toolName
+        self.arguments = arguments
+    }
+}
+
+/// Decision returned by a tool approval handler.
+public enum ToolApprovalDecision: Sendable {
+    case allow
+    case deny(reason: String)
+}
+
+/// Handler invoked before executing a tool when approval is required.
+public typealias ToolApprovalHandler = @Sendable (ToolApprovalRequest) async -> ToolApprovalDecision
