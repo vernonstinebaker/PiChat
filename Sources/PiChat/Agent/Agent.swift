@@ -139,6 +139,13 @@ public actor Agent {
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
         trimMessagesIfNeeded()
+        if config.compactionEnabled {
+            let compactor = SessionCompactor(tokenThreshold: config.compactionTokenThreshold)
+            if let compacted = compactor.compactIfNeeded(messages) {
+                agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
+                messages = compacted
+            }
+        }
         var turnIndex = 0
         let format = ModelFormatConfig.detect(for: provider.modelID)
         var previousToolCallSignature: [String]?
