@@ -184,16 +184,18 @@ public actor Agent {
                 continuation.yield(.messageEnd(msg))
             }
 
-            var requestMessages = messages
-            if
-                !requestMessages.contains(where: { $0.role == .system }),
-                let systemPrompt = config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines),
-                !systemPrompt.isEmpty
-            {
-                requestMessages.insert(
+            let requestMessages: [Message]
+            let needsSystemPrompt = !messages.contains(where: { $0.role == .system })
+                && config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            if needsSystemPrompt, let systemPrompt = config.systemPrompt {
+                var msgs = messages
+                msgs.insert(
                     Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
                     at: 0
                 )
+                requestMessages = msgs
+            } else {
+                requestMessages = messages
             }
             let toolDefs = filteredToolDefinitions(for: requestMessages)
             let stream = provider.stream(
