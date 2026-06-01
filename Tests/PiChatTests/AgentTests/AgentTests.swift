@@ -136,6 +136,28 @@ struct AgentTests {
                 "Write tool should return 'Tool execution aborted' when agent is aborted between batches")
     }
 
+    @Test func agentTruncatesOversizedToolOutput() async throws {
+        let provider = MultipleToolsProvider(toolNames: ["echo"])
+        let largeOutput = String(repeating: "x", count: 2_000_001)
+        let echoTool = CustomTool(
+            definition: ToolDefinition(name: "echo", description: "echoes"),
+            handler: { _ in largeOutput }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [echoTool]),
+            config: AgentConfig(maxToolIterations: 1)
+        )
+
+        for try await _ in agent.run(input: "Echo big") {}
+
+        let finalMessages = await agent.messages
+        let toolMessage = finalMessages.last { $0.role == .tool }
+        let text = toolMessage?.contentText ?? ""
+        #expect(text.count < 1_500_000, "Tool output should be truncated to ~1MB")
+        #expect(text.contains("truncated"), "Truncated output should include '(truncated)' marker")
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])

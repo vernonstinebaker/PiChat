@@ -350,6 +350,7 @@ public actor Agent {
                         }
                     }
 
+                    let truncator = ToolOutputTruncator()
                     for await (call, result) in group {
                         continuation.yield(.toolExecutionEnd(
                             toolCallID: call.id,
@@ -359,9 +360,9 @@ public actor Agent {
 
                         let contentText: String = switch result {
                         case let .success(res):
-                            res
+                            truncator.truncate(res)
                         case let .failure(error):
-                            "Error: \(error.localizedDescription)"
+                            truncator.truncate("Error: \(error.localizedDescription)")
                         }
 
                         messages.append(Message(
