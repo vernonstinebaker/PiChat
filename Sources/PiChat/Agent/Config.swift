@@ -36,6 +36,12 @@ public struct AgentConfig: Sendable {
     /// prevent execution and surface the reason as a tool error.
     public var toolApprovalHandler: ToolApprovalHandler?
 
+    /// Whether to compact (summarize) old messages when context grows.
+    public var compactionEnabled: Bool
+
+    /// Estimated token threshold above which compaction triggers.
+    public var compactionTokenThreshold: Int
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -48,7 +54,9 @@ public struct AgentConfig: Sendable {
         subAgentDefinitions: [SubAgentDefinition] = [],
         providerFactory: (@Sendable () async -> any Provider)? = nil,
         maxConcurrentTools: Int? = nil,
-        toolApprovalHandler: ToolApprovalHandler? = nil
+        toolApprovalHandler: ToolApprovalHandler? = nil,
+        compactionEnabled: Bool = false,
+        compactionTokenThreshold: Int = 32_000
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -62,6 +70,8 @@ public struct AgentConfig: Sendable {
         self.providerFactory = providerFactory
         self.maxConcurrentTools = maxConcurrentTools ?? resolveDefaultConcurrentToolLimit()
         self.toolApprovalHandler = toolApprovalHandler
+        self.compactionEnabled = compactionEnabled
+        self.compactionTokenThreshold = compactionTokenThreshold
     }
 }
 

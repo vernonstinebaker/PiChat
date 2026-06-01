@@ -272,6 +272,38 @@ struct AgentTests {
         #expect(!captured.contains(where: { $0.role == .system }))
     }
 
+    @Test func agentCompactsMessagesWhenThresholdExceeded() async throws {
+        // Create many large messages to exceed the 32K token threshold.
+        let provider = NoOpProvider()
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(
+                maxToolIterations: 1,
+                compactionEnabled: true,
+                compactionTokenThreshold: 1_000
+            )
+        )
+
+        // Seed messages with ~200 tokens each (800 chars).
+        let bigText = String(repeating: "word ", count: 160)
+        var seed: [Message] = []
+        for i in 0 ..< 10 {
+            seed.append(Message(role: .user, content: [.text(TextContent(text: "\(i) \(bigText)"))]))
+            seed.append(Message(role: .assistant, content: [.text(TextContent(text: "Reply \(i) \(bigText)"))]))
+        }
+        seed.append(Message(role: .user, content: [.text(TextContent(text: "Final question"))]))
+
+        for try await _ in agent.run(messages: seed) {}
+
+        let finalMessages = await agent.messages
+        // Should have compacted the early messages into a summary,
+        // keeping the most recent ones intact.
+        #expect(finalMessages.count < seed.count + 2, "Messages should be compacted")
+        let summaryCount = finalMessages.filter { $0.contentText.contains("Earlier conversation summary") }.count
+        #expect(summaryCount == 1, "Should contain exactly one summary message")
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
