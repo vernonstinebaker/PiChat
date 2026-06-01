@@ -93,8 +93,11 @@ public actor Agent {
         do {
             try await runLoop(abort: abort, continuation: continuation)
             continuation.yield(.agentEnd)
-        } catch {
+        } catch let error as PiChatError {
             continuation.yield(.error(error.localizedDescription))
+        } catch {
+            let wrapped = PiChatError.wrapProviderError(error, providerName: provider.name)
+            continuation.yield(.error(wrapped.localizedDescription))
         }
     }
 
@@ -120,8 +123,11 @@ public actor Agent {
         do {
             try await runLoop(abort: abort, continuation: continuation)
             continuation.yield(.agentEnd)
-        } catch {
+        } catch let error as PiChatError {
             continuation.yield(.error(error.localizedDescription))
+        } catch {
+            let wrapped = PiChatError.wrapProviderError(error, providerName: provider.name)
+            continuation.yield(.error(wrapped.localizedDescription))
         }
     }
 
@@ -291,7 +297,7 @@ public actor Agent {
             }
 
             if let error = streamError {
-                throw error
+                throw PiChatError.wrapProviderError(error, providerName: provider.name)
             }
 
             let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)

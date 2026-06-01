@@ -190,6 +190,18 @@ struct AgentTests {
         #expect(resolveProviderRequestTimeout(baseURL: remote) == 60)
     }
 
+    @Test func providerErrorIncludesProviderName() {
+        let err = PiChatError.provider(name: "openai", message: "Rate limited")
+        #expect(err.localizedDescription.contains("openai") == true)
+        #expect(err.localizedDescription.contains("Rate limited") == true)
+    }
+
+    @Test func toolErrorIncludesToolName() {
+        let err = PiChatError.tool(name: "bash", message: "Command failed")
+        #expect(err.localizedDescription.contains("bash") == true)
+        #expect(err.localizedDescription.contains("Command failed") == true)
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
