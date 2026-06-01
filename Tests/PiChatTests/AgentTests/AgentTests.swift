@@ -202,6 +202,24 @@ struct AgentTests {
         #expect(err.localizedDescription.contains("Command failed") == true)
     }
 
+    @Test func agentPreservesPartialMessageOnUnexpectedStreamEnd() async throws {
+        // Provider emits text but never sends .done — simulates a dropped connection.
+        let provider = TruncatedStreamProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+
+        var events: [AgentEvent] = []
+        for try await event in agent.run(input: "Hello") {
+            events.append(event)
+        }
+
+        let finalMessages = await agent.messages
+        let assistantText = finalMessages
+            .filter { $0.role == .assistant }
+            .map(\.contentText)
+            .joined(separator: "")
+        #expect(assistantText.contains("Partial"), "Partial assistant content should be preserved")
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
@@ -1131,6 +1149,28 @@ actor ConcurrentCounter {
 
     func exit() {
         current -= 1
+    }
+}
+
+// MARK: - Truncated stream provider for partial recovery testing
+
+final class TruncatedStreamProvider: Provider {
+    let name = "truncated"
+    let api = "test"
+    let modelID = "truncated"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.textDelta("Partial response"))
+            // Intentionally no .done event — simulates dropped connection
+            continuation.finish()
+        }
     }
 }
 
