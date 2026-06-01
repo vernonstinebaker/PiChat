@@ -47,7 +47,9 @@ struct ModelPickerView: View {
         let providerName: String
         let providerID: String
         let models: [String]
-        var id: String { providerID }
+        var id: String {
+            providerID
+        }
     }
 
     var body: some View {
@@ -319,7 +321,11 @@ struct ModelPickerView: View {
         return remoteGroups.compactMap { group in
             let filtered = group.models.filter { $0.localizedCaseInsensitiveContains(searchText) }
                 .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
-            return filtered.isEmpty ? nil : ProviderModelGroup(providerName: group.providerName, providerID: group.providerID, models: filtered)
+            return filtered.isEmpty ? nil : ProviderModelGroup(
+                providerName: group.providerName,
+                providerID: group.providerID,
+                models: filtered
+            )
         }
     }
 
@@ -355,7 +361,10 @@ struct ModelPickerView: View {
                     groups.append(ProviderModelGroup(
                         providerName: profile.name,
                         providerID: profile.id,
-                        models: catalog.remote.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+                        models: catalog.remote
+                            .sorted {
+                                shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending
+                            }
                     ))
                 }
                 for model in catalog.local + catalog.remote {
@@ -394,7 +403,8 @@ struct ModelPickerView: View {
                 groups.append(ProviderModelGroup(
                     providerName: profile.name,
                     providerID: profile.id,
-                    models: catalog.remote.sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
+                    models: catalog.remote
+                        .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
                 ))
             }
             for model in catalog.local + catalog.remote {

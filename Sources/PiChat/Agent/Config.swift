@@ -56,7 +56,7 @@ public struct AgentConfig: Sendable {
         maxConcurrentTools: Int? = nil,
         toolApprovalHandler: ToolApprovalHandler? = nil,
         compactionEnabled: Bool = false,
-        compactionTokenThreshold: Int = 32_000
+        compactionTokenThreshold: Int = 32000
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations

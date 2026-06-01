@@ -144,7 +144,7 @@ public final class AppState {
                             modelID: modelID, baseURL: fallbackURL, authToken: nil
                         )
                     }
-                    return self.makeAgentProvider(for: modelID, session: session)
+                    return makeAgentProvider(for: modelID, session: session)
                 },
                 allTools: ToolRegistry(tools: tools),
                 limiter: subAgentConcurrencyLimiter
@@ -176,8 +176,9 @@ public final class AppState {
     public func reloadSubAgentDefinitions() {
         if let projectURL = projectFolderURL {
             let agentsURL = projectURL.appendingPathComponent("AGENTS.md")
-            if let data = try? Data(contentsOf: agentsURL),
-               let markdown = String(data: data, encoding: .utf8)
+            if
+                let data = try? Data(contentsOf: agentsURL),
+                let markdown = String(data: data, encoding: .utf8)
             {
                 subAgentDefinitions = SubAgentLoader.parse(markdown)
                 return

@@ -2,7 +2,7 @@ import Foundation
 
 /// Threshold above which tool output is stored as an artifact reference
 /// rather than inline in the message history.
-public let TOOL_OUTPUT_ARTIFACT_THRESHOLD = 64_000
+public let TOOL_OUTPUT_ARTIFACT_THRESHOLD = 64000
 
 /// Describes a tool output that has been redacted to an artifact.
 public struct ToolOutputArtifact: Sendable {

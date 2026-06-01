@@ -132,8 +132,8 @@ private func parseArguments(_ json: String) throws -> (agentName: String, task: 
         let agentName = dict["agentName"] as? String,
         let task = dict["task"] as? String,
         !agentName.isEmpty,
-        !task.isEmpty
-    else {
+        !task.isEmpty else
+    {
         throw SubAgentError.invalidArguments
     }
     return (agentName, task)
@@ -148,9 +148,9 @@ public enum SubAgentError: Error, LocalizedError, Sendable, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidArguments:
-            return "SubAgentTool: missing or invalid argument"
+            "SubAgentTool: missing or invalid argument"
         case let .unknownAgent(name, available):
-            return "SubAgentTool: unknown agent '\(name)'. Available: \(available.sorted().joined(separator: ", "))"
+            "SubAgentTool: unknown agent '\(name)'. Available: \(available.sorted().joined(separator: ", "))"
         }
     }
 }

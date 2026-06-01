@@ -10,7 +10,7 @@ public struct SessionCompactor: Sendable {
     public let tokenThreshold: Int
     public let preserveRecentCount: Int
 
-    public init(tokenThreshold: Int = 32_000, preserveRecentCount: Int = 6) {
+    public init(tokenThreshold: Int = 32000, preserveRecentCount: Int = 6) {
         self.tokenThreshold = tokenThreshold
         self.preserveRecentCount = preserveRecentCount
     }

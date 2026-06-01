@@ -7,7 +7,7 @@ public struct ToolOutputTruncator: Sendable {
     /// Maximum lines for a tool result before truncation.
     public let maxLines: Int
 
-    public init(maxBytes: Int = 1_000_000, maxLines: Int = 2_000) {
+    public init(maxBytes: Int = 1_000_000, maxLines: Int = 2000) {
         self.maxBytes = maxBytes
         self.maxLines = maxLines
     }
@@ -32,8 +32,9 @@ public struct ToolOutputTruncator: Sendable {
         }
         if result.utf8.count > maxBytes {
             var endIndex = result.endIndex
-            while result[result.startIndex ..< endIndex].utf8.count > maxBytes,
-                  endIndex > result.startIndex
+            while
+                result[result.startIndex ..< endIndex].utf8.count > maxBytes,
+                endIndex > result.startIndex
             {
                 result.formIndex(before: &endIndex)
             }

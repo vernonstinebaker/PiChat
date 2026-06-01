@@ -5,9 +5,10 @@ import SwiftUI
 
 struct ProviderEditorSheet: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.dismiss) private var dismiss
 
     let editing: ProviderProfile?
+    let onSave: (ProviderProfile, String?) -> Void
+    let onCancel: () -> Void
 
     @State private var name: String
     @State private var baseURL: String
@@ -15,8 +16,15 @@ struct ProviderEditorSheet: View {
     @State private var isTesting = false
     @State private var testError: String?
 
-    init(editing: ProviderProfile?, initialAuthToken: String) {
+    init(
+        editing: ProviderProfile?,
+        initialAuthToken: String,
+        onSave: @escaping (ProviderProfile, String?) -> Void,
+        onCancel: @escaping () -> Void
+    ) {
         self.editing = editing
+        self.onSave = onSave
+        self.onCancel = onCancel
         _name = State(initialValue: editing?.name ?? "")
         _baseURL = State(initialValue: editing?.baseURL ?? "")
         _authToken = State(initialValue: initialAuthToken)
@@ -92,7 +100,7 @@ struct ProviderEditorSheet: View {
             .navigationTitle(editing == nil ? "Add Provider" : "Edit Provider")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { onCancel() }
                         .disabled(isTesting)
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -124,8 +132,7 @@ struct ProviderEditorSheet: View {
         )
         do {
             try await appState.validateProvider(profile, authToken: trimmedAuthToken.isEmpty ? nil : trimmedAuthToken)
-            appState.saveProviderProfile(profile, authToken: trimmedAuthToken)
-            dismiss()
+            onSave(profile, trimmedAuthToken.isEmpty ? nil : trimmedAuthToken)
         } catch {
             testError = error.localizedDescription
         }

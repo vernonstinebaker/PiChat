@@ -78,8 +78,18 @@ struct SettingsView: View {
             .frame(minWidth: 660, minHeight: 440)
             .accessibilityIdentifier("settings.root")
             .sheet(item: $providerEditor) { editor in
-                ProviderEditorSheet(editing: editor.profile, initialAuthToken: editor.authToken)
-                    .environment(appState)
+                ProviderEditorSheet(
+                    editing: editor.profile,
+                    initialAuthToken: editor.authToken,
+                    onSave: { profile, token in
+                        appState.saveProviderProfile(profile, authToken: token)
+                        providerEditor = nil
+                    },
+                    onCancel: {
+                        providerEditor = nil
+                    }
+                )
+                .environment(appState)
             }
             .sheet(item: $mcpEditor) { server in
                 MCPEditorSheet(server: server) { saved in
@@ -136,8 +146,18 @@ struct SettingsView: View {
             }
             .accessibilityIdentifier("settings.root")
             .sheet(item: $providerEditor) { editor in
-                ProviderEditorSheet(editing: editor.profile, initialAuthToken: editor.authToken)
-                    .environment(appState)
+                ProviderEditorSheet(
+                    editing: editor.profile,
+                    initialAuthToken: editor.authToken,
+                    onSave: { profile, token in
+                        appState.saveProviderProfile(profile, authToken: token)
+                        providerEditor = nil
+                    },
+                    onCancel: {
+                        providerEditor = nil
+                    }
+                )
+                .environment(appState)
             }
             .sheet(item: $mcpEditor) { server in
                 MCPEditorSheet(server: server) { saved in
@@ -257,79 +277,79 @@ struct SettingsView: View {
             } else {
                 ForEach(appState.providerProfiles) { profile in
                     #if os(macOS)
-                    Button {
-                        selectedProviderForModels = profile
-                    } label: {
-                        ProviderCard(
-                            profile: profile,
-                            hasToken: appState.authToken(for: profile.id) != nil,
-                            authToken: appState.authToken(for: profile.id),
-                            modelCount: appState.modelCount(for: profile.id),
-                            onEdit: { editProvider(profile) },
-                            onDelete: {
-                                if appState.providerProfiles.count > 1 {
+                        Button {
+                            selectedProviderForModels = profile
+                        } label: {
+                            ProviderCard(
+                                profile: profile,
+                                hasToken: appState.authToken(for: profile.id) != nil,
+                                authToken: appState.authToken(for: profile.id),
+                                modelCount: appState.modelCount(for: profile.id),
+                                onEdit: { editProvider(profile) },
+                                onDelete: {
+                                    if appState.providerProfiles.count > 1 {
+                                        _ = appState.deleteProviderProfile(profile.id)
+                                    }
+                                }
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .onTapGesture(count: 2) { editProvider(profile) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if appState.providerProfiles.count > 1 {
+                                Button(role: .destructive) {
+                                    _ = appState.deleteProviderProfile(profile.id)
+                                } label: { Label("Delete", systemImage: "trash") }
+                            }
+                            Button { editProvider(profile) }
+                                label: { Label("Edit", systemImage: "pencil") }
+                                .tint(.blue)
+                        }
+                        .contextMenu {
+                            Button("Edit") { editProvider(profile) }
+                            if appState.providerProfiles.count > 1 {
+                                Divider()
+                                Button("Delete", role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
                                 }
                             }
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .onTapGesture(count: 2) { editProvider(profile) }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        if appState.providerProfiles.count > 1 {
-                            Button(role: .destructive) {
-                                _ = appState.deleteProviderProfile(profile.id)
-                            } label: { Label("Delete", systemImage: "trash") }
                         }
-                        Button { editProvider(profile) }
-                            label: { Label("Edit", systemImage: "pencil") }
-                            .tint(.blue)
-                    }
-                    .contextMenu {
-                        Button("Edit") { editProvider(profile) }
-                        if appState.providerProfiles.count > 1 {
-                            Divider()
-                            Button("Delete", role: .destructive) {
-                                _ = appState.deleteProviderProfile(profile.id)
-                            }
-                        }
-                    }
                     #else
-                    NavigationLink(value: profile) {
-                        ProviderCard(
-                            profile: profile,
-                            hasToken: appState.authToken(for: profile.id) != nil,
-                            authToken: appState.authToken(for: profile.id),
-                            modelCount: appState.modelCount(for: profile.id),
-                            onEdit: { editProvider(profile) },
-                            onDelete: {
-                                if appState.providerProfiles.count > 1 {
+                        NavigationLink(value: profile) {
+                            ProviderCard(
+                                profile: profile,
+                                hasToken: appState.authToken(for: profile.id) != nil,
+                                authToken: appState.authToken(for: profile.id),
+                                modelCount: appState.modelCount(for: profile.id),
+                                onEdit: { editProvider(profile) },
+                                onDelete: {
+                                    if appState.providerProfiles.count > 1 {
+                                        _ = appState.deleteProviderProfile(profile.id)
+                                    }
+                                }
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .onTapGesture(count: 2) { editProvider(profile) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if appState.providerProfiles.count > 1 {
+                                Button(role: .destructive) {
+                                    _ = appState.deleteProviderProfile(profile.id)
+                                } label: { Label("Delete", systemImage: "trash") }
+                            }
+                            Button { editProvider(profile) }
+                                label: { Label("Edit", systemImage: "pencil") }
+                                .tint(.blue)
+                        }
+                        .contextMenu {
+                            Button("Edit") { editProvider(profile) }
+                            if appState.providerProfiles.count > 1 {
+                                Divider()
+                                Button("Delete", role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
                                 }
                             }
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .onTapGesture(count: 2) { editProvider(profile) }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        if appState.providerProfiles.count > 1 {
-                            Button(role: .destructive) {
-                                _ = appState.deleteProviderProfile(profile.id)
-                            } label: { Label("Delete", systemImage: "trash") }
                         }
-                        Button { editProvider(profile) }
-                            label: { Label("Edit", systemImage: "pencil") }
-                            .tint(.blue)
-                    }
-                    .contextMenu {
-                        Button("Edit") { editProvider(profile) }
-                        if appState.providerProfiles.count > 1 {
-                            Divider()
-                            Button("Delete", role: .destructive) {
-                                _ = appState.deleteProviderProfile(profile.id)
-                            }
-                        }
-                    }
                     #endif
                 }
                 .onMove { appState.moveProviderProfile(from: $0, to: $1) }
