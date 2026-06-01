@@ -77,6 +77,65 @@ struct AgentTests {
         #expect(!events.isEmpty)
     }
 
+    @Test func agentAbortsPendingToolExecution() async throws {
+        // Provider emits two tool calls: read (batch 1) and write (batch 2).
+        // We abort while batch 1 is still running.
+        // Batch 1 completes normally; batch 2 is skipped with "aborted".
+        let provider = MultipleToolsProvider(toolNames: ["read", "write"])
+        let readTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in
+                try await Task.sleep(nanoseconds: 100_000_000)
+                return "read done"
+            }
+        )
+        let writeTool = CustomTool(
+            definition: ToolDefinition(name: "write", description: "writes"),
+            handler: { _ in
+                "write done"
+            }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool, writeTool]),
+            config: AgentConfig(maxToolIterations: 1)
+        )
+        let abort = AbortSignal()
+
+        let task = Task {
+            var events: [AgentEvent] = []
+            for try await event in agent.run(input: "Run tools", abort: abort) {
+                events.append(event)
+            }
+            return events
+        }
+
+        // Abort while read tool is still sleeping (before it completes).
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        abort.abort()
+
+        let events = try await task.value
+        let successResults = events.compactMap { event -> String? in
+            if case let .toolExecutionEnd(_, _, result) = event {
+                if case let .success(text) = result { return text }
+            }
+            return nil
+        }
+        let failureResults = events.compactMap { event -> String? in
+            if case let .toolExecutionEnd(_, _, result) = event {
+                if case let .failure(error) = result { return error.localizedDescription }
+            }
+            return nil
+        }
+
+        #expect(successResults.contains("read done"),
+                "Read tool should have completed normally")
+        #expect(!successResults.contains("write done"),
+                "Write tool should NOT have executed after abort")
+        #expect(failureResults.contains(where: { $0.contains("aborted") }),
+                "Write tool should return 'Tool execution aborted' when agent is aborted between batches")
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
