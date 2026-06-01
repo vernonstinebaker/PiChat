@@ -1,7 +1,10 @@
 import Foundation
+import os.log
 
 /// Maximum messages retained in agent history to prevent unbounded growth.
 private let MAX_AGENT_MESSAGES = 10_000
+
+let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 
 public actor Agent {
     public let provider: any Provider
@@ -20,7 +23,7 @@ public actor Agent {
         self.tools = tools
         messages = []
         self.config = config
-        queue = MessageQueue()
+        queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
     }
 
     /// Sync config from the ViewModel before each send so settings
