@@ -329,57 +329,65 @@ public actor Agent {
             let scheduler = ToolScheduler()
             let batches = scheduler.planBatches(allToolCalls)
             let localTools = tools
+            let maxConcurrent = config.maxConcurrentTools
             var abortedDuringTools = false
             for batch in batches {
                 if let abort, abort.isAborted {
                     abortedDuringTools = true
                     break
                 }
-                await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
-                    for call in batch {
-                        if let abort, abort.isAborted {
-                            abortedDuringTools = true
-                            break
-                        }
-                        continuation.yield(.toolExecutionStart(
-                            toolCallID: call.id,
-                            toolName: call.name
-                        ))
-                        group.addTask {
+                // Process batch in sub-batches to respect maxConcurrentTools.
+                var batchIndex = 0
+                while batchIndex < batch.count {
+                    let subBatchEnd = min(batchIndex + maxConcurrent, batch.count)
+                    let subBatch = Array(batch[batchIndex ..< subBatchEnd])
+                    await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
+                        for call in subBatch {
                             if let abort, abort.isAborted {
-                                return (call, .failure(ToolError.executionFailed(ToolAbortError.aborted)))
+                                abortedDuringTools = true
+                                break
                             }
-                            do {
-                                let result = try await localTools.execute(toolCall: call)
-                                return (call, .success(result))
-                            } catch {
-                                return (call, .failure(error))
+                            continuation.yield(.toolExecutionStart(
+                                toolCallID: call.id,
+                                toolName: call.name
+                            ))
+                            group.addTask {
+                                if let abort, abort.isAborted {
+                                    return (call, .failure(ToolError.executionFailed(ToolAbortError.aborted)))
+                                }
+                                do {
+                                    let result = try await localTools.execute(toolCall: call)
+                                    return (call, .success(result))
+                                } catch {
+                                    return (call, .failure(error))
+                                }
                             }
                         }
-                    }
 
-                    let truncator = ToolOutputTruncator()
-                    for await (call, result) in group {
-                        continuation.yield(.toolExecutionEnd(
-                            toolCallID: call.id,
-                            toolName: call.name,
-                            result: result
-                        ))
+                        let truncator = ToolOutputTruncator()
+                        for await (call, result) in group {
+                            continuation.yield(.toolExecutionEnd(
+                                toolCallID: call.id,
+                                toolName: call.name,
+                                result: result
+                            ))
 
-                        let contentText: String = switch result {
-                        case let .success(res):
-                            truncator.truncate(res)
-                        case let .failure(error):
-                            truncator.truncate("Error: \(error.localizedDescription)")
+                            let contentText: String = switch result {
+                            case let .success(res):
+                                truncator.truncate(res)
+                            case let .failure(error):
+                                truncator.truncate("Error: \(error.localizedDescription)")
+                            }
+
+                            messages.append(Message(
+                                role: .tool,
+                                content: [.text(TextContent(text: contentText))],
+                                toolCallID: call.id,
+                                toolName: call.name
+                            ))
                         }
-
-                        messages.append(Message(
-                            role: .tool,
-                            content: [.text(TextContent(text: contentText))],
-                            toolCallID: call.id,
-                            toolName: call.name
-                        ))
                     }
+                    batchIndex = subBatchEnd
                 }
             }
             // Emit "Tool execution aborted" for any tools that were skipped

@@ -28,6 +28,10 @@ public struct AgentConfig: Sendable {
     /// When nil, sub-agent delegation is unavailable.
     public var providerFactory: (@Sendable () async -> any Provider)?
 
+    /// Maximum number of tools that may execute concurrently within a batch.
+    /// Defaults to a host-scaled value clamped to [8, 64].
+    public var maxConcurrentTools: Int
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -38,7 +42,8 @@ public struct AgentConfig: Sendable {
         softHandoffMinCap: Int = 5,
         maxSubAgentConcurrency: Int = 3,
         subAgentDefinitions: [SubAgentDefinition] = [],
-        providerFactory: (@Sendable () async -> any Provider)? = nil
+        providerFactory: (@Sendable () async -> any Provider)? = nil,
+        maxConcurrentTools: Int? = nil
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -50,5 +55,16 @@ public struct AgentConfig: Sendable {
         self.maxSubAgentConcurrency = maxSubAgentConcurrency
         self.subAgentDefinitions = subAgentDefinitions
         self.providerFactory = providerFactory
+        self.maxConcurrentTools = maxConcurrentTools ?? resolveDefaultConcurrentToolLimit()
     }
+}
+
+/// Minimum concurrent tool parallelism regardless of host CPUs.
+private let MIN_CONCURRENT_TOOLS = 8
+/// Maximum auto-derived concurrent tool parallelism.
+private let MAX_AUTO_CONCURRENT_TOOLS = 64
+
+func resolveDefaultConcurrentToolLimit() -> Int {
+    let processors = ProcessInfo.processInfo.processorCount
+    return max(MIN_CONCURRENT_TOOLS, min(MAX_AUTO_CONCURRENT_TOOLS, processors))
 }
