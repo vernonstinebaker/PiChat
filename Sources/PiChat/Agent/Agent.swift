@@ -12,17 +12,20 @@ public actor Agent {
     public var messages: [Message]
     public var config: AgentConfig
     public var queue: MessageQueue
+    public let artifactCache: ToolOutputCache
     private var isRunning = false
 
     public init(
         provider: any Provider,
         tools: ToolRegistry,
-        config: AgentConfig = AgentConfig()
+        config: AgentConfig = AgentConfig(),
+        artifactCache: ToolOutputCache = ToolOutputCache()
     ) {
         self.provider = provider
         self.tools = tools
         messages = []
         self.config = config
+        self.artifactCache = artifactCache
         queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
     }
 
@@ -411,6 +414,7 @@ public actor Agent {
                         }
 
                         let truncator = ToolOutputTruncator()
+                        let artifactRedactor = ToolOutputArtifactRedactor()
                         for await (call, result) in group {
                             continuation.yield(.toolExecutionEnd(
                                 toolCallID: call.id,
@@ -418,12 +422,18 @@ public actor Agent {
                                 result: result
                             ))
 
-                            let contentText: String = switch result {
+                            var contentText: String = switch result {
                             case let .success(res):
                                 truncator.truncate(res)
                             case let .failure(error):
                                 truncator.truncate("Error: \(error.localizedDescription)")
                             }
+                            contentText = await artifactRedactor.redact(
+                                contentText,
+                                toolCallID: call.id,
+                                toolName: call.name,
+                                cache: artifactCache
+                            )
 
                             messages.append(Message(
                                 role: .tool,
