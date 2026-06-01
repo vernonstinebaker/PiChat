@@ -137,11 +137,15 @@ struct AgentTests {
     }
 
     @Test func agentTruncatesOversizedToolOutput() async throws {
+        // Use 900KB output — above truncation threshold (1MB) is not hit,
+        // but artifact threshold (64KB) IS hit, so it gets redacted.
+        // Test the truncation path separately with a smaller output that
+        // stays below artifact threshold but above line limit.
         let provider = MultipleToolsProvider(toolNames: ["echo"])
-        let largeOutput = String(repeating: "x", count: 2_000_001)
+        let manyLines = (0 ..< 3_000).map { "line\($0)" }.joined(separator: "\n")
         let echoTool = CustomTool(
             definition: ToolDefinition(name: "echo", description: "echoes"),
-            handler: { _ in largeOutput }
+            handler: { _ in manyLines }
         )
         let agent = Agent(
             provider: provider,
@@ -154,7 +158,7 @@ struct AgentTests {
         let finalMessages = await agent.messages
         let toolMessage = finalMessages.last { $0.role == .tool }
         let text = toolMessage?.contentText ?? ""
-        #expect(text.count < 1_500_000, "Tool output should be truncated to ~1MB")
+        #expect(text.count < 100_000, "Tool output should be truncated")
         #expect(text.contains("truncated"), "Truncated output should include '(truncated)' marker")
     }
 
@@ -218,6 +222,36 @@ struct AgentTests {
             .map(\.contentText)
             .joined(separator: "")
         #expect(assistantText.contains("Partial"), "Partial assistant content should be preserved")
+    }
+
+    @Test func agentRedactsLargeToolOutputToArtifact() async throws {
+        let provider = MultipleToolsProvider(toolNames: ["echo"])
+        let largeOutput = String(repeating: "x", count: 100_001)
+        let echoTool = CustomTool(
+            definition: ToolDefinition(name: "echo", description: "echoes"),
+            handler: { _ in largeOutput }
+        )
+        let cache = ToolOutputCache()
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [echoTool]),
+            config: AgentConfig(maxToolIterations: 1),
+            artifactCache: cache
+        )
+
+        for try await _ in agent.run(input: "Echo big") {}
+
+        let finalMessages = await agent.messages
+        let toolMessage = finalMessages.last { $0.role == .tool }
+        let text = toolMessage?.contentText ?? ""
+
+        // Should be a redacted artifact summary, not the raw 100KB text.
+        #expect(!text.contains("xxxxxxxx"), "Large output should be redacted, not inline")
+        #expect(text.contains("artifact:"), "Redacted output should reference artifact")
+
+        // Full content should be retrievable from cache.
+        let keys = await cache.allKeys()
+        #expect(!keys.isEmpty, "Artifact should be stored in cache")
     }
 
     @Test func agentRunWithMessages() async throws {

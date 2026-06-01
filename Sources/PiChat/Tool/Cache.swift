@@ -34,4 +34,8 @@ public actor ToolOutputCache {
         cache.removeAll()
         order.removeAll()
     }
+
+    public func allKeys() -> [String] {
+        Array(order)
+    }
 }
