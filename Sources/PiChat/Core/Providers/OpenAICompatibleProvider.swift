@@ -9,16 +9,17 @@ public final class OpenAICompatibleProvider: LLMProvider, Sendable {
     public init(
         baseURL: URL,
         authToken: String? = nil,
-        timeoutIntervalForRequest: TimeInterval = 60,
+        timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval = 300,
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.baseURL = baseURL
         self.authToken = authToken
 
+        let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
-            c.timeoutIntervalForRequest = timeoutIntervalForRequest
+            c.timeoutIntervalForRequest = resolvedTimeout
             c.timeoutIntervalForResource = timeoutIntervalForResource
             return c
         }()

@@ -182,6 +182,14 @@ struct AgentTests {
         #expect(text.contains("User declined"), "Tool result should include denial reason")
     }
 
+    @Test func localProviderGetsLongerTimeout() {
+        let local = URL(string: "http://127.0.0.1:11434/v1/chat/completions")!
+        let remote = URL(string: "https://api.openai.com/v1/chat/completions")!
+
+        #expect(resolveProviderRequestTimeout(baseURL: local) == 600)
+        #expect(resolveProviderRequestTimeout(baseURL: remote) == 60)
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
