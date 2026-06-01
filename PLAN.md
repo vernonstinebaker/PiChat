@@ -36,13 +36,11 @@ write failing test → implement → verify → commit.
 ### MEDIUM-PRIORITY GAPS
 
 | # | Gap | pi_agent_rust | PiChat | Impact |
-|---|-----|--------------|--------|--------|
+|---|---|-----|--------------|--------|--------|
 | 13 | **Extension system** | Full extension manager with lifecycle hooks, JS/WASM runtime, capability security | No extension system | Cannot extend agent behavior externally |
-| 14 | **Model registry + cost tracking** | `ModelRegistry` with per-model cost, context window, input types | `ModelFormatConfig` only detects format; no cost tracking | No cost visibility |
-| 15 | **Session compaction** | `CompactionWorker` compresses old messages to stay within context window | No compaction; context grows unbounded | Context window overflow in long sessions |
-| 16 | **VCR recording** | `VcrRecorder` captures HTTP requests for replay in tests | No VCR; integration tests hit real APIs | Flaky tests; no deterministic replay |
-| 17 | **Tool execution events** | `ToolExecutionUpdate` with partial results during execution | Only `toolExecutionStart`/`toolExecutionEnd` | No streaming tool progress in UI |
-| 18 | **Semantic context bundle** | Injects workspace-aware context into prompts | No semantic context injection | Less intelligent context selection |
+| 14 | **VCR recording** | `VcrRecorder` captures HTTP requests for replay in tests | No VCR; integration tests hit real APIs | Flaky tests; no deterministic replay |
+| 15 | **Semantic context bundle** | Injects workspace-aware context into prompts | No semantic context injection | Less intelligent context selection |
+| 16 | **Tool execution events** | `ToolExecutionUpdate` with partial results during execution | Only `toolExecutionStart`/`toolExecutionEnd` | No streaming tool progress in UI |
 
 ---
 
@@ -447,27 +445,111 @@ GREEN: Verify existing logic is correct (already checks
 
 ---
 
-### Phase 13: Session Compaction (MEDIUM, future)
+### Phase 13: Session Compaction (COMPLETED)
 
 **Problem**: Long sessions exceed context window with no compaction.
+
+**Implementation**: `SessionCompactor` with opt-in `compactionEnabled` flag. Estimates tokens (~4 chars/token), summarizes oldest messages while preserving system prompt + 6 most recent messages. Committed in `d744efc`.
+
+---
+
+### Phase 14: VCR Recording (HIGH)
+
+**Problem**: Integration tests hit real APIs. No deterministic replay. Flaky tests when network is slow or services down.
 
 **TDD Steps**:
 
 ```
-RED:  Write test: session with 50,000 tokens triggers compaction
-      Assert: older messages summarized/compressed
+RED:  Write test: URLSession records request/response to cassette
+      Assert: HTTP request JSON written to disk
 
-GREEN: Implement basic compaction:
-       - Estimate token count (4 chars ≈ 1 token)
-       - When exceeding threshold, summarize oldest messages
-       - Keep system prompt + last N messages intact
+GREEN: Implement VCRRecorder:
+       - Intercept URLSession data tasks
+       - Record request metadata + response body + status
+       - Write to .vcr cassette file (JSON)
 
-RED:  Write test: compaction preserves recent context
+RED:  Write test: playback mode replays recorded response
+      Assert: no network call made; response from cassette
 
-GREEN: Verify summary quality
+GREEN: Implement VCRPlayer:
+       - Match incoming request to recorded cassette
+       - Return recorded response
+       - Support fuzzy matching (URL, method, body hash)
+
+RED:  Write test: missing cassette falls through to network
+      Assert: network call proceeds normally
+
+GREEN: VCR mode enum: .record, .playback, .passthrough (none)
 ```
 
-**Note**: This is a larger feature. Defer to a separate phase after core robustness.
+**Files to modify**:
+- New: `Sources/PiChat/Test/VCRRecorder.swift`
+- New: `Sources/PiChat/Test/VCRPlayer.swift`
+- `Sources/PiChat/Provider/SSESession.swift` (inject VCR intercept)
+- `Tests/PiChatTests/ToolTests/VCRTests.swift` (new tests)
+
+---
+
+### Phase 15: Semantic Context Bundle (HIGH)
+
+**Problem**: Agent has no workspace awareness. It can't see project structure, relevant files, or recent changes.
+
+**TDD Steps**:
+
+```
+RED:  Write test: build context from workspace directory
+      Assert: list of relevant files included in system prompt
+
+GREEN: Implement WorkspaceContextBuilder:
+       - Walk project directory (respect .gitignore)
+       - Identify key files (README, Package.swift, etc.)
+       - Generate summary string
+
+RED:  Write test: context respects token budget
+      Assert: truncated to N tokens if too large
+
+GREEN: Add token-aware truncation to context builder
+
+RED:  Write test: git diff injects recent changes
+      Assert: recent commit messages / changed files in context
+
+GREEN: Integrate with git status for active changes
+```
+
+**Files to modify**:
+- New: `Sources/PiChat/Context/WorkspaceContextBuilder.swift`
+- `Sources/PiChat/Agent/Agent.swift` (inject context into system prompt)
+- `Tests/PiChatTests/ContextTests/WorkspaceContextTests.swift` (new tests)
+
+---
+
+### Phase 16: Tool Execution Events (MEDIUM)
+
+**Problem**: Only `toolExecutionStart`/`toolExecutionEnd` events. No streaming tool progress in UI.
+
+**TDD Steps**:
+
+```
+RED:  Write test: long-running tool yields progress events
+      Assert: .toolProgress(name, partialOutput) emitted during execution
+
+GREEN: Add ToolExecutionEvent enum:
+       - .started(toolName)
+       - .progress(toolName, outputSoFar)
+       - .completed(toolName, result)
+       - .failed(toolName, error)
+
+RED:  Write test: ShellTool streams stdout as progress events
+      Assert: line-by-line progress for bash commands
+
+GREEN: Modify ShellTool to yield progress via continuation
+```
+
+**Files to modify**:
+- `Sources/PiChat/Agent/Event.swift` (add progress event)
+- `Sources/PiChat/Core/Agent/Tools/ShellTool.swift` (stream stdout)
+- `Sources/PiChat/UI/AgentTimelineViews.swift` (render progress)
+- `Tests/PiChatTests/AgentTests/AgentTests.swift` (new tests)
 
 ---
 
@@ -506,19 +588,28 @@ phase N: <summary of what changed>
 
 ## Priority Order
 
-1. **Phase 1** (Tool Effects Scheduling) — correctness fix, prevents data races
-2. **Phase 6** (Concurrent Tool Parallelism Cap) — resource protection
-3. **Phase 3** (Tool Output Size Limits) — OOM prevention
-4. **Phase 4** (Message History Bounds) — OOM prevention
-5. **Phase 2** (Tool Abort Awareness) — cancellation support
-6. **Phase 5** (Queue Overflow Observability) — observability
-7. **Phase 7** (Tool Output Artifact Redaction) — context management
-8. **Phase 8** (Tool Approval Gate) — safety
-9. **Phase 9** (HTTP Request Timeout) — reliability
-10. **Phase 10** (Rich Error Taxonomy) — DX
-11. **Phase 11** (Stream Partial Recovery) — UX
-12. **Phase 12** (Context Building Optimization) — performance
-13. **Phase 13** (Session Compaction) — future
+### Completed
+1. ✅ **Phase 1** (Tool Effects Scheduling) — correctness fix, prevents data races
+2. ✅ **Phase 2** (Tool Abort Awareness) — cancellation support
+3. ✅ **Phase 3** (Tool Output Size Limits) — OOM prevention
+4. ✅ **Phase 4** (Message History Bounds) — OOM prevention
+5. ✅ **Phase 5** (Queue Overflow Observability) — observability
+6. ✅ **Phase 6** (Concurrent Tool Parallelism Cap) — resource protection
+7. ✅ **Phase 7** (Tool Output Artifact Redaction) — context management
+8. ✅ **Phase 8** (Tool Approval Gate) — safety
+9. ✅ **Phase 9** (HTTP Request Timeout) — reliability
+10. ✅ **Phase 10** (Rich Error Taxonomy) — DX
+11. ✅ **Phase 11** (Stream Partial Recovery) — UX
+12. ✅ **Phase 12** (Context Building Optimization) — performance
+13. ✅ **Phase 13** (Session Compaction) — context window management
+
+### Remaining
+14. **Phase 14** (VCR Recording) — test determinism
+15. **Phase 15** (Semantic Context Bundle) — workspace awareness
+16. **Phase 16** (Tool Execution Events) — streaming tool progress
+
+### Dropped
+- ~~Model registry + cost tracking~~ — Use provider dashboards directly; too maintenance-heavy
 
 ## What PiChat Already Does Well
 
