@@ -1,5 +1,8 @@
 import Foundation
 
+/// Maximum messages retained in agent history to prevent unbounded growth.
+private let MAX_AGENT_MESSAGES = 10_000
+
 public actor Agent {
     public let provider: any Provider
     public var tools: ToolRegistry
@@ -123,6 +126,7 @@ public actor Agent {
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
+        trimMessagesIfNeeded()
         var turnIndex = 0
         let format = ModelFormatConfig.detect(for: provider.modelID)
         var previousToolCallSignature: [String]?
@@ -270,6 +274,7 @@ public actor Agent {
                     normalizeAssistantContent(&assistantMessage.content)
                     guard !assistantMessage.content.isEmpty else { break }
                     messages.append(assistantMessage)
+                    trimMessagesIfNeeded()
                     if emittedAssistantStart {
                         continuation.yield(.messageEnd(assistantMessage))
                     } else {
@@ -399,6 +404,22 @@ public actor Agent {
             }
 
             continuation.yield(.turnEnd(index: turnIndex))
+        }
+    }
+
+    /// Drop oldest non-system messages when history exceeds the bound.
+    private func trimMessagesIfNeeded() {
+        guard messages.count > MAX_AGENT_MESSAGES else { return }
+        let excess = messages.count - MAX_AGENT_MESSAGES
+        var removed = 0
+        var index = 0
+        while removed < excess && index < messages.count {
+            if messages[index].role != .system {
+                messages.remove(at: index)
+                removed += 1
+            } else {
+                index += 1
+            }
         }
     }
 

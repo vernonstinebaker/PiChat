@@ -170,6 +170,26 @@ struct AgentTests {
         #expect(!events.isEmpty)
     }
 
+    @Test func agentEnforcesMessageHistoryBounds() async throws {
+        let provider = NoOpProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+
+        // Create 10_001 user messages to exceed the 10_000 bound.
+        let manyMessages = (0 ..< 10_001).map { i in
+            Message(role: .user, content: [.text(TextContent(text: "Message \(i)"))])
+        }
+
+        for try await _ in agent.run(messages: manyMessages) {}
+
+        let finalMessages = await agent.messages
+        #expect(finalMessages.count <= 10_000,
+                "Agent message history should be bounded to 10,000 messages")
+        // The system prompt should be preserved if present, and the most recent
+        // messages should be retained.
+        let userMessages = finalMessages.filter { $0.role == .user }
+        #expect(userMessages.count <= 10_000)
+    }
+
     @Test func agentRunPropagatesProviderError() async throws {
         let provider = ErrorMockProvider()
         let registry = ToolRegistry(tools: [])
@@ -1020,5 +1040,27 @@ actor Locked<Value> {
 
     var value: Value {
         valueStore
+    }
+}
+
+// MARK: - No-op provider for bounds testing
+
+final class NoOpProvider: Provider {
+    let name = "noop"
+    let api = "test"
+    let modelID = "noop"
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.start)
+            continuation.yield(.textDelta("Done."))
+            continuation.yield(.done(finishReason: .stop))
+            continuation.finish()
+        }
     }
 }
