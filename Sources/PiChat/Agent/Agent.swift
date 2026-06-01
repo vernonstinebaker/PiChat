@@ -2,7 +2,7 @@ import Foundation
 import os.log
 
 /// Maximum messages retained in agent history to prevent unbounded growth.
-private let MAX_AGENT_MESSAGES = 10_000
+private let MAX_AGENT_MESSAGES = 10000
 
 let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 
@@ -142,7 +142,7 @@ public actor Agent {
         if config.compactionEnabled {
             let compactor = SessionCompactor(tokenThreshold: config.compactionTokenThreshold)
             if let compacted = compactor.compactIfNeeded(messages) {
-                agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
+                agentLog.info("Compacted session from \(messages.count) to \(compacted.count) messages")
                 messages = compacted
             }
         }
@@ -489,7 +489,7 @@ public actor Agent {
         let excess = messages.count - MAX_AGENT_MESSAGES
         var removed = 0
         var index = 0
-        while removed < excess && index < messages.count {
+        while removed < excess, index < messages.count {
             if messages[index].role != .system {
                 messages.remove(at: index)
                 removed += 1

@@ -196,5 +196,4 @@ public final class AgentViewModel {
         currentReasoning = newReasoning
         currentResponse = newResponse
     }
-
 }

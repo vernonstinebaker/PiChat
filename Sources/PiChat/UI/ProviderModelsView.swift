@@ -37,21 +37,21 @@ struct ProviderModelsView: View {
 
     var body: some View {
         #if os(macOS)
-        NavigationStack {
-            content
-                .navigationTitle(profile.name)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
-                            dismiss()
+            NavigationStack {
+                content
+                    .navigationTitle(profile.name)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") {
+                                dismiss()
+                            }
                         }
                     }
-                }
-                .frame(width: 480, height: 400)
-        }
+                    .frame(width: 480, height: 400)
+            }
         #else
-        content
-            .navigationTitle(profile.name)
+            content
+                .navigationTitle(profile.name)
         #endif
     }
 

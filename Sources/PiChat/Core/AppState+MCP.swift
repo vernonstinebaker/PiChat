@@ -65,11 +65,13 @@ public extension AppState {
 
 public extension AppState {
     /// Validates that a provider endpoint is reachable and accepts requests.
+    /// Skips validation in UI test mode to allow provider creation without a live server.
     func validateProvider(
         _ profile: ProviderProfile,
         authToken: String?,
         session: URLSession = .shared
     ) async throws {
+        guard ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" else { return }
         guard let base = URL(string: profile.baseURL) else {
             throw ProviderValidationError.invalidURL
         }
@@ -121,6 +123,13 @@ extension AppState {
             Task { await refreshMCPTools() }
             return
         }
+
+        // No explicit MCP config provided — clear any persisted servers
+        // so UI tests see the predictable fallback seed.
+        mcpServers = []
+        mcpToolCache = [:]
+        mcpActiveTools = []
+        mcpServerHealth = [:]
 
         seedFallbackUITestMCPServerIfNeeded()
     }
