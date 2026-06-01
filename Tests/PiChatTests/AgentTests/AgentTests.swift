@@ -158,6 +158,30 @@ struct AgentTests {
         #expect(text.contains("truncated"), "Truncated output should include '(truncated)' marker")
     }
 
+    @Test func agentDeniesToolWhenApprovalHandlerRejects() async throws {
+        let provider = MultipleToolsProvider(toolNames: ["bash"])
+        let bashTool = CustomTool(
+            definition: ToolDefinition(name: "bash", description: "runs shell"),
+            handler: { _ in "should not run" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [bashTool]),
+            config: AgentConfig(
+                maxToolIterations: 1,
+                toolApprovalHandler: { _ in .deny(reason: "User declined") }
+            )
+        )
+
+        for try await _ in agent.run(input: "Run bash") {}
+
+        let finalMessages = await agent.messages
+        let toolMessage = finalMessages.last { $0.role == .tool }
+        let text = toolMessage?.contentText ?? ""
+        #expect(text.contains("denied"), "Tool result should indicate denial")
+        #expect(text.contains("User declined"), "Tool result should include denial reason")
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])

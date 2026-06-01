@@ -351,6 +351,34 @@ public actor Agent {
                                 toolCallID: call.id,
                                 toolName: call.name
                             ))
+
+                            // Tool approval gate.
+                            if let handler = config.toolApprovalHandler {
+                                let request = ToolApprovalRequest(
+                                    toolCallID: call.id,
+                                    toolName: call.name,
+                                    arguments: call.argumentsJSON
+                                )
+                                let decision = await handler(request)
+                                if case let .deny(reason) = decision {
+                                    let deniedResult = Result<String, Error>.failure(
+                                        ToolError.executionFailed(ToolApprovalDenialError(reason: reason))
+                                    )
+                                    continuation.yield(.toolExecutionEnd(
+                                        toolCallID: call.id,
+                                        toolName: call.name,
+                                        result: deniedResult
+                                    ))
+                                    messages.append(Message(
+                                        role: .tool,
+                                        content: [.text(TextContent(text: "Error: Tool denied: \(reason)"))],
+                                        toolCallID: call.id,
+                                        toolName: call.name
+                                    ))
+                                    continue
+                                }
+                            }
+
                             group.addTask {
                                 if let abort, abort.isAborted {
                                     return (call, .failure(ToolError.executionFailed(ToolAbortError.aborted)))
