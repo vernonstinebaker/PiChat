@@ -321,14 +321,26 @@ public actor Agent {
             let scheduler = ToolScheduler()
             let batches = scheduler.planBatches(allToolCalls)
             let localTools = tools
+            var abortedDuringTools = false
             for batch in batches {
+                if let abort, abort.isAborted {
+                    abortedDuringTools = true
+                    break
+                }
                 await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
                     for call in batch {
+                        if let abort, abort.isAborted {
+                            abortedDuringTools = true
+                            break
+                        }
                         continuation.yield(.toolExecutionStart(
                             toolCallID: call.id,
                             toolName: call.name
                         ))
                         group.addTask {
+                            if let abort, abort.isAborted {
+                                return (call, .failure(ToolError.executionFailed(ToolAbortError.aborted)))
+                            }
                             do {
                                 let result = try await localTools.execute(toolCall: call)
                                 return (call, .success(result))
@@ -359,6 +371,29 @@ public actor Agent {
                             toolName: call.name
                         ))
                     }
+                }
+            }
+            // Emit "Tool execution aborted" for any tools that were skipped
+            // because the abort signal fired between batches.
+            if abortedDuringTools {
+                for call in allToolCalls {
+                    // Only emit for calls that don't already have a tool result message.
+                    let alreadyHasResult = messages.contains {
+                        $0.role == .tool && $0.toolCallID == call.id
+                    }
+                    guard !alreadyHasResult else { continue }
+                    let abortResult = Result<String, Error>.failure(ToolError.executionFailed(ToolAbortError.aborted))
+                    continuation.yield(.toolExecutionEnd(
+                        toolCallID: call.id,
+                        toolName: call.name,
+                        result: abortResult
+                    ))
+                    messages.append(Message(
+                        role: .tool,
+                        content: [.text(TextContent(text: "Error: \(ToolAbortError.aborted.localizedDescription)"))],
+                        toolCallID: call.id,
+                        toolName: call.name
+                    ))
                 }
             }
 

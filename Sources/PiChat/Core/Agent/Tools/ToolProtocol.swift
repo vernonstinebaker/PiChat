@@ -76,3 +76,11 @@ public enum ToolError: LocalizedError, Sendable {
         }
     }
 }
+
+public enum ToolAbortError: LocalizedError, Sendable {
+    case aborted
+
+    public var errorDescription: String? {
+        "Tool execution aborted"
+    }
+}
