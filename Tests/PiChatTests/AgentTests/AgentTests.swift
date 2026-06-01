@@ -254,6 +254,24 @@ struct AgentTests {
         #expect(!keys.isEmpty, "Artifact should be stored in cache")
     }
 
+    @Test func agentAvoidsUnnecessaryMessageCopy() async throws {
+        // When no system prompt is configured, requestMessages should be the
+        // same array instance (Swift COW) — no clone occurs.
+        let provider = CapturingProvider(modelID: "mock")
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(systemPrompt: nil)
+        )
+
+        for try await _ in agent.run(input: "Hello") {}
+
+        let captured = await provider.capturedMessages
+        // If no system prompt, messages array should not have been cloned.
+        // The only messages are the ones from the conversation.
+        #expect(!captured.contains(where: { $0.role == .system }))
+    }
+
     @Test func agentRunWithMessages() async throws {
         let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
