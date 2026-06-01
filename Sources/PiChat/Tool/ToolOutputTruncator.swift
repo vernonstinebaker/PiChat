@@ -1,0 +1,48 @@
+import Foundation
+
+/// Truncates tool output strings to prevent context-window bloat and OOM.
+public struct ToolOutputTruncator: Sendable {
+    /// Maximum bytes for a tool result before truncation.
+    public let maxBytes: Int
+    /// Maximum lines for a tool result before truncation.
+    public let maxLines: Int
+
+    public init(maxBytes: Int = 1_000_000, maxLines: Int = 2_000) {
+        self.maxBytes = maxBytes
+        self.maxLines = maxLines
+    }
+
+    /// Truncate the given string if it exceeds size limits.
+    ///
+    /// - Returns: The original string if within limits, otherwise a truncated
+    ///   version with a `\n\n... (truncated: N bytes, M lines)` suffix.
+    public func truncate(_ text: String) -> String {
+        let bytes = text.utf8.count
+        let lines = text.components(separatedBy: "\n").count
+
+        let overBytes = bytes > maxBytes
+        let overLines = lines > maxLines
+
+        guard overBytes || overLines else { return text }
+
+        var result = text
+        if overLines {
+            let allLines = result.components(separatedBy: "\n")
+            result = allLines.prefix(maxLines).joined(separator: "\n")
+        }
+        if result.utf8.count > maxBytes {
+            var endIndex = result.endIndex
+            while result[result.startIndex ..< endIndex].utf8.count > maxBytes,
+                  endIndex > result.startIndex
+            {
+                result.formIndex(before: &endIndex)
+            }
+            result = String(result[result.startIndex ..< endIndex])
+        }
+
+        let truncatedBytes = bytes
+        let truncatedLines = lines
+        result += "\n\n... (truncated: \(truncatedBytes) bytes, \(truncatedLines) lines)"
+        return result
+    }
+}
