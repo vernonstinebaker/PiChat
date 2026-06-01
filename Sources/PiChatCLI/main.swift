@@ -58,6 +58,8 @@ Task { @MainActor in
                     print()
                 case let .toolExecutionStart(_, toolName):
                     print("\n[\(toolName)...]", terminator: "")
+                case let .toolProgress(_, toolName, partialOutput):
+                    print("\n[\(toolName)] \(partialOutput)", terminator: "")
                 case let .toolExecutionEnd(_, toolName, result):
                     switch result {
                     case .success:
