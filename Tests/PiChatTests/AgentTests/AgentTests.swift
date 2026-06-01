@@ -292,17 +292,18 @@ struct AgentTests {
         }))
     }
 
-    @Test func agentExecutesToolsInParallel() async throws {
-        let provider = MultipleToolsProvider()
+    @Test func agentExecutesCompatibleToolsInParallel() async throws {
+        // read tools are parallel-safe, so they should execute concurrently
+        let provider = MultipleToolsProvider(toolNames: ["read", "read"])
         let sleepyTool1 = CustomTool(
-            definition: ToolDefinition(name: "sleep1", description: "sleeps"),
+            definition: ToolDefinition(name: "read", description: "reads"),
             handler: { _ in
                 try await Task.sleep(nanoseconds: 100_000_000)
                 return "done1"
             }
         )
         let sleepyTool2 = CustomTool(
-            definition: ToolDefinition(name: "sleep2", description: "sleeps"),
+            definition: ToolDefinition(name: "read", description: "reads"),
             handler: { _ in
                 try await Task.sleep(nanoseconds: 100_000_000)
                 return "done2"
@@ -318,6 +319,35 @@ struct AgentTests {
         // Both tools take 0.1s. Sequential would be > 0.2s. Parallel should be ~0.1s.
         // We give some margin for test execution overhead (e.g. < 0.18s)
         #expect(duration < 0.18)
+    }
+
+    @Test func agentSerializesIncompatibleTools() async throws {
+        // write tools are not parallel-safe, so they must execute sequentially
+        let provider = MultipleToolsProvider(toolNames: ["write", "write"])
+        let writeTool1 = CustomTool(
+            definition: ToolDefinition(name: "write", description: "writes"),
+            handler: { _ in
+                try await Task.sleep(nanoseconds: 50_000_000)
+                return "done1"
+            }
+        )
+        let writeTool2 = CustomTool(
+            definition: ToolDefinition(name: "write", description: "writes"),
+            handler: { _ in
+                try await Task.sleep(nanoseconds: 50_000_000)
+                return "done2"
+            }
+        )
+        let registry = ToolRegistry(tools: [writeTool1, writeTool2])
+        let agent = Agent(provider: provider, tools: registry, config: AgentConfig(maxToolIterations: 1))
+
+        let start = Date()
+        for try await _ in agent.run(input: "Do multiple things") {}
+        let duration = Date().timeIntervalSince(start)
+
+        // Two 0.05s write tools in parallel would be ~0.05s, sequential ~0.10s+
+        // After the fix, they must be serialized: duration >= 0.08s
+        #expect(duration >= 0.08, "Write tools should execute sequentially, not in parallel")
     }
 
     @Test func agentParsesToolCallsMarkupWithoutShowingRawResponse() async throws {
@@ -671,7 +701,13 @@ final class SleepyProvider: Provider {
 final class MultipleToolsProvider: Provider {
     let name = "multi"
     let api = "test"
-    let modelID = "multi"
+    let modelID: String
+    private let toolNames: [String]
+
+    init(toolNames: [String] = ["sleep1", "sleep2"]) {
+        self.modelID = "multi"
+        self.toolNames = toolNames
+    }
 
     func stream(
         model: String,
@@ -681,12 +717,11 @@ final class MultipleToolsProvider: Provider {
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(.start)
-            continuation.yield(.toolCallStart(id: "call_1", name: "sleep1"))
-            continuation.yield(.toolCallDelta(delta: "{}"))
-            continuation.yield(.toolCallEnd)
-            continuation.yield(.toolCallStart(id: "call_2", name: "sleep2"))
-            continuation.yield(.toolCallDelta(delta: "{}"))
-            continuation.yield(.toolCallEnd)
+            for (index, toolName) in toolNames.enumerated() {
+                continuation.yield(.toolCallStart(id: "call_\(index + 1)", name: toolName))
+                continuation.yield(.toolCallDelta(delta: "{}"))
+                continuation.yield(.toolCallEnd)
+            }
             continuation.yield(.done(finishReason: .toolCalls))
             continuation.finish()
         }
