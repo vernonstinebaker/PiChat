@@ -46,6 +46,26 @@ struct QueueTests {
         #expect(queue.pendingCount == 100)
     }
 
+    @Test func overflowHandlerFiresForSteering() {
+        let warnings = WarningCollector()
+        var queue = MessageQueue(capacity: 3, onOverflow: { warnings.add($0) })
+        for i in 0 ..< 5 {
+            queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "\(i)"))]))
+        }
+        #expect(warnings.count == 2)
+        #expect(warnings.allSatisfy { $0.contains("steering queue overflow") })
+    }
+
+    @Test func overflowHandlerFiresForFollowUp() {
+        let warnings = WarningCollector()
+        var queue = MessageQueue(capacity: 2, onOverflow: { warnings.add($0) })
+        for i in 0 ..< 4 {
+            queue.pushFollowUp(Message(role: .user, content: [.text(TextContent(text: "\(i)"))]))
+        }
+        #expect(warnings.count == 2)
+        #expect(warnings.allSatisfy { $0.contains("follow-up queue overflow") })
+    }
+
     @Test func emptyQueueReturnsEmpty() {
         var queue = MessageQueue()
         #expect(queue.popSteering().isEmpty)
@@ -85,5 +105,30 @@ struct QueueTests {
         )
         #expect(config.systemPrompt == "Be concise")
         #expect(config.maxToolIterations == 10)
+    }
+}
+
+// MARK: - Helpers
+
+private final class WarningCollector: @unchecked Sendable {
+    private var warnings: [String] = []
+    private let lock = NSLock()
+
+    func add(_ warning: String) {
+        lock.lock()
+        warnings.append(warning)
+        lock.unlock()
+    }
+
+    var count: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return warnings.count
+    }
+
+    func allSatisfy(_ predicate: (String) -> Bool) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return warnings.allSatisfy(predicate)
     }
 }
