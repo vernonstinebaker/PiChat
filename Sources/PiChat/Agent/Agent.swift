@@ -141,9 +141,9 @@ public actor Agent {
         trimMessagesIfNeeded()
         if config.compactionEnabled {
             let compactor = SessionCompactor(tokenThreshold: config.compactionTokenThreshold)
-            if let compacted = compactor.compactIfNeeded(messages) {
-                agentLog.info("Compacted session from \(messages.count) to \(compacted.count) messages")
-                messages = compacted
+            if let compacted = compactor.compactIfNeeded(self.messages) {
+                agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
+                self.messages = compacted
             }
         }
         var turnIndex = 0
