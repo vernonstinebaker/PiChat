@@ -2,52 +2,9 @@ import Foundation
 @testable import PIChat
 import Testing
 
-// MARK: - Mock URLProtocol
-
-final class MockURLProtocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var responses: [String: [(HTTPURLResponse, Data)]] = [:]
-    nonisolated(unsafe) static var requests: [URLRequest] = []
-    private static let lock = NSLock()
-
-    static func enqueue(_ response: HTTPURLResponse, _ data: Data) {
-        let key = response.url?.absoluteString ?? "*"
-        lock.withLock {
-            responses[key, default: []].append((response, data))
-        }
-    }
-
-    static func reset() {
-        lock.withLock {
-            responses = [:]
-            requests = []
-        }
-    }
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let key = request.url?.absoluteString ?? "*"
-        Self.lock.withLock { Self.requests.append(request) }
-        let pair: (HTTPURLResponse, Data)? = Self.lock.withLock {
-            guard var queue = Self.responses[key], !queue.isEmpty else { return nil }
-            let item = queue.removeFirst()
-            Self.responses[key] = queue.isEmpty ? nil : queue
-            return item
-        }
-        guard let (response, data) = pair else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-}
-
 // MARK: - Helpers
+
+typealias MockURLProtocol = TestURLProtocol<MCPClientMockTests>
 
 func mockSession() -> URLSession {
     let config = URLSessionConfiguration.ephemeral

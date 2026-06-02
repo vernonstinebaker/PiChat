@@ -215,6 +215,8 @@ struct ProviderProtocolTests {
 
 // MARK: - OpenAIProvider: double finish_reason regression test
 
+typealias SSEURLProtocol = TestURLProtocol<OpenAIProviderFinishReasonTests>
+
 /// Regression test for the GLM-4.7-Flash (Pattern B) streaming bug:
 /// the server emits finish_reason:"tool_calls" in the tool-call chunk, then
 /// immediately follows with a trailing empty chunk finish_reason:"stop".
@@ -274,17 +276,16 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func assistantToolOnlyMessagesEncodeNullContentInFollowUpRequest() async throws {
         let baseURL = URL(string: "http://mock-host/request-body")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: """
         data: {"object":"chat.completion.chunk","id":"test5","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"done"},"finish_reason":"stop"}]}
 
         data: [DONE]
 
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        MockSSEURLProtocol.capturedRequestBodies = [:]
+        """)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -321,7 +322,7 @@ struct OpenAIProviderFinishReasonTests {
             options: StreamOptions()
         ) {}
 
-        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
+        let requestBody = try #require(SSEURLProtocol.capturedRequestBody(for: url))
         let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
         let jsonMessages = try #require(jsonObject["messages"] as? [[String: Any]])
         let assistantMessage = try #require(jsonMessages.first(where: { ($0["role"] as? String) == "assistant" }))
@@ -333,17 +334,16 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func openAIProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
         let baseURL = URL(string: "http://mock-host/openai-empty-tool-schema")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: """
         data: {"object":"chat.completion.chunk","id":"test-empty","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}
 
         data: [DONE]
 
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        MockSSEURLProtocol.capturedRequestBodies = [:]
+        """)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -358,10 +358,11 @@ struct OpenAIProviderFinishReasonTests {
             options: StreamOptions()
         ) {}
 
-        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
+        let requestBody = try #require(SSEURLProtocol.capturedRequestBody(for: url))
         let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
         let jsonTools = try #require(jsonObject["tools"] as? [[String: Any]])
-        let function = try #require(jsonTools.first?["function"] as? [String: Any])
+        let firstTool = try #require(jsonTools.first)
+        let function = try #require(firstTool["function"] as? [String: Any])
         let parameters = try #require(function["parameters"] as? [String: Any])
 
         #expect(parameters["type"] as? String == "object")
@@ -371,10 +372,11 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func toolCallsNotDroppedByTrailingStopChunk() async throws {
         let baseURL = URL(string: "http://mock-host/trailing-stop")!
-        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.sseBody
-        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = nil
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: Self.sseBody)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -411,10 +413,12 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func fallsBackToNonStreamingToolCallsWhenStreamingEndsEmpty() async throws {
         let baseURL = URL(string: "http://mock-host/pattern-a-empty")!
-        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.patternAStreamingBodyWithoutFinishReason
-        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.patternANonStreamingToolCallBody
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: Self.patternAStreamingBodyWithoutFinishReason)
+        SSEURLProtocol.enqueueJSON(url: url, body: Self.patternANonStreamingToolCallBody)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -451,10 +455,12 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func fallsBackToNonStreamingToolCallsWhenToolDeltaIsPartialAndNoFinishReasonArrives() async throws {
         let baseURL = URL(string: "http://mock-host/pattern-a-partial")!
-        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.partialToolDeltaWithoutFinishReasonBody
-        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.partialToolDeltaNonStreamingBody
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: Self.partialToolDeltaWithoutFinishReasonBody)
+        SSEURLProtocol.enqueueJSON(url: url, body: Self.partialToolDeltaNonStreamingBody)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -495,10 +501,12 @@ struct OpenAIProviderFinishReasonTests {
 
     @Test func fallsBackToNonStreamingToolCallsWhenFinishReasonIsToolCallsButNoCallsWereStreamed() async throws {
         let baseURL = URL(string: "http://mock-host/tool-calls-no-deltas")!
-        MockSSEURLProtocol.streamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.toolCallsFinishWithoutStreamedCallsBody
-        MockSSEURLProtocol.nonStreamingBodies[baseURL.appendingPathComponent("chat/completions").absoluteString] = Self.toolCallsFinishWithoutStreamedCallsNonStreamingBody
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: Self.toolCallsFinishWithoutStreamedCallsBody)
+        SSEURLProtocol.enqueueJSON(url: url, body: Self.toolCallsFinishWithoutStreamedCallsNonStreamingBody)
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
+        config.protocolClasses = [SSEURLProtocol.self]
 
         let provider = OpenAIProvider(
             modelID: "test-model",
@@ -531,76 +539,6 @@ struct OpenAIProviderFinishReasonTests {
         #expect(toolCallStarted, "tool_calls finish without streamed deltas should still fallback to non-streaming tool calls")
         #expect(toolCallArgs.contains("/tmp/Package.swift"), "Fallback should recover tool arguments from non-streaming response")
         #expect(finishReason == .toolCalls, "Recovered tool-calls finish should stay as toolCalls")
-    }
-}
-
-// MARK: - Mock URLProtocol for OpenAIProvider tests
-
-/// Injects a canned SSE response body into URLSession without a real network.
-private final class MockSSEURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var streamingBodies: [String: String] = [:]
-    nonisolated(unsafe) static var nonStreamingBodies: [String: String?] = [:]
-    nonisolated(unsafe) static var capturedRequestBodies: [String: String] = [:]
-    nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
-    private static let lock = NSLock()
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let accept = request.value(forHTTPHeaderField: "Accept") ?? ""
-        let isNonStreaming = accept == "application/json"
-        let key = request.url!.absoluteString
-        Self.lock.withLock {
-            if let bodyString = requestBodyString() {
-                Self.capturedRequestBodies[key] = bodyString
-            }
-            Self.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
-        }
-        let body = Self.lock.withLock {
-            if isNonStreaming, let nonStreaming = Self.nonStreamingBodies[key] ?? nil {
-                nonStreaming
-            } else {
-                Self.streamingBodies[key] ?? ""
-            }
-        }
-        let contentType = isNonStreaming ? "application/json" : "text/event-stream"
-        let data = Data(body.utf8)
-        let response = HTTPURLResponse(
-            url: request.url!,
-            statusCode: 200,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": contentType]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    private func requestBodyString() -> String? {
-        if let body = request.httpBody {
-            return String(data: body, encoding: .utf8)
-        }
-
-        guard let stream = request.httpBodyStream else { return nil }
-        stream.open()
-        defer { stream.close() }
-
-        let bufferSize = 4096
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
-        defer { buffer.deallocate() }
-
-        var data = Data()
-        while stream.hasBytesAvailable {
-            let read = stream.read(buffer, maxLength: bufferSize)
-            guard read > 0 else { break }
-            data.append(buffer, count: read)
-        }
-
-        guard !data.isEmpty else { return nil }
-        return String(data: data, encoding: .utf8)
     }
 }
 
