@@ -5,25 +5,13 @@ import Testing
 struct AppStateFactoryTests {
     @MainActor
     @Test func migratesLegacyProviderURLIntoDefaultProfile() {
-        let defaults = UserDefaults.standard
-        let previousBaseURL = defaults.object(forKey: "providerBaseURL")
-        let previousProfiles = defaults.object(forKey: "providerProfiles")
-        let previousSelected = defaults.object(forKey: "selectedProviderProfileID")
-        let previousLastUsed = defaults.object(forKey: "lastUsedProviderProfileID")
-
-        defer {
-            restore(defaults, value: previousBaseURL, key: "providerBaseURL")
-            restore(defaults, value: previousProfiles, key: "providerProfiles")
-            restore(defaults, value: previousSelected, key: "selectedProviderProfileID")
-            restore(defaults, value: previousLastUsed, key: "lastUsedProviderProfileID")
-        }
-
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
         defaults.removeObject(forKey: "providerProfiles")
         defaults.removeObject(forKey: "selectedProviderProfileID")
         defaults.removeObject(forKey: "lastUsedProviderProfileID")
 
-        let state = AppState()
+        let state = AppState(defaults: defaults)
 
         #expect(state.providerProfiles.count == 1)
         #expect(state.providerProfiles[0].name == "Local Server")
@@ -305,21 +293,15 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func uiTestConfigImportReplacesPersistedMCPServers() throws {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let previousMode = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"]
         let previousConfig = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_CONFIG"]
         let previousNames = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_SERVER_NAMES"]
-        let previousMCPServers = defaults.object(forKey: "mcpServers")
-        let previousModelName = defaults.object(forKey: "modelName")
-        let previousLastModel = defaults.object(forKey: "lastSelectedModel")
 
         defer {
             restoreEnvironment(previousMode, key: "PICHAT_UI_TEST_MODE")
             restoreEnvironment(previousConfig, key: "PICHAT_UI_TEST_MCP_CONFIG")
             restoreEnvironment(previousNames, key: "PICHAT_UI_TEST_MCP_SERVER_NAMES")
-            restore(defaults, value: previousMCPServers, key: "mcpServers")
-            restore(defaults, value: previousModelName, key: "modelName")
-            restore(defaults, value: previousLastModel, key: "lastSelectedModel")
         }
 
         let persisted = MCPServer(
@@ -343,7 +325,7 @@ struct AppStateFactoryTests {
         setenv("PICHAT_UI_TEST_MCP_CONFIG", configURL.path, 1)
         setenv("PICHAT_UI_TEST_MCP_SERVER_NAMES", "vikunja,webdav,mattermost", 1)
 
-        let state = AppState()
+        let state = AppState(defaults: defaults)
 
         #expect(state.mcpServers.map(\.name) == ["vikunja", "webdav", "mattermost"])
         #expect(!state.mcpServers.contains(where: { $0.name == "UI Test MCP" }))
@@ -397,9 +379,9 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func hasModelNameReturnsFalseWhenEmpty() {
-        let state = AppState()
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let state = AppState(defaults: defaults)
         state.modelName = ""
-        UserDefaults.standard.removeObject(forKey: "lastSelectedModel")
         #expect(!state.hasModelName)
     }
 
