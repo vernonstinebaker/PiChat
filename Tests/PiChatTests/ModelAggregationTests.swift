@@ -121,13 +121,14 @@ struct ModelAggregationTests {
 
 private final class AggregationMockURLProtocol: URLProtocol {
     nonisolated(unsafe) static var handlers: [String: (URLRequest) -> (Int, Data)] = [:]
+    private static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let key = request.url!.absoluteString
-        let (status, data) = Self.handlers[key]?(request) ?? (404, Data())
+        let (status, data) = Self.lock.withLock { Self.handlers[key]?(request) ?? (404, Data()) }
         let http = HTTPURLResponse(
             url: request.url!,
             statusCode: status,
