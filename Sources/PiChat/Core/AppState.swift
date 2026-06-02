@@ -34,14 +34,19 @@ public final class AppState {
     public var cachedModelCatalogs: [String: ModelCatalog] = [:]
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let credentialStore: any ProviderCredentialStore
+    private let defaults: UserDefaults
 
-    public init(credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore()) {
+    public init(
+        credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
+        defaults: UserDefaults = .standard
+    ) {
         self.credentialStore = credentialStore
+        self.defaults = defaults
         loadSettings()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
             configureForUITests()
         }
-        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel")
+        let lastModel = defaults.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
             defaultSession.selectedProviderID = defaultProviderIDForNewSession()
@@ -356,7 +361,7 @@ public extension AppState {
         autoTitleIfNeeded()
         let session = AgentSession()
         session.selectedProviderID = defaultProviderIDForNewSession()
-        if let model = UserDefaults.standard.string(forKey: "lastSelectedModel") {
+        if let model = defaults.string(forKey: "lastSelectedModel") {
             session.selectedModel = model
         }
         sessions.append(session)
@@ -465,7 +470,7 @@ public extension AppState {
         if !modelName.isEmpty {
             return modelName
         }
-        let lastModel = UserDefaults.standard.string(forKey: "lastSelectedModel") ?? ""
+        let lastModel = defaults.string(forKey: "lastSelectedModel") ?? ""
         if !lastModel.isEmpty {
             session.selectedModel = lastModel
         }
@@ -475,7 +480,7 @@ public extension AppState {
     var hasModelName: Bool {
         let stored = modelName
         if !stored.isEmpty { return true }
-        if let last = UserDefaults.standard.string(forKey: "lastSelectedModel"), !last.isEmpty {
+        if let last = defaults.string(forKey: "lastSelectedModel"), !last.isEmpty {
             modelName = last
             return true
         }
@@ -497,7 +502,7 @@ public extension AppState {
             agentViewModels.removeValue(forKey: session.id)
         }
         modelName = modelID
-        UserDefaults.standard.set(modelID, forKey: "lastSelectedModel")
+        defaults.set(modelID, forKey: "lastSelectedModel")
     }
 }
 
@@ -515,25 +520,25 @@ extension AppState {
 
     public func saveSettings() {
         if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
-            UserDefaults.standard.set(encodedProfiles, forKey: "providerProfiles")
+            defaults.set(encodedProfiles, forKey: "providerProfiles")
         }
         if let data = try? JSONEncoder().encode(mcpServers) {
-            UserDefaults.standard.set(data, forKey: "mcpServers")
+            defaults.set(data, forKey: "mcpServers")
         }
-        UserDefaults.standard.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
-        UserDefaults.standard.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
-        UserDefaults.standard.set(providerBaseURL, forKey: "providerBaseURL")
-        UserDefaults.standard.set(modelName, forKey: "modelName")
-        UserDefaults.standard.set(temperature, forKey: "temperature")
-        UserDefaults.standard.set(maxTokens, forKey: "maxTokens")
-        UserDefaults.standard.set(requestTimeout, forKey: "requestTimeout")
-        UserDefaults.standard.set(projectFolderURL?.path, forKey: "projectFolderPath")
+        defaults.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
+        defaults.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
+        defaults.set(providerBaseURL, forKey: "providerBaseURL")
+        defaults.set(modelName, forKey: "modelName")
+        defaults.set(temperature, forKey: "temperature")
+        defaults.set(maxTokens, forKey: "maxTokens")
+        defaults.set(requestTimeout, forKey: "requestTimeout")
+        defaults.set(projectFolderURL?.path, forKey: "projectFolderPath")
     }
 
     func loadSettings() {
-        providerBaseURL = UserDefaults.standard.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
+        providerBaseURL = defaults.string(forKey: "providerBaseURL") ?? "http://127.0.0.1:5801"
         if
-            let data = UserDefaults.standard.data(forKey: "providerProfiles"),
+            let data = defaults.data(forKey: "providerProfiles"),
             let decoded = try? JSONDecoder().decode([ProviderProfile].self, from: data),
             !decoded.isEmpty
         {
@@ -541,19 +546,19 @@ extension AppState {
         } else {
             providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
         }
-        selectedProviderProfileID = UserDefaults.standard.string(forKey: "selectedProviderProfileID")
+        selectedProviderProfileID = defaults.string(forKey: "selectedProviderProfileID")
             ?? providerProfiles.first?.id ?? ""
-        lastUsedProviderProfileID = UserDefaults.standard.string(forKey: "lastUsedProviderProfileID")
+        lastUsedProviderProfileID = defaults.string(forKey: "lastUsedProviderProfileID")
             ?? selectedProviderProfileID
-        modelName = UserDefaults.standard.string(forKey: "modelName") ?? ""
-        temperature = UserDefaults.standard.double(forKey: "temperature")
+        modelName = defaults.string(forKey: "modelName") ?? ""
+        temperature = defaults.double(forKey: "temperature")
         if temperature == 0 { temperature = 0.7 }
-        maxTokens = UserDefaults.standard.integer(forKey: "maxTokens")
+        maxTokens = defaults.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
-        requestTimeout = UserDefaults.standard.double(forKey: "requestTimeout")
+        requestTimeout = defaults.double(forKey: "requestTimeout")
         if requestTimeout == 0 { requestTimeout = 120.0 }
         if
-            let projectFolderPath = UserDefaults.standard.string(forKey: "projectFolderPath"),
+            let projectFolderPath = defaults.string(forKey: "projectFolderPath"),
             !projectFolderPath.isEmpty
         {
             projectFolderURL = URL(fileURLWithPath: projectFolderPath)
@@ -562,7 +567,7 @@ extension AppState {
         loadSessions()
         normalizeProviderSelection()
         if
-            let data = UserDefaults.standard.data(forKey: "mcpServers"),
+            let data = defaults.data(forKey: "mcpServers"),
             let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
         {
             mcpServers = decoded

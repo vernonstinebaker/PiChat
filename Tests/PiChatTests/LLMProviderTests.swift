@@ -42,9 +42,9 @@ struct LLMProviderTests {
 
     @Test @MainActor
     func appStateCreatesDefaultSession() {
-        for manifest in SessionStore.listSessions() {
-            SessionStore.delete(manifest.id)
-        }
+        // Must not delete existing sessions — would destroy user data.
+        // AppState.init loads existing sessions from disk, or creates a default
+        // if none exist. Either way, sessions.count >= 1 after init.
         let state = AppState()
         #expect(state.sessions.count >= 1)
         #expect(state.selectedSession != nil)
