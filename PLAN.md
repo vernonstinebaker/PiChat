@@ -628,13 +628,13 @@ the codebase easier to maintain, safer to run, and more reliable in CI.
 | ✅ **18** | Thread-safe URLProtocol mocks | Eliminates 3 unsafe static-state vectors |
 | ✅ **19** | Consolidated `TestURLProtocol` | 4 duplicate mocks → 1 generic, phantom-type isolation |
 | ✅ **20** | Eliminate timing-dependent test patterns | All `Task.sleep` replaced with polling; tautology fixed |
-| **21** | AppState decomposition: MCPService | Breaks up 692-line god object |
-| **22** | AppState decomposition: ProviderService | Second extraction from AppState |
-| **23** | AppState decomposition: SessionService | Third extraction from AppState |
-| **24** | Concurrency safety audit | Fixes @unchecked Sendable, main-thread I/O |
-| **25** | OpenAI.swift decomposition | Breaks up 765-line file |
-| **26** | Portable integration test config | Removes hardcoded hostname |
-| **27** | Code coverage CI | Adds coverage reporting to gating |
+| ✅ **21** | AppState decomposition: MCPService | Breaks up 692-line god object |
+| ✅ **22** | AppState decomposition: ProviderService | Second extraction from AppState |
+| ✅ **23** | AppState decomposition: SessionService | Third extraction from AppState |
+| ✅ **24** | Concurrency safety audit | Fixes @unchecked Sendable, main-thread I/O |
+| ✅ **25** | OpenAI.swift decomposition | Breaks up 765-line file |
+| 26 | Portable integration test config | Removes hardcoded hostname |
+| 27 | Code coverage CI | Adds coverage reporting to gating |
 
 ### Already Completed
 

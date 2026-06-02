@@ -58,8 +58,11 @@ struct SessionListView: View {
             .listStyle(.inset)
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.json]) { result in
-            if case let .success(url) = result, let session = appState.importSession(from: url) {
-                appState.sessionService.selectedSession = session
+            guard case let .success(url) = result else { return }
+            Task {
+                if let session = await appState.importSession(from: url) {
+                    appState.sessionService.selectedSession = session
+                }
             }
         }
         .fileExporter(
@@ -116,8 +119,10 @@ struct SessionListView: View {
                 Label("Rename", systemImage: "pencil")
             }
             Button {
-                exportURL = appState.exportSession(session)
-                showExporter = true
+                Task {
+                    exportURL = await appState.exportSession(session)
+                    showExporter = true
+                }
             } label: {
                 Label("Export", systemImage: "square.and.arrow.up")
             }

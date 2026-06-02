@@ -24,6 +24,7 @@ public final class AppState {
     public var cachedModelCatalogs: [String: ModelCatalog] = [:]
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let defaults: UserDefaults
+    public let persistenceIO = PersistenceIO()
 
     public init(
         credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
@@ -329,25 +330,25 @@ public extension AppState {
         }
     }
 
-    func exportSession(_ session: AgentSession) -> URL? {
+    func exportSession(_ session: AgentSession) async -> URL? {
         let data = session.snapshot()
         guard let json = try? JSONEncoder().encode(data) else { return nil }
-        let url = FileManager.default.temporaryDirectory
+        let url = await persistenceIO.temporaryDirectory
             .appendingPathComponent(
                 "\(session.title.replacingOccurrences(of: " ", with: "_"))_\(Date().timeIntervalSince1970).pichat"
             )
-        try? json.write(to: url)
+        try? await persistenceIO.writeData(json, to: url)
         return url
     }
 
-    func importSession(from url: URL) -> AgentSession? {
+    func importSession(from url: URL) async -> AgentSession? {
         guard
-            let data = try? Data(contentsOf: url),
+            let data = try? await persistenceIO.readData(from: url),
             let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
         let session = AgentSession(id: UUID(), title: sessionData.title)
         session.restore(from: sessionData)
         sessionService.sessions.append(session)
-        SessionStore.save(session.snapshot())
+        try? await persistenceIO.saveSessionData(session.snapshot())
         return session
     }
 }
@@ -484,20 +485,34 @@ extension AppState {
 
     func saveSession(_ session: AgentSession) {
         session.updatedAt = Date()
-        SessionStore.save(session.snapshot())
+        let data = session.snapshot()
+        Task { try? await persistenceIO.saveSessionData(data) }
     }
 
     func loadSessions() {
-        let manifests = SessionStore.listSessions()
+        guard let manifests = try? FileManager.default.contentsOfDirectory(
+            at: sessionPersistenceDir(),
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) else { return }
+        let sessionFiles = manifests.compactMap { url -> (UUID, Date, URL)? in
+            guard url.pathExtension == "json" else { return nil }
+            let idString = url.deletingPathExtension().lastPathComponent
+            guard let id = UUID(uuidString: idString) else { return nil }
+            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+            return (id, attrs?.contentModificationDate ?? Date(), url)
+        }.sorted { $0.1 > $1.1 }
+
         var loaded: [AgentSession] = []
-        for manifest in manifests {
-            guard let data = manifest.load() else {
-                // Delete orphaned/corrupted session files (e.g. old PersistedSession format)
-                SessionStore.delete(manifest.id)
+        for (id, _, url) in sessionFiles {
+            guard
+                let data = try? Data(contentsOf: url),
+                let sessionData = try? JSONDecoder().decode(SessionData.self, from: data)
+            else {
+                try? FileManager.default.removeItem(at: url)
                 continue
             }
-            let session = AgentSession(id: manifest.id, title: data.title)
-            session.restore(from: data)
+            let session = AgentSession(id: id, title: sessionData.title)
+            session.restore(from: sessionData)
             loaded.append(session)
         }
         sessionService.sessions = loaded
