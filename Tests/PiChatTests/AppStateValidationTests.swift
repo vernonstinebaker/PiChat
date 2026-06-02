@@ -101,7 +101,7 @@ private func makeSession() -> URLSession {
     @MainActor
     @Test func validateMCPServerSucceedsAndReturnsTools() async throws {
         let state = makeState()
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
@@ -109,7 +109,7 @@ private func makeSession() -> URLSession {
         ValidationURLProtocol.reset()
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "search", "description": "Search files"]]]]))
-        let tools = try await state.validateMCPServer(state.mcpServers[0], session: session)
+        let tools = try await state.mcpService.validateMCPServer(state.mcpService.mcpServers[0], session: session)
         #expect(tools.count == 1)
         #expect(tools[0].name == "search")
     }
@@ -130,13 +130,13 @@ private func makeSession() -> URLSession {
     @MainActor
     @Test func validateMCPServerThrowsOnError() async {
         let state = makeState()
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Bad", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
         ValidationURLProtocol.reset() // nothing enqueued → error
         await #expect(throws: (any Error).self) {
-            _ = try await state.validateMCPServer(state.mcpServers[0], session: session)
+            _ = try await state.mcpService.validateMCPServer(state.mcpService.mcpServers[0], session: session)
         }
     }
 
@@ -151,7 +151,7 @@ private func makeSession() -> URLSession {
             command: "/definitely/not/a/real/mcp-server"
         )
         await #expect(throws: (any Error).self) {
-            _ = try await state.validateMCPServer(server, session: makeSession())
+            _ = try await state.mcpService.validateMCPServer(server, session: makeSession())
         }
     }
 
@@ -160,7 +160,7 @@ private func makeSession() -> URLSession {
     @MainActor
     @Test func refreshMCPToolsPopulatesCache() async {
         let state = makeState()
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
@@ -168,27 +168,27 @@ private func makeSession() -> URLSession {
         ValidationURLProtocol.reset()
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "do_thing", "description": "Does a thing"]]]]))
-        await state.refreshMCPTools(session: session)
-        #expect(state.mcpToolCache["s1"]?.count == 1)
-        #expect(state.mcpToolCache["s1"]?[0].name == "do_thing")
-        #expect(state.mcpServerHealth["s1"] == .healthy)
+        await state.mcpService.refreshMCPTools(session: session)
+        #expect(state.mcpService.mcpToolCache["s1"]?.count == 1)
+        #expect(state.mcpService.mcpToolCache["s1"]?[0].name == "do_thing")
+        #expect(state.mcpService.mcpServerHealth["s1"] == .healthy)
     }
 
     @MainActor
     @Test func refreshMCPToolsSkipsDisabledServers() async {
         let state = makeState()
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Disabled", transport: .httpSSE, enabled: false, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
-        await state.refreshMCPTools(session: session)
-        #expect(state.mcpToolCache["s1"] == nil)
+        await state.mcpService.refreshMCPTools(session: session)
+        #expect(state.mcpService.mcpToolCache["s1"] == nil)
     }
 
     @MainActor
     @Test func refreshMCPToolsSkipsInvalidStdioServers() async {
         let state = makeState()
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(
                 id: "s1",
                 name: "stdio-server",
@@ -197,8 +197,8 @@ private func makeSession() -> URLSession {
                 command: "/definitely/not/a/real/mcp-server"
             )
         ]
-        await state.refreshMCPTools(session: makeSession())
-        #expect(state.mcpToolCache["s1"] == nil)
-        #expect(state.mcpServerHealth["s1"] == .unhealthy)
+        await state.mcpService.refreshMCPTools(session: makeSession())
+        #expect(state.mcpService.mcpToolCache["s1"] == nil)
+        #expect(state.mcpService.mcpServerHealth["s1"] == .unhealthy)
     }
 }

@@ -249,7 +249,7 @@ struct SettingsView: View {
             )
             DashboardStatTile(
                 label: "MCP Servers",
-                value: "\(appState.mcpServers.count)",
+                value: "\(appState.mcpService.mcpServers.count)",
                 icon: "cpu.fill"
             )
             DashboardStatTile(
@@ -372,14 +372,14 @@ struct SettingsView: View {
         List {
             if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
                 Section {
-                    Text(appState.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.uiTestMCPDiagnostics)
+                    Text(appState.mcpService.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.mcpService.uiTestMCPDiagnostics)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.mcp.uiTest.diagnostics")
                 }
             }
 
-            if appState.mcpServers.isEmpty {
+            if appState.mcpService.mcpServers.isEmpty {
                 ContentUnavailableView(
                     "No MCP Servers",
                     systemImage: "cpu.fill",
@@ -388,11 +388,11 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             } else {
-                ForEach(appState.mcpServers) { server in
+                ForEach(appState.mcpService.mcpServers) { server in
                     MCPServerRow(
                         server: server,
-                        health: appState.mcpServerHealth[server.id] ?? .unknown,
-                        tools: appState.mcpToolCache[server.id] ?? [],
+                        health: appState.mcpService.mcpServerHealth[server.id] ?? .unknown,
+                        tools: appState.mcpService.mcpToolCache[server.id] ?? [],
                         onEdit: { mcpEditor = server },
                         onDelete: { appState.deleteMCPServer(server.id) }
                     )
