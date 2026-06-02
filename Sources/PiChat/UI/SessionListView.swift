@@ -37,12 +37,12 @@ struct SessionListView: View {
             Divider()
 
             List(selection: Binding(
-                get: { appState.selectedSession?.id },
+                get: { appState.sessionService.selectedSession?.id },
                 set: { id in
-                    appState.selectedSession = appState.sessions.first { $0.id == id }
+                    appState.sessionService.selectedSession = appState.sessionService.sessions.first { $0.id == id }
                 }
             )) {
-                ForEach(appState.sessions, id: \.id) { session in
+                ForEach(appState.sessionService.sessions, id: \.id) { session in
                     if editingSession?.id == session.id {
                         inlineEditRow(session)
                     } else {
@@ -59,7 +59,7 @@ struct SessionListView: View {
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.json]) { result in
             if case let .success(url) = result, let session = appState.importSession(from: url) {
-                appState.selectedSession = session
+                appState.sessionService.selectedSession = session
             }
         }
         .fileExporter(
@@ -123,7 +123,7 @@ struct SessionListView: View {
             }
             Divider()
             Button(role: .destructive) {
-                if let index = appState.sessions.firstIndex(where: { $0.id == session.id }) {
+                if let index = appState.sessionService.sessions.firstIndex(where: { $0.id == session.id }) {
                     appState.deleteSession(at: index)
                 }
             } label: {

@@ -76,7 +76,7 @@ extension AppState {
 
 extension AppState {
     func rebuildAgentViewModel(for session: AgentSession, ifNotStreaming: Bool) {
-        guard let existing = agentViewModels[session.id] else { return }
+        guard let existing = sessionService.agentViewModels[session.id] else { return }
         if ifNotStreaming, existing.isStreaming { return }
 
         let rebuilt = makeAgentViewModel(for: resolvedModelID(for: session), session: session)
@@ -85,11 +85,11 @@ extension AppState {
         rebuilt.maxTokens = existing.maxTokens
         rebuilt.systemPrompt = existing.systemPrompt
         rebuilt.projectPath = existing.projectPath
-        agentViewModels[session.id] = rebuilt
+        sessionService.agentViewModels[session.id] = rebuilt
     }
 
     func rebuildAgentViewModelsForMCPToolChange() {
-        for session in sessions {
+        for session in sessionService.sessions {
             rebuildAgentViewModel(for: session, ifNotStreaming: true)
         }
     }

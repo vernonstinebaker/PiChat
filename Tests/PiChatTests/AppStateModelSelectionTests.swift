@@ -30,8 +30,8 @@ struct AppStateModelSelectionTests {
         let state = makeState()
         let session = AgentSession(title: "Test")
         session.selectedProviderID = "local"
-        state.sessions = [session]
-        state.selectedSession = session
+        state.sessionService.sessions = [session]
+        state.sessionService.selectedSession = session
 
         state.selectModel("qwen3-8b")
 
@@ -44,21 +44,21 @@ struct AppStateModelSelectionTests {
         let session = AgentSession(title: "Test")
         session.selectedProviderID = "local"
         session.selectedModel = "old-model"
-        state.sessions = [session]
-        state.selectedSession = session
+        state.sessionService.sessions = [session]
+        state.sessionService.selectedSession = session
 
         _ = state.agentViewModel(for: session)
-        #expect(state.agentViewModels[session.id] != nil)
+        #expect(state.sessionService.agentViewModels[session.id] != nil)
 
         state.selectModel("new-model")
 
-        #expect(state.agentViewModels[session.id] == nil)
+        #expect(state.sessionService.agentViewModels[session.id] == nil)
     }
 
     @MainActor
     @Test func selectModelWithNoSessionOnlyUpdatesModelName() {
         let state = makeState()
-        state.selectedSession = nil
+        state.sessionService.selectedSession = nil
 
         state.selectModel("phi-4")
 

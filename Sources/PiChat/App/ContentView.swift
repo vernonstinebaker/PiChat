@@ -31,7 +31,7 @@ struct ContentView: View {
                     .frame(minWidth: 420, minHeight: 320)
             }
         #endif
-            .onChange(of: appState.selectedSession?.id) { _, _ in
+            .onChange(of: appState.sessionService.selectedSession?.id) { _, _ in
                 appState.autoTitleIfNeeded()
             }
     }

@@ -46,8 +46,8 @@ struct LLMProviderTests {
         // AppState.init loads existing sessions from disk, or creates a default
         // if none exist. Either way, sessions.count >= 1 after init.
         let state = AppState()
-        #expect(state.sessions.count >= 1)
-        #expect(state.selectedSession != nil)
+        #expect(state.sessionService.sessions.count >= 1)
+        #expect(state.sessionService.selectedSession != nil)
     }
 
     @Test

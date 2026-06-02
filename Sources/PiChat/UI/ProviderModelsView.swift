@@ -111,7 +111,7 @@ struct ProviderModelsView: View {
     }
 
     private var currentModelID: String {
-        appState.selectedSession?.selectedModel ?? appState.modelName
+        appState.sessionService.selectedSession?.selectedModel ?? appState.modelName
     }
 
     private func loadCatalog() async {

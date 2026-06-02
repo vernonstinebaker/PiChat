@@ -39,13 +39,13 @@ struct AgentChatView: View {
         .onAppear {
             loadSelectedSession()
         }
-        .task(id: appState.selectedSession?.id) {
+        .task(id: appState.sessionService.selectedSession?.id) {
             await validateAndAutoSelectModel()
         }
-        .onChange(of: appState.selectedSession?.id) { _, _ in
+        .onChange(of: appState.sessionService.selectedSession?.id) { _, _ in
             loadSelectedSession()
         }
-        .onChange(of: appState.selectedSession?.selectedProviderID) { _, _ in
+        .onChange(of: appState.sessionService.selectedSession?.selectedProviderID) { _, _ in
             loadSelectedSession()
             Task {
                 await validateAndAutoSelectModel()
@@ -88,7 +88,7 @@ private extension AgentChatView {
             modelPreferences: appState.modelPreferences,
             currentProviderID: providerID,
             onProviderSwitch: { providerID in
-                if let session = appState.selectedSession {
+                if let session = appState.sessionService.selectedSession {
                     appState.selectProviderProfile(providerID, for: session)
                 }
             },
@@ -248,7 +248,7 @@ private extension AgentChatView {
             let text = inputText.trimmingCharacters(in: .newlines)
             inputText = ""
             if viewModel == nil {
-                if let session = appState.selectedSession {
+                if let session = appState.sessionService.selectedSession {
                     viewModel = appState.agentViewModel(for: session)
                     currentSessionID = session.id
                 } else {
@@ -442,7 +442,7 @@ private extension AgentChatView {
     }
 
     private func loadSelectedSession() {
-        guard let session = appState.selectedSession else {
+        guard let session = appState.sessionService.selectedSession else {
             viewModel = nil
             currentSessionID = nil
             return
@@ -458,7 +458,7 @@ private extension AgentChatView {
 
     private func updateSelectedModel(_ modelID: String) {
         appState.modelName = modelID
-        guard let session = appState.selectedSession else { return }
+        guard let session = appState.sessionService.selectedSession else { return }
         session.selectedModel = modelID
 
         if viewModel?.modelID == modelID {
@@ -470,7 +470,7 @@ private extension AgentChatView {
         let newViewModel = appState.makeAgentViewModel(for: modelID, session: session)
         newViewModel.restoreSession(id: session.id, messages: existingMessages)
         viewModel = newViewModel
-        appState.agentViewModels[session.id] = newViewModel
+        appState.sessionService.agentViewModels[session.id] = newViewModel
         currentSessionID = session.id
         syncSelectedSession()
     }
@@ -502,7 +502,7 @@ private extension AgentChatView {
     }
 
     private func rebuildViewModelPreservingMessages() {
-        guard let session = appState.selectedSession else { return }
+        guard let session = appState.sessionService.selectedSession else { return }
         let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
         let newViewModel = appState.makeAgentViewModel(for: session)
         newViewModel.restoreSession(id: session.id, messages: existingMessages)
@@ -511,14 +511,14 @@ private extension AgentChatView {
             newViewModel.maxTokens = viewModel.maxTokens
             newViewModel.systemPrompt = viewModel.systemPrompt
         }
-        appState.agentViewModels[session.id] = newViewModel
+        appState.sessionService.agentViewModels[session.id] = newViewModel
         viewModel = newViewModel
         currentSessionID = session.id
         syncSelectedSession()
     }
 
     private func reloadViewModelForMCPToolChange() {
-        guard let session = appState.selectedSession else { return }
+        guard let session = appState.sessionService.selectedSession else { return }
 
         if viewModel?.isStreaming == true {
             return
@@ -531,18 +531,18 @@ private extension AgentChatView {
     }
 
     private func syncSelectedSession() {
-        guard let session = appState.selectedSession, session.id == currentSessionID, let vm = viewModel else {
+        guard let session = appState.sessionService.selectedSession, session.id == currentSessionID, let vm = viewModel else {
             return
         }
         appState.syncSession(session, from: vm)
     }
 
     var selectedProviderProfile: ProviderProfile? {
-        appState.resolvedProviderProfile(for: appState.selectedSession)
+        appState.resolvedProviderProfile(for: appState.sessionService.selectedSession)
     }
 
     var selectedModelName: String {
-        if let session = appState.selectedSession, !session.selectedModel.isEmpty {
+        if let session = appState.sessionService.selectedSession, !session.selectedModel.isEmpty {
             return session.selectedModel
         }
         if !appState.modelName.isEmpty {
