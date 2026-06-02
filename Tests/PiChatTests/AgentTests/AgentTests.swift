@@ -857,24 +857,7 @@ struct AgentTests {
     }
 }
 
-// MARK: - Error Mock Provider
-
-final class ErrorMockProvider: Provider {
-    let name = "error"
-    let api = "error"
-    let modelID = "error"
-
-    func stream(
-        model: String,
-        messages: [Message],
-        tools: [ToolDefinition],
-        options: StreamOptions
-    ) -> AsyncThrowingStream<StreamEvent, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.finish(throwing: ProviderError.apiError("Mock error"))
-        }
-    }
-}
+// MARK: - Capturing Provider
 
 final class CapturingProvider: Provider, @unchecked Sendable {
     let name = "capturing"

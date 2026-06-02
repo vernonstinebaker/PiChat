@@ -4,6 +4,22 @@ import Testing
 
 struct AppStateFactoryTests {
     @MainActor
+    private func waitForCondition(
+        timeoutNanoseconds: UInt64 = 2_000_000_000,
+        pollIntervalNanoseconds: UInt64 = 10_000_000,
+        condition: @escaping @MainActor () -> Bool
+    ) async -> Bool {
+        let deadline = ContinuousClock.now + .nanoseconds(Int64(timeoutNanoseconds))
+        while ContinuousClock.now < deadline {
+            if condition() {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: pollIntervalNanoseconds)
+        }
+        return condition()
+    }
+
+    @MainActor
     @Test func migratesLegacyProviderURLIntoDefaultProfile() {
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
@@ -282,9 +298,8 @@ struct AppStateFactoryTests {
         #expect(rebuilt !== original)
 
         rebuilt.send("What is the weather in Paris?")
-        for _ in 0 ..< 100 where rebuilt.isStreaming {
-            try await Task.sleep(for: .milliseconds(20))
-        }
+        let observed = await waitForCondition { !rebuilt.isStreaming }
+        #expect(observed)
         #expect(!rebuilt.isStreaming)
 
         let capturedTools = await provider.capturedTools
