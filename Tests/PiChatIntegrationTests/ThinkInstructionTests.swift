@@ -7,22 +7,15 @@ struct ThinkInstructionTests {
     func glmThinkInstructionOutput() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
-            let provider = try liveLLMProvider(.local)
-
-            let req = ChatCompletionRequest(
-                model: model,
+            let result = try await liveStreamChat(
+                modelID: model,
                 messages: [
-                    ChatMessage(role: "system", content: "You are a helpful assistant."),
-                    ChatMessage(role: "user", content: "Hello!")
+                    Message(role: .system, content: [.text(TextContent(text: "You are a helpful assistant."))]),
+                    Message(role: .user, content: [.text(TextContent(text: "Hello!"))])
                 ],
-                maxTokens: 200,
-                thinkingEnabled: false
+                maxTokens: 200
             )
-
-            var content = ""
-            for try await chunk in provider.stream(req) {
-                if let c = chunk.deltaContent { content += c }
-            }
+            let content = result.content
             print("Response (\(content.count) chars): \(content)")
 
             let hasThink = content.contains("<think>") || content.contains("</think>")

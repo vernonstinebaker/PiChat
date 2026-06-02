@@ -5,19 +5,12 @@ import Testing
 private func streamModel(
     _ model: String, prompt: String, thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
-    try await withLiveServerLock {
-        let provider = try liveLLMProvider(.local)
-        let req = ChatCompletionRequest(
-            model: model, messages: [ChatMessage(role: "user", content: prompt)],
-            maxTokens: 300, thinkingEnabled: thinkingEnabled
-        )
-        var content = "", reasoning = ""
-        for try await chunk in provider.stream(req) {
-            if let r = chunk.deltaReasoning { reasoning += r }
-            if let c = chunk.deltaContent { content += c }
-        }
-        return (content, reasoning)
-    }
+    try await liveStreamChat(
+        modelID: model,
+        messages: [Message(role: .user, content: [.text(TextContent(text: prompt))])],
+        maxTokens: 300,
+        thinkingEnabled: thinkingEnabled
+    )
 }
 
 struct StreamValidationE2ETests {

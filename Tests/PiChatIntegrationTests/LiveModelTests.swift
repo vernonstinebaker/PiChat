@@ -15,25 +15,18 @@ struct LiveModelTests {
     func modelReturnsReasoningContent() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
-            let provider = try liveLLMProvider(.local)
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "What is 2+2? Think step by step.")],
+            let result = try await liveStreamChat(
+                modelID: model,
+                messages: [Message(role: .user, content: [.text(TextContent(text: "What is 2+2? Think step by step."))])],
                 maxTokens: 200,
                 thinkingEnabled: true
             )
-            var content = ""
-            var reasoning = ""
-            for try await chunk in provider.stream(req) {
-                if let r = chunk.deltaReasoning { reasoning += r }
-                if let c = chunk.deltaContent { content += c }
-            }
-            let full = content + reasoning
+            let full = result.content + result.reasoning
             #expect(!full.isEmpty, "Model should return content or reasoning")
             print("Model: \(model)")
-            print("Reasoning length: \(reasoning.count), Content length: \(content.count)")
-            if reasoning.isEmpty {
-                print("Content preview: \(content.prefix(200))")
+            print("Reasoning length: \(result.reasoning.count), Content length: \(result.content.count)")
+            if result.reasoning.isEmpty {
+                print("Content preview: \(result.content.prefix(200))")
             }
         }
     }
@@ -42,19 +35,14 @@ struct LiveModelTests {
     func modelReturnsContentWithThinkTags() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
-            let provider = try liveLLMProvider(.local)
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "What is 2+2?")],
+            let result = try await liveStreamChat(
+                modelID: model,
+                messages: [Message(role: .user, content: [.text(TextContent(text: "What is 2+2?"))])],
                 maxTokens: 200
             )
-            var content = ""
-            for try await chunk in provider.stream(req) {
-                if let c = chunk.deltaContent { content += c }
-            }
-            #expect(!content.isEmpty, "Model should return content")
-            let extracted = ThinkingContentExtractor.extract(from: content)
-            print("Content length: \(content.count), hasThink: \(extracted.hasThinking)")
+            #expect(!result.content.isEmpty, "Model should return content")
+            let extracted = ThinkingContentExtractor.extract(from: result.content)
+            print("Content length: \(result.content.count), hasThink: \(extracted.hasThinking)")
             if extracted.hasThinking {
                 #expect(!extracted.thinking.isEmpty)
                 #expect(!extracted.mainContent.isEmpty)
@@ -66,22 +54,23 @@ struct LiveModelTests {
     func nativeToolCallingRequest() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
-            let provider = try liveLLMProvider(.local)
+            let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
             let tools = [ToolDefinition(name: "echo", description: "Echo back the input")]
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "Use the echo tool to echo 'hello'")],
-                maxTokens: 300,
-                tools: tools,
-                toolChoice: "auto"
-            )
             var content = ""
             var gotToolCall = false
-            for try await chunk in provider.stream(req) {
-                if let tc = chunk.toolCalls { gotToolCall = true
-                    print("Tool calls: \(tc.map(\.name))")
+            for try await event in provider.stream(
+                model: model,
+                messages: [Message(role: .user, content: [.text(TextContent(text: "Use the echo tool to echo 'hello'"))])],
+                tools: tools,
+                options: StreamOptions(maxTokens: 300, toolChoice: .auto)
+            ) {
+                switch event {
+                case .toolCallStart(_, let name):
+                    gotToolCall = true
+                    print("Tool call: \(name)")
+                case .textDelta(let text): content += text
+                default: break
                 }
-                if let c = chunk.deltaContent { content += c }
             }
             print("Got tool call: \(gotToolCall), Content length: \(content.count)")
             if !gotToolCall, content.isEmpty {
@@ -94,35 +83,28 @@ struct LiveModelTests {
     func fullPipelineThinkingDetection() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
-            let provider = try liveLLMProvider(.local)
-            let req = ChatCompletionRequest(
-                model: model,
-                messages: [ChatMessage(role: "user", content: "Think step by step: what is 15 * 7?")],
+            let result = try await liveStreamChat(
+                modelID: model,
+                messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 15 * 7?"))])],
                 maxTokens: 300,
                 thinkingEnabled: true
             )
-            var content = ""
-            var reasoning = ""
-            for try await chunk in provider.stream(req) {
-                if let r = chunk.deltaReasoning { reasoning += r }
-                if let c = chunk.deltaContent { content += c }
-            }
 
-            let fullResponse = content + reasoning
+            let fullResponse = result.content + result.reasoning
             #expect(!fullResponse.isEmpty, "Model should respond")
-            print("Reasoning: \(reasoning.count) chars, Content: \(content.count) chars")
+            print("Reasoning: \(result.reasoning.count) chars, Content: \(result.content.count) chars")
 
-            if !reasoning.isEmpty {
+            if !result.reasoning.isEmpty {
                 print("Structured reasoning arrived without final content — treating as live model variance")
-            } else if content.contains("<think>") {
-                let parsed = ThinkingContentExtractor.extract(from: content)
+            } else if result.content.contains("<think>") {
+                let parsed = ThinkingContentExtractor.extract(from: result.content)
                 print(
                     "hasThink: \(parsed.hasThinking), thinking: \(parsed.thinking.count), main: \(parsed.mainContent.count)"
                 )
                 #expect(parsed.hasThinking, "Should detect <think> tags")
                 #expect(!parsed.mainContent.isEmpty, "Should have final response after thinking")
             } else {
-                print("No reasoning content OR think tags found. Raw content start: \(content.prefix(200))")
+                print("No reasoning content OR think tags found. Raw content start: \(result.content.prefix(200))")
             }
         }
     }

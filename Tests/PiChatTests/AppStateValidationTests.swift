@@ -4,7 +4,7 @@ import Testing
 
 // MARK: - Provider validation
 
-struct AppStateValidationTests {
+@Suite(.serialized) struct AppStateValidationTests {
     @MainActor
     private func makeState() -> AppState {
         let state = AppState()
@@ -29,7 +29,7 @@ struct AppStateValidationTests {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801")!
+        let url = URL(string: "http://127.0.0.1:5801/models")!
         MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
         let state = makeState()
         try await state.validateProvider(profile, authToken: nil, session: session)
@@ -45,7 +45,7 @@ struct AppStateValidationTests {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801")!
+        let url = URL(string: "http://127.0.0.1:5801/models")!
         MockURLProtocol.enqueue(makeHTTP(401, url: url), Data())
         let state = makeState()
         await #expect(throws: (any Error).self) {
@@ -79,7 +79,7 @@ struct AppStateValidationTests {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801")!
+        let url = URL(string: "http://127.0.0.1:5801/models")!
         MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
         let state = makeState()
         // Should not throw — auth header is set but server accepts regardless in mock
@@ -95,7 +95,7 @@ struct AppStateValidationTests {
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
-        enqueueFetchTools(tools: [["name": "search", "description": "Search files"]])
+        enqueueFetchTools(tools: [["name": "search", "description": "Search files"]], url: URL(string: "http://127.0.0.1:9999")!)
         let tools = try await state.validateMCPServer(state.mcpServers[0], session: session)
         #expect(tools.count == 1)
         #expect(tools[0].name == "search")
@@ -151,7 +151,7 @@ struct AppStateValidationTests {
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = mockSession()
-        enqueueFetchTools(tools: [["name": "do_thing", "description": "Does a thing"]])
+        enqueueFetchTools(tools: [["name": "do_thing", "description": "Does a thing"]], url: URL(string: "http://127.0.0.1:9999")!)
         await state.refreshMCPTools(session: session)
         #expect(state.mcpToolCache["s1"]?.count == 1)
         #expect(state.mcpToolCache["s1"]?[0].name == "do_thing")

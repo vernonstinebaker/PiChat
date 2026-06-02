@@ -294,6 +294,7 @@ public final class OpenAIProvider: Provider {
             messages: messages,
             tools: tools,
             options: options,
+            visionDisabledModels: options.visionDisabledModels,
             stream: isStreaming
         )
         request.httpBody = try JSONEncoder().encode(body)
@@ -493,11 +494,12 @@ private struct OpenAIRequestBody: Encodable {
         messages: [Message],
         tools: [ToolDefinition],
         options: StreamOptions,
+        visionDisabledModels: Set<String>,
         stream: Bool = true
     ) {
         self.model = model
         self.messages = messages.map { message in
-            OpenAIMessage(message: message)
+            OpenAIMessage(message: message, modelID: model, visionDisabledModels: visionDisabledModels)
         }
         maxTokens = options.maxTokens
         temperature = options.temperature
@@ -513,7 +515,7 @@ private struct OpenAIRequestBody: Encodable {
     }
 }
 
-private struct OpenAIMessage: Encodable {
+struct OpenAIMessage: Encodable {
     let role: String
     let content: OpenAIContent
     let toolCalls: [OpenAIToolCallRef]?
@@ -525,7 +527,7 @@ private struct OpenAIMessage: Encodable {
         case toolCallID = "tool_call_id"
     }
 
-    init(message: Message) {
+    init(message: Message, modelID: String = "", visionDisabledModels: Set<String> = []) {
         role = message.role.rawValue
         toolCallID = message.toolCallID
 
@@ -538,17 +540,35 @@ private struct OpenAIMessage: Encodable {
             if case let .text(t) = block { return t.text }
             return nil
         }
-        let imageParts = message.content.compactMap { block -> OpenAIContentPart? in
-            if case let .image(img) = block {
-                return .imageUrl(url: "data:\(img.mimeType);base64,\(img.data)")
+        let hasImage = message.content.contains(where: {
+            if case .image = $0 { return true }
+            return false
+        })
+        let visionDisabled = !modelID.isEmpty && visionDisabledModels.contains(modelID)
+        let imageParts: [OpenAIContentPart]
+        if hasImage, visionDisabled {
+            imageParts = []
+        } else {
+            imageParts = message.content.compactMap { block -> OpenAIContentPart? in
+                if case let .image(img) = block {
+                    return .imageUrl(url: "data:\(img.mimeType);base64,\(img.data)")
+                }
+                return nil
             }
-            return nil
         }
 
         if imageParts.isEmpty, textParts.isEmpty, !toolCallBlocks.isEmpty {
             content = .null
         } else if imageParts.isEmpty {
-            content = .text(textParts.joined(separator: "\n\n"))
+            var text = textParts.joined(separator: "\n\n")
+            if hasImage, visionDisabled {
+                if !text.isEmpty {
+                    text += "\n\n[Image attachment omitted: this model does not support image input]"
+                } else {
+                    text = "[Image attachment omitted: this model does not support image input]"
+                }
+            }
+            content = .text(text)
         } else {
             var parts: [OpenAIContentPart] = []
             if !textParts.isEmpty {
@@ -580,7 +600,7 @@ private func encodeArguments(_ args: [String: JSONValue]) -> String {
     return String(data: data, encoding: .utf8) ?? "{}"
 }
 
-private enum OpenAIContent: Encodable {
+enum OpenAIContent: Encodable {
     case null
     case text(String)
     case parts([OpenAIContentPart])
@@ -598,7 +618,7 @@ private enum OpenAIContent: Encodable {
     }
 }
 
-private enum OpenAIContentPart: Encodable {
+enum OpenAIContentPart: Encodable {
     case text(String)
     case imageUrl(url: String)
 
@@ -619,7 +639,7 @@ private enum OpenAIContentPart: Encodable {
     }
 }
 
-private struct OpenAIToolCallRef: Encodable {
+struct OpenAIToolCallRef: Encodable {
     let id: String
     let type = "function"
     let function: OpenAIFunctionRef

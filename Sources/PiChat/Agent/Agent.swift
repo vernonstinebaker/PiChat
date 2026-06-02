@@ -13,19 +13,22 @@ public actor Agent {
     public var config: AgentConfig
     public var queue: MessageQueue
     public let artifactCache: ToolOutputCache
+    public var visionDisabledModels: Set<String>
     private var isRunning = false
 
     public init(
         provider: any Provider,
         tools: ToolRegistry,
         config: AgentConfig = AgentConfig(),
-        artifactCache: ToolOutputCache = ToolOutputCache()
+        artifactCache: ToolOutputCache = ToolOutputCache(),
+        visionDisabledModels: Set<String> = []
     ) {
         self.provider = provider
         self.tools = tools
         messages = []
         self.config = config
         self.artifactCache = artifactCache
+        self.visionDisabledModels = visionDisabledModels
         queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
     }
 
@@ -212,7 +215,8 @@ public actor Agent {
                 options: StreamOptions(
                     temperature: config.temperature,
                     maxTokens: config.maxTokens,
-                    thinkingEnabled: format.requiresReasoningContent
+                    thinkingEnabled: format.requiresReasoningContent,
+                    visionDisabledModels: visionDisabledModels
                 )
             )
 
@@ -311,6 +315,15 @@ public actor Agent {
             }
 
             if let error = streamError {
+                let errorText = error.localizedDescription
+                if isVisionUnsupportedError(errorText) {
+                    let modelID = self.provider.modelID
+                    agentLog.info("Vision not supported for \(modelID); disabling and retrying")
+                    visionDisabledModels.insert(modelID)
+                    stripImagesFromHistory()
+                    trimMessagesIfNeeded()
+                    continue
+                }
                 throw PiChatError.wrapProviderError(error, providerName: provider.name)
             }
 
@@ -495,6 +508,32 @@ public actor Agent {
                 removed += 1
             } else {
                 index += 1
+            }
+        }
+    }
+
+    /// Replace all `.image` content blocks with a text placeholder when the
+    /// model does not support vision. Called after a vision-unsupported error
+    /// so the retry turn sends text-only content.
+    private func stripImagesFromHistory() {
+        for i in messages.indices {
+            var newContent: [MessageContent] = []
+            var hadImage = false
+            for block in messages[i].content {
+                switch block {
+                case .image:
+                    hadImage = true
+                case .text, .thinking, .toolCall:
+                    newContent.append(block)
+                }
+            }
+            if hadImage {
+                if newContent.isEmpty {
+                    newContent.append(.text(TextContent(text: "[Image attachment omitted: model does not support vision]")))
+                } else {
+                    newContent.append(.text(TextContent(text: "[Image attachment omitted: model does not support vision]")))
+                }
+                messages[i].content = newContent
             }
         }
     }

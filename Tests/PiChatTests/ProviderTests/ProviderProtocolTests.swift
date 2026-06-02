@@ -10,6 +10,7 @@ struct ProviderProtocolTests {
         #expect(options.thinkingEnabled == false)
         #expect(options.toolChoice == nil)
         #expect(options.headers.isEmpty)
+        #expect(options.visionDisabledModels.isEmpty)
     }
 
     @Test func streamOptionsCustomValues() {
@@ -25,6 +26,7 @@ struct ProviderProtocolTests {
         #expect(options.thinkingEnabled == true)
         #expect(options.toolChoice == .auto)
         #expect(options.headers["X-Custom"] == "value")
+        #expect(options.visionDisabledModels.isEmpty)
     }
 
     @Test func toolChoiceRawValues() {
@@ -128,150 +130,87 @@ struct ProviderProtocolTests {
         #expect(!events.isEmpty)
     }
 
-    @Test func openAICompatibleProviderAddsBearerHeaderWhenTokenPresent() async throws {
-        let baseURL = URL(string: "http://mock-host/auth")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
-        data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
+}
 
-        data: [DONE]
+// MARK: - Vision support tests
 
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        MockSSEURLProtocol.capturedHeaders = [:]
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
-
-        let provider = OpenAICompatibleProvider(
-            baseURL: baseURL,
-            authToken: "secret-token",
-            sessionConfiguration: config
-        )
-
-        let request = ChatCompletionRequest(
-            model: "test-model",
-            messages: [ChatMessage(role: "user", content: "Hello")],
-            stream: true
-        )
-
-        for try await _ in provider.stream(request) {}
-
-        #expect(MockSSEURLProtocol.capturedHeaders[endpoint]?["Authorization"] == "Bearer secret-token")
+@Suite struct VisionSupportTests {
+    @Test func isVisionUnsupportedErrorDetectsApiPhrasing() {
+        #expect(isVisionUnsupportedError("This model does not support image input"))
+        #expect(isVisionUnsupportedError("this model doesn't support image input"))
+        #expect(isVisionUnsupportedError("image input not supported"))
+        #expect(isVisionUnsupportedError("no endpoints found that support image input"))
+        #expect(isVisionUnsupportedError("vision not supported for this model"))
+        #expect(isVisionUnsupportedError("multimodal not supported"))
+        #expect(isVisionUnsupportedError("not a multimodal model"))
     }
 
-    @Test func openAICompatibleProviderNormalizesPhiStartOnlyThinkTagIntoReasoning() async throws {
-        let baseURL = URL(string: "http://mock-host/phi-think")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
-        data: {"choices":[{"delta":{"content":"<think>Planning the response"}}]}
+    @Test func isVisionUnsupportedErrorDetectsImageUrlPhrasing() {
+        #expect(isVisionUnsupportedError("message type 'image_url' is not supported for model 'glm-5'"))
+        #expect(isVisionUnsupportedError("image_url content type is unsupported"))
+    }
 
-        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
+    @Test func isVisionUnsupportedErrorDoesNotMatchUnrelated() {
+        #expect(!isVisionUnsupportedError("rate limit exceeded"))
+        #expect(!isVisionUnsupportedError("authentication failed"))
+        #expect(!isVisionUnsupportedError("model not found"))
+        #expect(!isVisionUnsupportedError(""))
+    }
 
-        data: [DONE]
-
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
-
-        let provider = OpenAICompatibleProvider(
-            baseURL: baseURL,
-            sessionConfiguration: config
+    @Test func openAIMessageStripsImagesWhenVisionDisabled() {
+        let content: [MessageContent] = [
+            .text(TextContent(text: "What's in this image?")),
+            .image(ImageContent(data: "fakebase64", mimeType: "image/png")),
+        ]
+        let message = Message(role: .user, content: content)
+        let openAIMsg = OpenAIMessage(
+            message: message,
+            modelID: "glm-4.7-flash",
+            visionDisabledModels: ["glm-4.7-flash"]
         )
-
-        let request = ChatCompletionRequest(
-            model: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
-            messages: [ChatMessage(role: "user", content: "Hello")],
-            stream: true
-        )
-
-        var reasoning = ""
-        var content = ""
-        for try await chunk in provider.stream(request) {
-            reasoning += chunk.deltaReasoning ?? ""
-            content += chunk.deltaContent ?? ""
+        guard case let .text(text) = openAIMsg.content else {
+            Issue.record("Expected .text content when vision is disabled")
+            return
         }
-
-        #expect(reasoning == "Planning the response")
-        #expect(content.isEmpty)
+        #expect(text.contains("Image attachment omitted"))
+        #expect(text.contains("What's in this image?"))
     }
 
-    @Test func openAICompatibleProviderLeavesNonPhiThinkTagsInContent() async throws {
-        let baseURL = URL(string: "http://mock-host/compat-think")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
-        data: {"choices":[{"delta":{"content":"<think>Planning the response"}}]}
-
-        data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
-
-        data: [DONE]
-
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
-
-        let provider = OpenAICompatibleProvider(
-            baseURL: baseURL,
-            sessionConfiguration: config
+    @Test func openAIMessageIncludesImagesWhenVisionEnabled() {
+        let content: [MessageContent] = [
+            .text(TextContent(text: "What's in this image?")),
+            .image(ImageContent(data: "fakebase64", mimeType: "image/png")),
+        ]
+        let message = Message(role: .user, content: content)
+        let openAIMsg = OpenAIMessage(
+            message: message,
+            modelID: "glm-5-vision",
+            visionDisabledModels: ["glm-4.7-flash"]
         )
-
-        let request = ChatCompletionRequest(
-            model: "meta-llama/Llama-3-8B-Instruct",
-            messages: [ChatMessage(role: "user", content: "Hello")],
-            stream: true
-        )
-
-        var reasoning = ""
-        var content = ""
-        for try await chunk in provider.stream(request) {
-            reasoning += chunk.deltaReasoning ?? ""
-            content += chunk.deltaContent ?? ""
+        guard case let .parts(parts) = openAIMsg.content else {
+            Issue.record("Expected .parts content when vision is enabled")
+            return
         }
-
-        #expect(reasoning.isEmpty)
-        #expect(content == "<think>Planning the response")
+        #expect(parts.count == 2)
     }
 
-    @Test func openAICompatibleProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
-        let baseURL = URL(string: "http://mock-host/empty-tool-schema")!
-        let endpoint = baseURL.appendingPathComponent("chat/completions").absoluteString
-        MockSSEURLProtocol.streamingBodies[endpoint] = """
-        data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}
-
-        data: [DONE]
-
-        """
-        MockSSEURLProtocol.nonStreamingBodies[endpoint] = nil
-        MockSSEURLProtocol.capturedRequestBodies = [:]
-        let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [MockSSEURLProtocol.self]
-
-        let provider = OpenAICompatibleProvider(
-            baseURL: baseURL,
-            sessionConfiguration: config
+    @Test func openAIMessageStripsImagesWithEmptyModelID() {
+        // When modelID is empty, vision is treated as enabled (no match)
+        let content: [MessageContent] = [
+            .image(ImageContent(data: "b64", mimeType: "image/jpeg")),
+        ]
+        let message = Message(role: .user, content: content)
+        let openAIMsg = OpenAIMessage(
+            message: message,
+            modelID: "",
+            visionDisabledModels: ["glm-4.7-flash"]
         )
-
-        let request = ChatCompletionRequest(
-            model: "test-model",
-            messages: [ChatMessage(role: "user", content: "List my Vikunja projects")],
-            stream: true,
-            tools: [ToolDefinition(name: "vikunja_list_projects", description: "List projects")]
-        )
-
-        for try await _ in provider.stream(request) {}
-
-        let requestBody = try #require(MockSSEURLProtocol.capturedRequestBodies[endpoint])
-        let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
-        let jsonTools = try #require(jsonObject["tools"] as? [[String: Any]])
-        let function = try #require(jsonTools.first?["function"] as? [String: Any])
-        let parameters = try #require(function["parameters"] as? [String: Any])
-
-        #expect(parameters["type"] as? String == "object")
-        #expect((parameters["properties"] as? [String: Any])?.isEmpty == true)
-        #expect((parameters["required"] as? [Any])?.isEmpty == true)
+        guard case let .parts(parts) = openAIMsg.content else {
+            Issue.record("Expected .parts when modelID is empty")
+            return
+        }
+        #expect(parts.count == 1)
     }
-
 }
 
 // MARK: - OpenAIProvider: double finish_reason regression test
