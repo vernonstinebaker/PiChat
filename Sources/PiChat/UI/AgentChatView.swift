@@ -77,13 +77,13 @@ private extension AgentChatView {
                 UserDefaults.standard.set($0, forKey: "lastSelectedModel")
             }
         )
-        let providerID = selectedProviderProfile?.id ?? appState.providerProfiles.first?.id ?? ""
+        let providerID = selectedProviderProfile?.id ?? appState.providerService.providerProfiles.first?.id ?? ""
         return ModelPickerView(
             modelName: modelBinding,
             preferredModelID: { catalog, currentModelID in
                 appState.preferredModelID(for: catalog, currentModelID: currentModelID)
             },
-            providerProfiles: appState.providerProfiles,
+            providerProfiles: appState.providerService.providerProfiles,
             authTokenProvider: { appState.authToken(for: $0) },
             modelPreferences: appState.modelPreferences,
             currentProviderID: providerID,

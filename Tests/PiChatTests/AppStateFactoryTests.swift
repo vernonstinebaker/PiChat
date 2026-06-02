@@ -29,17 +29,17 @@ struct AppStateFactoryTests {
 
         let state = AppState(defaults: defaults)
 
-        #expect(state.providerProfiles.count == 1)
-        #expect(state.providerProfiles[0].name == "Local Server")
-        #expect(state.providerProfiles[0].baseURL == "http://127.0.0.1:5801")
-        #expect(state.selectedProviderProfileID == state.providerProfiles[0].id)
-        #expect(state.lastUsedProviderProfileID == state.providerProfiles[0].id)
+        #expect(state.providerService.providerProfiles.count == 1)
+        #expect(state.providerService.providerProfiles[0].name == "Local Server")
+        #expect(state.providerService.providerProfiles[0].baseURL == "http://127.0.0.1:5801")
+        #expect(state.providerService.selectedProviderProfileID == state.providerService.providerProfiles[0].id)
+        #expect(state.providerService.lastUsedProviderProfileID == state.providerService.providerProfiles[0].id)
     }
 
     @MainActor
     @Test func makeAgentProviderReturnsCorrectType() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -47,7 +47,7 @@ struct AppStateFactoryTests {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.selectedProviderProfileID = "local"
+        state.providerService.selectedProviderProfileID = "local"
         let provider = state.makeAgentProvider(for: "test-model")
         #expect(provider.name == "Local Server")
         #expect(provider.modelID == "test-model")
@@ -57,7 +57,7 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func newSessionUsesLastUsedProviderWhenMultipleProfilesExist() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -71,7 +71,7 @@ struct AppStateFactoryTests {
                 baseURL: "https://example.com/v1"
             )
         ]
-        state.lastUsedProviderProfileID = "remote"
+        state.providerService.lastUsedProviderProfileID = "remote"
 
         state.newSession()
 
@@ -81,7 +81,7 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func newSessionUsesOnlyProviderWhenSingleProfileExists() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -89,7 +89,7 @@ struct AppStateFactoryTests {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.lastUsedProviderProfileID = nil
+        state.providerService.lastUsedProviderProfileID = nil
 
         state.newSession()
 
@@ -99,7 +99,7 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func makeAgentProviderUsesSessionProviderProfile() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -124,7 +124,7 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func selectProviderProfileUpdatesSessionAndLastUsed() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -144,8 +144,8 @@ struct AppStateFactoryTests {
         state.selectProviderProfile("remote", for: session)
 
         #expect(session.selectedProviderID == "remote")
-        #expect(state.selectedProviderProfileID == "remote")
-        #expect(state.lastUsedProviderProfileID == "remote")
+        #expect(state.providerService.selectedProviderProfileID == "remote")
+        #expect(state.providerService.lastUsedProviderProfileID == "remote")
     }
 
     @MainActor
@@ -162,16 +162,16 @@ struct AppStateFactoryTests {
 
         state.saveProviderProfile(profile, authToken: "secret-token")
 
-        #expect(state.providerProfiles.contains(where: { $0.id == "remote" }))
+        #expect(state.providerService.providerProfiles.contains(where: { $0.id == "remote" }))
         #expect(state.authToken(for: "remote") == "secret-token")
-        #expect(state.selectedProviderProfileID == "remote")
+        #expect(state.providerService.selectedProviderProfileID == "remote")
     }
 
     @MainActor
     @Test func deleteProviderProfileReassignsSessionsAndClearsToken() {
         let credentials = InMemoryCredentialStore(tokens: ["remote": "secret-token"])
         let state = AppState(credentialStore: credentials)
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -185,8 +185,8 @@ struct AppStateFactoryTests {
                 baseURL: "https://example.com/v1"
             )
         ]
-        state.selectedProviderProfileID = "remote"
-        state.lastUsedProviderProfileID = "remote"
+        state.providerService.selectedProviderProfileID = "remote"
+        state.providerService.lastUsedProviderProfileID = "remote"
 
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "remote"
@@ -197,19 +197,19 @@ struct AppStateFactoryTests {
         let deleted = state.deleteProviderProfile("remote")
 
         #expect(deleted)
-        #expect(state.providerProfiles.count == 1)
-        #expect(state.providerProfiles[0].id == "local")
+        #expect(state.providerService.providerProfiles.count == 1)
+        #expect(state.providerService.providerProfiles[0].id == "local")
         #expect(state.authToken(for: "remote") == nil)
         #expect(session.selectedProviderID == "local")
         #expect(state.agentViewModels[session.id]?.providerProfileID == "local")
-        #expect(state.selectedProviderProfileID == "local")
-        #expect(state.lastUsedProviderProfileID == "local")
+        #expect(state.providerService.selectedProviderProfileID == "local")
+        #expect(state.providerService.lastUsedProviderProfileID == "local")
     }
 
     @MainActor
     @Test func deleteProviderProfileKeepsLastRemainingProfile() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -221,14 +221,14 @@ struct AppStateFactoryTests {
         let deleted = state.deleteProviderProfile("local")
 
         #expect(!deleted)
-        #expect(state.providerProfiles.count == 1)
-        #expect(state.providerProfiles[0].id == "local")
+        #expect(state.providerService.providerProfiles.count == 1)
+        #expect(state.providerService.providerProfiles[0].id == "local")
     }
 
     @MainActor
     @Test func selectProviderProfileRebuildsCachedViewModelPreservingState() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -275,7 +275,7 @@ struct AppStateFactoryTests {
     @Test func refreshMCPToolsRebuildsCachedViewModelWithNewMCPTools() async throws {
         let provider = CapturingProvider(modelID: "test-model")
         let state = AppState()
-        state.providerFactory = { _, _ in provider }
+        state.providerService.providerFactory = { _, _ in provider }
 
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
@@ -607,22 +607,4 @@ private let sampleUITestMCPConfigData = Data(
     """.utf8
 )
 
-private final class InMemoryCredentialStore: ProviderCredentialStore, @unchecked Sendable {
-    private var tokens: [String: String]
-
-    init(tokens: [String: String] = [:]) {
-        self.tokens = tokens
-    }
-
-    func authToken(for providerID: String) -> String? {
-        tokens[providerID]
-    }
-
-    func setAuthToken(_ token: String?, for providerID: String) {
-        if let token, !token.isEmpty {
-            tokens[providerID] = token
-        } else {
-            tokens.removeValue(forKey: providerID)
-        }
-    }
-}
+// InMemoryCredentialStore moved to TestSupport/TestCredentialStore.swift

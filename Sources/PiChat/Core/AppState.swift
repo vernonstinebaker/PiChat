@@ -12,9 +12,7 @@ public final class AppState {
     public var sessions: [AgentSession] = []
     public var selectedSession: AgentSession?
     public var agentViewModels: [UUID: AgentViewModel] = [:]
-    public var providerProfiles: [ProviderProfile] = []
-    public var selectedProviderProfileID: String = ""
-    public var lastUsedProviderProfileID: String?
+    public var providerService: ProviderService
     public var providerBaseURL: String = "http://127.0.0.1:5801"
     public var modelName: String = ""
     public var temperature: Double = 0.7
@@ -23,19 +21,17 @@ public final class AppState {
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
     public var mcpService = MCPService()
-    public var providerFactory: ((String, AgentSession?) -> any Provider)?
     public var subAgentDefinitions: [SubAgentDefinition] = []
     let subAgentConcurrencyLimiter = SubAgentConcurrencyLimiter(max: 3)
     public var cachedModelCatalogs: [String: ModelCatalog] = [:]
     private let defaultSystemPrompt = "You are a helpful assistant."
-    private let credentialStore: any ProviderCredentialStore
     private let defaults: UserDefaults
 
     public init(
         credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
         defaults: UserDefaults = .standard
     ) {
-        self.credentialStore = credentialStore
+        self.providerService = ProviderService(credentialStore: credentialStore)
         self.defaults = defaults
         mcpService.onToolsChanged = { [weak self] in
             self?.rebuildAgentViewModelsForMCPToolChange()
@@ -47,7 +43,7 @@ public final class AppState {
         let lastModel = defaults.string(forKey: "lastSelectedModel")
         if sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
-            defaultSession.selectedProviderID = defaultProviderIDForNewSession()
+            defaultSession.selectedProviderID = providerService.defaultProviderIDForNewSession()
             if let model = lastModel { defaultSession.selectedModel = model }
             sessions = [defaultSession]
             selectedSession = defaultSession
@@ -61,7 +57,10 @@ public final class AppState {
                 session.selectedModel = model
             }
         }
-        normalizeProviderSelection()
+        providerService.normalizeProviderSelection(providerBaseURL: providerBaseURL)
+        for session in sessions where session.selectedProviderID.isEmpty {
+            session.selectedProviderID = providerService.defaultProviderIDForNewSession()
+        }
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
             Task { await mcpService.refreshMCPTools() }
             Task { await refreshModelCatalogs() }
@@ -69,8 +68,8 @@ public final class AppState {
     }
 
     public func refreshModelCatalogs() async {
-        for profile in providerProfiles {
-            let token = authToken(for: profile.id)
+        for profile in providerService.providerProfiles {
+            let token = providerService.authToken(for: profile.id)
             do {
                 let catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: token)
                 cachedModelCatalogs[profile.id] = catalog
@@ -86,20 +85,11 @@ public final class AppState {
     }
 
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
-        if let factory = providerFactory {
-            return factory(modelID, session)
-        }
-        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
-            return UITestProvider(modelID: modelID)
-        }
-        let profile = resolvedProviderProfile(for: session) ?? ProviderProfile.defaultLocal(baseURL: providerBaseURL)
-        return OpenAIProvider(
-            name: profile.name,
-            api: "openai-completions",
-            modelID: modelID,
-            baseURL: URL(string: profile.baseURL) ?? URL(string: "http://127.0.0.1:5801")!,
-            authToken: credentialStore.authToken(for: profile.id),
-            timeoutIntervalForRequest: requestTimeout
+        providerService.makeProvider(
+            for: modelID,
+            session: session,
+            providerBaseURL: providerBaseURL,
+            requestTimeout: requestTimeout
         )
     }
 
@@ -191,65 +181,37 @@ public final class AppState {
     }
 
     public func authToken(for providerID: String) -> String? {
-        credentialStore.authToken(for: providerID)
+        providerService.authToken(for: providerID)
     }
 
     public func setAuthToken(_ token: String?, for providerID: String) {
-        credentialStore.setAuthToken(token, for: providerID)
+        providerService.setAuthToken(token, for: providerID)
     }
 
     public func saveProviderProfile(_ profile: ProviderProfile, authToken: String?) {
-        if let index = providerProfiles.firstIndex(where: { $0.id == profile.id }) {
-            providerProfiles[index] = profile
-        } else {
-            providerProfiles.append(profile)
-        }
-
-        setAuthToken(authToken, for: profile.id)
-        selectedProviderProfileID = profile.id
-        lastUsedProviderProfileID = profile.id
-        providerBaseURL = currentProviderProfile()?.baseURL ?? providerBaseURL
+        providerService.saveProviderProfile(profile, authToken: authToken)
+        providerBaseURL = providerService.currentProviderProfile()?.baseURL ?? providerBaseURL
         saveSettings()
     }
 
     @discardableResult
     public func deleteProviderProfile(_ providerID: String) -> Bool {
-        guard
-            providerProfiles.count > 1,
-            let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else
-        {
-            return false
-        }
+        let oldProfiles = providerService.providerProfiles
+        providerService.deleteProviderProfile(providerID)
+        guard oldProfiles.count != providerService.providerProfiles.count else { return false }
 
-        providerProfiles.remove(at: index)
-        setAuthToken(nil, for: providerID)
-
-        let fallbackProviderID = providerProfiles[0].id
+        let fallbackProviderID = providerService.providerProfiles[0].id
         for session in sessions where session.selectedProviderID == providerID {
             selectProviderProfile(fallbackProviderID, for: session)
         }
 
-        if selectedProviderProfileID == providerID {
-            selectedProviderProfileID = fallbackProviderID
-        }
-        if lastUsedProviderProfileID == providerID {
-            lastUsedProviderProfileID = fallbackProviderID
-        }
-
-        providerBaseURL = currentProviderProfile()?.baseURL ?? providerBaseURL
+        providerBaseURL = providerService.currentProviderProfile()?.baseURL ?? providerBaseURL
         saveSettings()
         return true
     }
 
     public func moveProviderProfile(from source: IndexSet, to destination: Int) {
-        let moved = source.map { providerProfiles[$0] }
-        let remaining = providerProfiles.enumerated()
-            .filter { !source.contains($0.offset) }
-            .map(\.element)
-        let insertAt = destination - source.count(where: { $0 < destination })
-        var result = remaining
-        result.insert(contentsOf: moved, at: max(0, min(insertAt, result.count)))
-        providerProfiles = result
+        providerService.moveProviderProfile(from: source, to: destination)
         saveSettings()
     }
 
@@ -264,38 +226,15 @@ public final class AppState {
     }
 
     public func currentProviderProfile() -> ProviderProfile? {
-        providerProfiles.first(where: { $0.id == selectedProviderProfileID }) ?? providerProfiles.first
+        providerService.currentProviderProfile()
     }
 
     public func resolvedProviderProfile(for session: AgentSession?) -> ProviderProfile? {
-        if
-            let providerID = session?.selectedProviderID, !providerID.isEmpty,
-            let profile = providerProfiles.first(where: { $0.id == providerID })
-        {
-            return profile
-        }
-        return currentProviderProfile()
+        providerService.resolvedProviderProfile(for: session)
     }
 
     public func defaultProviderIDForNewSession() -> String {
-        if providerProfiles.count == 1, let only = providerProfiles.first?.id {
-            selectedProviderProfileID = only
-            lastUsedProviderProfileID = only
-            return only
-        }
-
-        if
-            let lastUsedProviderProfileID,
-            providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
-        {
-            selectedProviderProfileID = lastUsedProviderProfileID
-            return lastUsedProviderProfileID
-        }
-
-        let fallback = currentProviderProfile()?.id ?? providerProfiles.first?.id ?? ""
-        selectedProviderProfileID = fallback
-        lastUsedProviderProfileID = fallback
-        return fallback
+        providerService.defaultProviderIDForNewSession()
     }
 
     public func preferredModelID(for catalog: ModelCatalog, currentModelID: String) -> String? {
@@ -312,37 +251,13 @@ public final class AppState {
     }
 
     public func selectProviderProfile(_ providerID: String, for session: AgentSession) {
-        guard providerProfiles.contains(where: { $0.id == providerID }) else { return }
+        guard providerService.providerProfiles.contains(where: { $0.id == providerID }) else { return }
         session.selectedProviderID = providerID
-        selectedProviderProfileID = providerID
-        lastUsedProviderProfileID = providerID
+        providerService.selectProviderProfile(providerID)
 
         rebuildAgentViewModel(for: session, ifNotStreaming: true)
 
         saveSession(session)
-    }
-
-    private func normalizeProviderSelection() {
-        if providerProfiles.isEmpty {
-            providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
-        }
-
-        if !providerProfiles.contains(where: { $0.id == selectedProviderProfileID }) {
-            selectedProviderProfileID = providerProfiles[0].id
-        }
-
-        if
-            let lastUsedProviderProfileID,
-            !providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
-        {
-            self.lastUsedProviderProfileID = selectedProviderProfileID
-        } else if lastUsedProviderProfileID == nil {
-            lastUsedProviderProfileID = selectedProviderProfileID
-        }
-
-        for session in sessions where session.selectedProviderID.isEmpty {
-            session.selectedProviderID = defaultProviderIDForNewSession()
-        }
     }
 }
 
@@ -442,8 +357,8 @@ public extension AppState {
         session.selectedModel = viewModel.modelID
         session.selectedProviderID = viewModel.providerProfileID
         if !viewModel.providerProfileID.isEmpty {
-            selectedProviderProfileID = viewModel.providerProfileID
-            lastUsedProviderProfileID = viewModel.providerProfileID
+            providerService.selectedProviderProfileID = viewModel.providerProfileID
+            providerService.lastUsedProviderProfileID = viewModel.providerProfileID
         }
         session.messages = viewModel.messages.map(ChatMessage.init)
         if
@@ -511,14 +426,14 @@ extension AppState {
     }
 
     public func saveSettings() {
-        if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
+        if let encodedProfiles = try? JSONEncoder().encode(providerService.providerProfiles) {
             defaults.set(encodedProfiles, forKey: "providerProfiles")
         }
         if let data = try? JSONEncoder().encode(mcpService.mcpServers) {
             defaults.set(data, forKey: "mcpServers")
         }
-        defaults.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
-        defaults.set(lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
+        defaults.set(providerService.selectedProviderProfileID, forKey: "selectedProviderProfileID")
+        defaults.set(providerService.lastUsedProviderProfileID, forKey: "lastUsedProviderProfileID")
         defaults.set(providerBaseURL, forKey: "providerBaseURL")
         defaults.set(modelName, forKey: "modelName")
         defaults.set(temperature, forKey: "temperature")
@@ -534,14 +449,14 @@ extension AppState {
             let decoded = try? JSONDecoder().decode([ProviderProfile].self, from: data),
             !decoded.isEmpty
         {
-            providerProfiles = decoded
+            providerService.providerProfiles = decoded
         } else {
-            providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
+            providerService.providerProfiles = [ProviderProfile.defaultLocal(baseURL: providerBaseURL)]
         }
-        selectedProviderProfileID = defaults.string(forKey: "selectedProviderProfileID")
-            ?? providerProfiles.first?.id ?? ""
-        lastUsedProviderProfileID = defaults.string(forKey: "lastUsedProviderProfileID")
-            ?? selectedProviderProfileID
+        providerService.selectedProviderProfileID = defaults.string(forKey: "selectedProviderProfileID")
+            ?? providerService.providerProfiles.first?.id ?? ""
+        providerService.lastUsedProviderProfileID = defaults.string(forKey: "lastUsedProviderProfileID")
+            ?? providerService.selectedProviderProfileID
         modelName = defaults.string(forKey: "modelName") ?? ""
         temperature = defaults.double(forKey: "temperature")
         if temperature == 0 { temperature = 0.7 }
@@ -557,7 +472,7 @@ extension AppState {
         }
         reloadSubAgentDefinitions()
         loadSessions()
-        normalizeProviderSelection()
+        providerService.normalizeProviderSelection(providerBaseURL: providerBaseURL)
         if
             let data = defaults.data(forKey: "mcpServers"),
             let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
