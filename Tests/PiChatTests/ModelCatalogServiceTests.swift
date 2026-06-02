@@ -107,14 +107,17 @@ private final class ModelCatalogURLProtocol: URLProtocol {
 
     nonisolated(unsafe) static var responses: [String: Response] = [:]
     nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
+    private static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         let key = request.url!.absoluteString
-        Self.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
-        let response = Self.responses[key] ?? .failure(404)
+        let response: Response = Self.lock.withLock {
+            Self.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
+            return Self.responses[key] ?? .failure(404)
+        }
 
         switch response {
         case let .success(body):

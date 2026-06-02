@@ -538,11 +538,11 @@ struct OpenAIProviderFinishReasonTests {
 
 /// Injects a canned SSE response body into URLSession without a real network.
 private final class MockSSEURLProtocol: URLProtocol {
-    // nonisolated(unsafe): test-only maps keyed by absolute URL so parallel tests do not bleed state.
     nonisolated(unsafe) static var streamingBodies: [String: String] = [:]
     nonisolated(unsafe) static var nonStreamingBodies: [String: String?] = [:]
     nonisolated(unsafe) static var capturedRequestBodies: [String: String] = [:]
     nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
+    private static let lock = NSLock()
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -551,14 +551,18 @@ private final class MockSSEURLProtocol: URLProtocol {
         let accept = request.value(forHTTPHeaderField: "Accept") ?? ""
         let isNonStreaming = accept == "application/json"
         let key = request.url!.absoluteString
-        if let bodyString = requestBodyString() {
-            MockSSEURLProtocol.capturedRequestBodies[key] = bodyString
+        Self.lock.withLock {
+            if let bodyString = requestBodyString() {
+                Self.capturedRequestBodies[key] = bodyString
+            }
+            Self.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
         }
-        MockSSEURLProtocol.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
-        let body = if isNonStreaming, let nonStreaming = MockSSEURLProtocol.nonStreamingBodies[key] ?? nil {
-            nonStreaming
-        } else {
-            MockSSEURLProtocol.streamingBodies[key] ?? ""
+        let body = Self.lock.withLock {
+            if isNonStreaming, let nonStreaming = Self.nonStreamingBodies[key] ?? nil {
+                nonStreaming
+            } else {
+                Self.streamingBodies[key] ?? ""
+            }
         }
         let contentType = isNonStreaming ? "application/json" : "text/event-stream"
         let data = Data(body.utf8)
