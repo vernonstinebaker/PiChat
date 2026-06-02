@@ -542,30 +542,3 @@ struct OpenAIProviderFinishReasonTests {
     }
 }
 
-// MARK: - Mock Provider for Testing
-
-
-final class MockProvider: Provider {
-    let name: String
-    let api: String
-    let modelID: String
-
-    init(name: String, api: String, modelID: String) {
-        self.name = name
-        self.api = api
-        self.modelID = modelID
-    }
-
-    func stream(
-        model: String,
-        messages: [Message],
-        tools: [ToolDefinition],
-        options: StreamOptions
-    ) -> AsyncThrowingStream<StreamEvent, Error> {
-        AsyncThrowingStream { continuation in
-            continuation.yield(.start)
-            continuation.yield(.done(finishReason: .stop))
-            continuation.finish()
-        }
-    }
-}

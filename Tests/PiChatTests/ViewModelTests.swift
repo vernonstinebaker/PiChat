@@ -5,7 +5,7 @@ import Testing
 struct AgentViewModelTests {
     @MainActor
     private func waitForCondition(
-        timeoutNanoseconds: UInt64 = 1_000_000_000,
+        timeoutNanoseconds: UInt64 = 2_000_000_000,
         pollIntervalNanoseconds: UInt64 = 10_000_000,
         condition: @escaping @MainActor () -> Bool
     ) async -> Bool {
@@ -56,9 +56,9 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        let observed = await waitForCondition { vm.messages.count == 2 }
 
-        #expect(vm.messages.count == 2)
+        #expect(observed)
         #expect(vm.messages[0].role == .user)
         #expect(vm.messages[0].contentText == "hello?")
         #expect(vm.messages[1].role == .assistant)
@@ -121,8 +121,9 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        try? await Task.sleep(nanoseconds: 150_000_000)
+        let observed = await waitForCondition { !vm.isStreaming }
 
+        #expect(observed)
         #expect(!vm.isStreaming)
         let lastMsg = vm.messages.last
         #expect(lastMsg?.role == .assistant)
@@ -145,7 +146,8 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("Hello")
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        let observed = await waitForCondition { vm.messages.count >= 1 }
+        #expect(observed)
         vm.clear()
 
         #expect(vm.messages.isEmpty)
@@ -162,9 +164,10 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("Hi")
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        let observed = await waitForCondition { vm.lastError != nil }
 
-        #expect(vm.lastError == nil || !vm.lastError!.isEmpty)
+        #expect(observed)
+        #expect(vm.lastError != nil)
     }
 }
 
