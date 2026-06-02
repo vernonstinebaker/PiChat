@@ -2,7 +2,7 @@ import Foundation
 import os.log
 
 /// Maximum messages retained in agent history to prevent unbounded growth.
-private let MAX_AGENT_MESSAGES = 10000
+private let MAX_AGENT_MESSAGES = 1000
 
 let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 

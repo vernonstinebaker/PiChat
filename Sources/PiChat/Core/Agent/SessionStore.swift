@@ -1,23 +1,14 @@
 import Foundation
 
 public enum SessionStore {
-    private static var sessionDir: URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
+    private static let persistenceIO = PersistenceIO()
 
     public static func save(_ data: SessionData) {
-        guard let json = try? JSONEncoder().encode(data) else { return }
-        let url = sessionDir.appendingPathComponent("\(data.id).json")
-        try? json.write(to: url)
+        Task { try? await persistenceIO.saveSessionData(data) }
     }
 
     public static func load(_ id: UUID) -> SessionData? {
-        let url = sessionDir.appendingPathComponent("\(id.uuidString).json")
+        let url = Self.sessionDir().appendingPathComponent("\(id.uuidString).json")
         guard
             let data = try? Data(contentsOf: url),
             let session = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
@@ -25,18 +16,15 @@ public enum SessionStore {
     }
 
     public static func delete(_ id: UUID) {
-        let url = sessionDir.appendingPathComponent("\(id.uuidString).json")
-        do {
-            try FileManager.default.removeItem(at: url)
-        } catch {
-            print("[SessionStore] Failed to delete session file: \(error)")
-        }
+        let url = Self.sessionDir().appendingPathComponent("\(id.uuidString).json")
+        try? FileManager.default.removeItem(at: url)
     }
 
     public static func listSessions() -> [SessionManifest] {
+        let dir = Self.sessionDir()
         guard
             let files = try? FileManager.default.contentsOfDirectory(
-                at: sessionDir,
+                at: dir,
                 includingPropertiesForKeys: [.contentModificationDateKey]
             ) else { return [] }
 
@@ -51,6 +39,15 @@ public enum SessionStore {
                 modifiedAt: attrs?.contentModificationDate ?? Date()
             )
         }.sorted { $0.modifiedAt > $1.modifiedAt }
+    }
+
+    private static func sessionDir() -> URL {
+        let appSupport = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+        ).first ?? FileManager.default.temporaryDirectory
+        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
     }
 }
 

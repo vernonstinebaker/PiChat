@@ -36,12 +36,12 @@ public protocol ProviderCredentialStore: Sendable {
     func setAuthToken(_ token: String?, for providerID: String)
 }
 
-public final class KeychainProviderCredentialStore: ProviderCredentialStore, @unchecked Sendable {
+public actor KeychainProviderCredentialStore: ProviderCredentialStore {
     private let service = "plus.agility.pichat.provider-token"
 
     public init() {}
 
-    public func authToken(for providerID: String) -> String? {
+    public nonisolated func authToken(for providerID: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -61,7 +61,7 @@ public final class KeychainProviderCredentialStore: ProviderCredentialStore, @un
         return String(data: data, encoding: .utf8)
     }
 
-    public func setAuthToken(_ token: String?, for providerID: String) {
+    public nonisolated func setAuthToken(_ token: String?, for providerID: String) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
