@@ -5,17 +5,20 @@ import Testing
 // MARK: - Mock URLProtocol
 
 final class MockURLProtocol: URLProtocol, @unchecked Sendable {
-    nonisolated(unsafe) static var responses: [(HTTPURLResponse, Data)] = []
+    nonisolated(unsafe) static var responses: [String: [(HTTPURLResponse, Data)]] = [:]
     nonisolated(unsafe) static var requests: [URLRequest] = []
     private static let lock = NSLock()
 
     static func enqueue(_ response: HTTPURLResponse, _ data: Data) {
-        lock.withLock { responses.append((response, data)) }
+        let key = response.url?.absoluteString ?? "*"
+        lock.withLock {
+            responses[key, default: []].append((response, data))
+        }
     }
 
     static func reset() {
         lock.withLock {
-            responses = []
+            responses = [:]
             requests = []
         }
     }
@@ -24,9 +27,13 @@ final class MockURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
+        let key = request.url?.absoluteString ?? "*"
         Self.lock.withLock { Self.requests.append(request) }
-        let pair = Self.lock.withLock {
-            Self.responses.isEmpty ? nil : Self.responses.removeFirst()
+        let pair: (HTTPURLResponse, Data)? = Self.lock.withLock {
+            guard var queue = Self.responses[key], !queue.isEmpty else { return nil }
+            let item = queue.removeFirst()
+            Self.responses[key] = queue.isEmpty ? nil : queue
+            return item
         }
         guard let (response, data) = pair else {
             client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
@@ -63,9 +70,9 @@ func jsonData(_ value: Any) -> Data {
 
 // Enqueues the two responses MCPClient.fetchTools() needs:
 // initialize → tools/list
-func enqueueFetchTools(tools: [[String: Any]]) {
-    MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
-    MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": tools]]))
+func enqueueFetchTools(tools: [[String: Any]], url: URL = URL(string: "http://test.mcp")!) {
+    MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
+    MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": tools]]))
 }
 
 // MARK: - MCPToolInfo parsing
@@ -105,7 +112,8 @@ struct MCPToolInfoParseTests {
 
 // MARK: - MCPClientTool
 
-struct MCPClientToolTests {
+@Suite(.serialized) struct MCPClientMockTests {
+    struct MCPClientToolTests {
     @Test func definitionMapsCorrectly() {
         let info = MCPToolInfo(
             name: "read_file",
@@ -201,7 +209,7 @@ struct MCPClientToolTests {
 
 // MARK: - MCPClient.fetchTools
 
-struct MCPClientFetchToolsTests {
+    struct MCPClientFetchToolsTests {
     @Test func fetchToolsReturnsParsedTools() async throws {
         MockURLProtocol.reset()
         enqueueFetchTools(tools: [
@@ -409,6 +417,8 @@ struct MCPClientFetchToolsTests {
         }
     }
 #endif
+
+}
 
 // MARK: - MCPClientError descriptions
 

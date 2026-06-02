@@ -214,20 +214,13 @@ private struct StreamResult {
 }
 
 private func streamChat(model: String, prompt: String) async throws -> StreamResult {
-    let provider = try liveLLMProvider(.local)
-    let req = ChatCompletionRequest(
-        model: model,
-        messages: [ChatMessage(role: "user", content: prompt)],
+    let result = try await liveStreamChat(
+        modelID: model,
+        messages: [Message(role: .user, content: [.text(TextContent(text: prompt))])],
         maxTokens: 300,
         thinkingEnabled: true
     )
-    var content = ""
-    var reasoning = ""
-    for try await chunk in provider.stream(req) {
-        if let r = chunk.deltaReasoning { reasoning += r }
-        if let c = chunk.deltaContent { content += c }
-    }
-    return StreamResult(content: content, reasoning: reasoning)
+    return StreamResult(content: result.content, reasoning: result.reasoning)
 }
 
 struct PiChatAgentRetryE2ETests {

@@ -39,9 +39,11 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("Hello")
-        try? await Task.sleep(nanoseconds: 50_000_000)
+        let observed = await waitForCondition {
+            vm.messages.count >= 1
+        }
 
-        #expect(vm.messages.count >= 1)
+        #expect(observed)
         #expect(vm.messages[0].role == .user)
         #expect(vm.messages[0].contentText == "Hello")
     }
@@ -102,8 +104,11 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        try? await Task.sleep(nanoseconds: 20_000_000)
+        let observed = await waitForCondition {
+            vm.liveThinking == "Final answer: hello" && vm.liveResponse == "Let me think through this step-by-step"
+        }
 
+        #expect(observed)
         #expect(vm.liveThinking == "Final answer: hello")
         #expect(vm.liveResponse == "Let me think through this step-by-step")
     }

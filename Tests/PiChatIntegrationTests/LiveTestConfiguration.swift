@@ -102,23 +102,6 @@ func liveTestWorkingDirectory() -> String {
     return "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
 }
 
-func liveLLMProvider(
-    _ kind: LiveTestEndpointKind,
-    timeoutIntervalForRequest: TimeInterval = 60,
-    timeoutIntervalForResource: TimeInterval = 600
-) throws -> OpenAICompatibleProvider {
-    guard let endpoint = liveTestEndpoint(kind) else {
-        throw URLError(.badURL)
-    }
-
-    return OpenAICompatibleProvider(
-        baseURL: endpoint.baseURL,
-        authToken: endpoint.authToken,
-        timeoutIntervalForRequest: timeoutIntervalForRequest,
-        timeoutIntervalForResource: timeoutIntervalForResource
-    )
-}
-
 func liveOpenAIProvider(
     modelID: String,
     endpointKind: LiveTestEndpointKind,
@@ -140,6 +123,41 @@ func liveOpenAIProvider(
         timeoutIntervalForRequest: timeoutIntervalForRequest,
         timeoutIntervalForResource: timeoutIntervalForResource
     )
+}
+
+/// Stream a chat completion via `OpenAIProvider` and accumulate content + reasoning deltas.
+/// Replaces the old pattern of `liveLLMProvider()` + `ChatCompletionRequest` + `ChatStreamChunk`.
+func liveStreamChat(
+    modelID: String,
+    endpointKind: LiveTestEndpointKind = .local,
+    messages: [Message],
+    maxTokens: Int? = nil,
+    thinkingEnabled: Bool = false,
+    timeoutIntervalForRequest: TimeInterval = 60
+) async throws -> (content: String, reasoning: String) {
+    let provider = try liveOpenAIProvider(
+        modelID: modelID,
+        endpointKind: endpointKind,
+        timeoutIntervalForRequest: timeoutIntervalForRequest
+    )
+    var content = ""
+    var reasoning = ""
+    for try await event in provider.stream(
+        model: modelID,
+        messages: messages,
+        tools: [],
+        options: StreamOptions(
+            maxTokens: maxTokens,
+            thinkingEnabled: thinkingEnabled
+        )
+    ) {
+        switch event {
+        case .textDelta(let text): content += text
+        case .thinkingDelta(let text): reasoning += text
+        default: break
+        }
+    }
+    return (content, reasoning)
 }
 
 func liveFetchModelIDs(from kind: LiveTestEndpointKind) async throws -> [String] {

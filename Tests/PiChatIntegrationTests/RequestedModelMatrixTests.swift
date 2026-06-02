@@ -103,21 +103,13 @@ private func requestedChatProbe(
     maxTokens: Int = 160,
     thinkingEnabled: Bool = true
 ) async throws -> (content: String, reasoning: String) {
-    let provider = try liveLLMProvider(liveEndpointKind(for: modelID))
-    let req = ChatCompletionRequest(
-        model: modelID,
-        messages: [ChatMessage(role: "user", content: prompt)],
+    try await liveStreamChat(
+        modelID: modelID,
+        endpointKind: liveEndpointKind(for: modelID),
+        messages: [Message(role: .user, content: [.text(TextContent(text: prompt))])],
         maxTokens: maxTokens,
         thinkingEnabled: thinkingEnabled
     )
-
-    var content = ""
-    var reasoning = ""
-    for try await chunk in provider.stream(req) {
-        if let r = chunk.deltaReasoning { reasoning += r }
-        if let c = chunk.deltaContent { content += c }
-    }
-    return (content, reasoning)
 }
 
 private func requestedChatProbeWithRetry(

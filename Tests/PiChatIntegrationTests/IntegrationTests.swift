@@ -74,24 +74,19 @@ struct IntegrationTests {
             let modelCandidates = localModelCandidates(from: allModels.map(\.id))
             guard !modelCandidates.isEmpty else { return }
 
-            let provider = try liveLLMProvider(.local)
             var sawTransientLiveFailure = false
 
             for modelID in modelCandidates.prefix(3) {
-                let request = ChatCompletionRequest(
-                    model: modelID,
-                    messages: [ChatMessage(role: "user", content: "Think step by step: what is 2 + 2?")],
-                    maxTokens: 200,
-                    thinkingEnabled: true
-                )
-
                 var receivedOutput = false
                 do {
-                    for try await chunk in provider.stream(request) {
-                        if chunk.deltaContent != nil || chunk.deltaReasoning != nil {
-                            receivedOutput = true
-                            break
-                        }
+                    let result = try await liveStreamChat(
+                        modelID: modelID,
+                        messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 2 + 2?"))])],
+                        maxTokens: 200,
+                        thinkingEnabled: true
+                    )
+                    if !result.content.isEmpty || !result.reasoning.isEmpty {
+                        receivedOutput = true
                     }
                 } catch {
                     if isTimeout(error) {

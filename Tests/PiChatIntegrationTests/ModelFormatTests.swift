@@ -12,45 +12,26 @@ private struct ModelFormatResult {
 
 private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFormatResult {
     await withLiveServerLock {
-        guard let endpoint = liveTestEndpoint(.local) else {
-            return ModelFormatResult(
-                hasReasoningContent: false,
-                reasoningChars: 0,
-                hasThinkTags: false,
-                contentChars: 0,
-                contentPreview: "ERROR: missing local live test endpoint"
-            )
-        }
-
-        let provider = OpenAICompatibleProvider(baseURL: endpoint.baseURL, authToken: endpoint.authToken)
-        let req = ChatCompletionRequest(
-            model: modelID,
-            messages: [ChatMessage(role: "user", content: "Think step by step: what is 15*7?")],
-            maxTokens: maxTokens,
-            thinkingEnabled: true
-        )
-
-        var content = ""
-        var reasoning = ""
         do {
-            for try await chunk in provider.stream(req) {
-                if let r = chunk.deltaReasoning { reasoning += r }
-                if let c = chunk.deltaContent { content += c }
-            }
+            let result = try await liveStreamChat(
+                modelID: modelID,
+                messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 15*7?"))])],
+                maxTokens: maxTokens,
+                thinkingEnabled: true
+            )
+            return ModelFormatResult(
+                hasReasoningContent: !result.reasoning.isEmpty,
+                reasoningChars: result.reasoning.count,
+                hasThinkTags: result.content.contains("<think>") || result.content.contains("</think>"),
+                contentChars: result.content.count,
+                contentPreview: String(result.content.prefix(100))
+            )
         } catch {
             return ModelFormatResult(
                 hasReasoningContent: false, reasoningChars: 0,
                 hasThinkTags: false, contentChars: 0, contentPreview: "ERROR: \(error)"
             )
         }
-
-        return ModelFormatResult(
-            hasReasoningContent: !reasoning.isEmpty,
-            reasoningChars: reasoning.count,
-            hasThinkTags: content.contains("<think>") || content.contains("</think>"),
-            contentChars: content.count,
-            contentPreview: String(content.prefix(100))
-        )
     }
 }
 

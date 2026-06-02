@@ -287,7 +287,7 @@ struct AppStateFactoryTests {
         ]
 
         let sessionStub = mockSession()
-        enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]])
+        enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]], url: URL(string: "http://127.0.0.1:9999")!)
         await state.refreshMCPTools(session: sessionStub)
 
         let rebuilt = try #require(state.agentViewModels[session.id])

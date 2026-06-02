@@ -4,17 +4,6 @@ import Testing
 
 struct LLMProviderTests {
     @Test
-    func chatStreamChunkInitialization() {
-        let chunk = ChatStreamChunk(
-            deltaContent: "Hello",
-            finishReason: "stop"
-        )
-        #expect(chunk.deltaContent == "Hello")
-        #expect(chunk.finishReason == "stop")
-        #expect(chunk.deltaReasoning == nil)
-    }
-
-    @Test
     func chatMessageEncoding() throws {
         let message = ChatMessage(role: "user", content: "Hello, world!")
         let data = try JSONEncoder().encode(message)
