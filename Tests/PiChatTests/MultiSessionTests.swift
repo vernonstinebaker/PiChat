@@ -79,7 +79,7 @@ struct MultiSessionTests {
     @Test func onStreamingCompleteSyncsSessionAndEvicts() async {
         let state = AppState()
         state.providerBaseURL = "http://127.0.0.1:5801"
-        state.providerFactory = { modelID, _ in UITestProvider(modelID: modelID) }
+        state.providerService.providerFactory = { modelID, _ in UITestProvider(modelID: modelID) }
         let session = AgentSession(title: "Test")
         session.selectedModel = "test-model"
         state.sessions = [session]
@@ -184,7 +184,7 @@ struct MultiSessionTests {
     @MainActor
     @Test func differentSessionsCanRetainDifferentProviderSelections() {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",

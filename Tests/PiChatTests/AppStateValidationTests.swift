@@ -18,7 +18,7 @@ private func makeSession() -> URLSession {
     @MainActor
     private func makeState() -> AppState {
         let state = AppState()
-        state.providerProfiles = [
+        state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -26,7 +26,7 @@ private func makeSession() -> URLSession {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.selectedProviderProfileID = "local"
+        state.providerService.selectedProviderProfileID = "local"
         return state
     }
 

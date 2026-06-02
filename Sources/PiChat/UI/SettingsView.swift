@@ -239,7 +239,7 @@ struct SettingsView: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
             DashboardStatTile(
                 label: "Providers",
-                value: "\(appState.providerProfiles.count)",
+                value: "\(appState.providerService.providerProfiles.count)",
                 icon: "network"
             )
             DashboardStatTile(
@@ -264,7 +264,7 @@ struct SettingsView: View {
 
     private var providersPane: some View {
         List {
-            if appState.providerProfiles.isEmpty {
+            if appState.providerService.providerProfiles.isEmpty {
                 ContentUnavailableView(
                     "No providers configured",
                     systemImage: "network.slash",
@@ -275,7 +275,7 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             } else {
-                ForEach(appState.providerProfiles) { profile in
+                ForEach(appState.providerService.providerProfiles) { profile in
                     #if os(macOS)
                         Button {
                             selectedProviderForModels = profile
@@ -287,7 +287,7 @@ struct SettingsView: View {
                                 modelCount: appState.modelCount(for: profile.id),
                                 onEdit: { editProvider(profile) },
                                 onDelete: {
-                                    if appState.providerProfiles.count > 1 {
+                                    if appState.providerService.providerProfiles.count > 1 {
                                         _ = appState.deleteProviderProfile(profile.id)
                                     }
                                 }
@@ -296,7 +296,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .onTapGesture(count: 2) { editProvider(profile) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if appState.providerProfiles.count > 1 {
+                            if appState.providerService.providerProfiles.count > 1 {
                                 Button(role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
                                 } label: { Label("Delete", systemImage: "trash") }
@@ -307,7 +307,7 @@ struct SettingsView: View {
                         }
                         .contextMenu {
                             Button("Edit") { editProvider(profile) }
-                            if appState.providerProfiles.count > 1 {
+                            if appState.providerService.providerProfiles.count > 1 {
                                 Divider()
                                 Button("Delete", role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
@@ -323,7 +323,7 @@ struct SettingsView: View {
                                 modelCount: appState.modelCount(for: profile.id),
                                 onEdit: { editProvider(profile) },
                                 onDelete: {
-                                    if appState.providerProfiles.count > 1 {
+                                    if appState.providerService.providerProfiles.count > 1 {
                                         _ = appState.deleteProviderProfile(profile.id)
                                     }
                                 }
@@ -332,7 +332,7 @@ struct SettingsView: View {
                         .buttonStyle(.plain)
                         .onTapGesture(count: 2) { editProvider(profile) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if appState.providerProfiles.count > 1 {
+                            if appState.providerService.providerProfiles.count > 1 {
                                 Button(role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
                                 } label: { Label("Delete", systemImage: "trash") }
@@ -343,7 +343,7 @@ struct SettingsView: View {
                         }
                         .contextMenu {
                             Button("Edit") { editProvider(profile) }
-                            if appState.providerProfiles.count > 1 {
+                            if appState.providerService.providerProfiles.count > 1 {
                                 Divider()
                                 Button("Delete", role: .destructive) {
                                     _ = appState.deleteProviderProfile(profile.id)
