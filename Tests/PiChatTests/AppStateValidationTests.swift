@@ -2,6 +2,16 @@ import Foundation
 @testable import PIChat
 import Testing
 
+// MARK: - AppStateValidation mock
+
+typealias ValidationURLProtocol = TestURLProtocol<AppStateValidationTests>
+
+private func makeSession() -> URLSession {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [ValidationURLProtocol.self]
+    return URLSession(configuration: config)
+}
+
 // MARK: - Provider validation
 
 @Suite(.serialized) struct AppStateValidationTests {
@@ -22,7 +32,7 @@ import Testing
 
     @MainActor
     @Test func validateProviderSucceedsOn200() async throws {
-        let session = mockSession()
+        let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
             name: "Test Provider",
@@ -30,7 +40,7 @@ import Testing
             baseURL: "http://127.0.0.1:5801"
         )
         let url = URL(string: "http://127.0.0.1:5801/models")!
-        MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
         let state = makeState()
         try await state.validateProvider(profile, authToken: nil, session: session)
         // No throw = success
@@ -38,7 +48,7 @@ import Testing
 
     @MainActor
     @Test func validateProviderThrowsOnNon2xx() async {
-        let session = mockSession()
+        let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
             name: "Bad Provider",
@@ -46,7 +56,7 @@ import Testing
             baseURL: "http://127.0.0.1:5801"
         )
         let url = URL(string: "http://127.0.0.1:5801/models")!
-        MockURLProtocol.enqueue(makeHTTP(401, url: url), Data())
+        ValidationURLProtocol.enqueue(makeHTTP(401, url: url), Data())
         let state = makeState()
         await #expect(throws: (any Error).self) {
             try await state.validateProvider(profile, authToken: nil, session: session)
@@ -55,15 +65,15 @@ import Testing
 
     @MainActor
     @Test func validateProviderThrowsOnNetworkError() async {
-        let session = mockSession()
+        let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
             name: "Unreachable",
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        // Enqueue nothing → MockURLProtocol will fail with badServerResponse
-        MockURLProtocol.reset()
+        // Enqueue nothing → ValidationURLProtocol will fail with badServerResponse
+        ValidationURLProtocol.reset()
         let state = makeState()
         await #expect(throws: (any Error).self) {
             try await state.validateProvider(profile, authToken: nil, session: session)
@@ -72,7 +82,7 @@ import Testing
 
     @MainActor
     @Test func validateProviderSendsAuthHeader() async throws {
-        let session = mockSession()
+        let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
             name: "Authed",
@@ -80,7 +90,7 @@ import Testing
             baseURL: "http://127.0.0.1:5801"
         )
         let url = URL(string: "http://127.0.0.1:5801/models")!
-        MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
         let state = makeState()
         // Should not throw — auth header is set but server accepts regardless in mock
         try await state.validateProvider(profile, authToken: "sk-test-token", session: session)
@@ -94,8 +104,11 @@ import Testing
         state.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
-        let session = mockSession()
-        enqueueFetchTools(tools: [["name": "search", "description": "Search files"]], url: URL(string: "http://127.0.0.1:9999")!)
+        let session = makeSession()
+        let url = URL(string: "http://127.0.0.1:9999")!
+        ValidationURLProtocol.reset()
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "search", "description": "Search files"]]]]))
         let tools = try await state.validateMCPServer(state.mcpServers[0], session: session)
         #expect(tools.count == 1)
         #expect(tools[0].name == "search")
@@ -120,8 +133,8 @@ import Testing
         state.mcpServers = [
             MCPServer(id: "s1", name: "Bad", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
-        let session = mockSession()
-        MockURLProtocol.reset() // nothing enqueued → error
+        let session = makeSession()
+        ValidationURLProtocol.reset() // nothing enqueued → error
         await #expect(throws: (any Error).self) {
             _ = try await state.validateMCPServer(state.mcpServers[0], session: session)
         }
@@ -138,7 +151,7 @@ import Testing
             command: "/definitely/not/a/real/mcp-server"
         )
         await #expect(throws: (any Error).self) {
-            _ = try await state.validateMCPServer(server, session: mockSession())
+            _ = try await state.validateMCPServer(server, session: makeSession())
         }
     }
 
@@ -150,8 +163,11 @@ import Testing
         state.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
-        let session = mockSession()
-        enqueueFetchTools(tools: [["name": "do_thing", "description": "Does a thing"]], url: URL(string: "http://127.0.0.1:9999")!)
+        let session = makeSession()
+        let url = URL(string: "http://127.0.0.1:9999")!
+        ValidationURLProtocol.reset()
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "do_thing", "description": "Does a thing"]]]]))
         await state.refreshMCPTools(session: session)
         #expect(state.mcpToolCache["s1"]?.count == 1)
         #expect(state.mcpToolCache["s1"]?[0].name == "do_thing")
@@ -164,7 +180,7 @@ import Testing
         state.mcpServers = [
             MCPServer(id: "s1", name: "Disabled", transport: .httpSSE, enabled: false, url: "http://127.0.0.1:9999")
         ]
-        let session = mockSession()
+        let session = makeSession()
         await state.refreshMCPTools(session: session)
         #expect(state.mcpToolCache["s1"] == nil)
     }
@@ -181,7 +197,7 @@ import Testing
                 command: "/definitely/not/a/real/mcp-server"
             )
         ]
-        await state.refreshMCPTools(session: mockSession())
+        await state.refreshMCPTools(session: makeSession())
         #expect(state.mcpToolCache["s1"] == nil)
         #expect(state.mcpServerHealth["s1"] == .unhealthy)
     }

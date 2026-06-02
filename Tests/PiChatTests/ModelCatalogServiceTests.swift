@@ -2,20 +2,21 @@ import Foundation
 @testable import PIChat
 import Testing
 
+typealias CatalogURLProtocol = TestURLProtocol<ModelCatalogServiceTests>
+
 @Suite(.serialized)
 struct ModelCatalogServiceTests {
     @Test func fetchCatalogUsesSplitEndpointsWhenAvailable() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-split")!
-        let localURL = baseURL.appendingPathComponent("models/local").absoluteString
-        let remoteURL = baseURL.appendingPathComponent("models/remote").absoluteString
-        ModelCatalogURLProtocol.responses = [
-            localURL: .success(#"{"data":[{"id":"local-a"},{"id":"local-b"}]}"#),
-            remoteURL: .success(#"{"data":[{"id":"remote-a"}]}"#)
-        ]
-        ModelCatalogURLProtocol.capturedHeaders = [:]
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: #"{"data":[{"id":"local-a"},{"id":"local-b"}]}"#)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: #"{"data":[{"id":"remote-a"}]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ModelCatalogURLProtocol.self]
+        config.protocolClasses = [CatalogURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let catalog = try await service.fetchCatalog(
@@ -29,17 +30,17 @@ struct ModelCatalogServiceTests {
 
     @Test func fetchCatalogFallsBackToCombinedEndpoint() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-fallback")!
-        let localURL = baseURL.appendingPathComponent("models/local").absoluteString
-        let remoteURL = baseURL.appendingPathComponent("models/remote").absoluteString
-        let combinedURL = baseURL.appendingPathComponent("v1/models").absoluteString
-        ModelCatalogURLProtocol.responses = [
-            localURL: .failure(404),
-            remoteURL: .failure(404),
-            combinedURL: .success(#"{"data":[{"id":"fallback-model"}]}"#)
-        ]
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+        let combinedURL = baseURL.appendingPathComponent("v1/models")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: combinedURL, body: #"{"data":[{"id":"fallback-model"}]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ModelCatalogURLProtocol.self]
+        config.protocolClasses = [CatalogURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let catalog = try await service.fetchCatalog(
@@ -53,17 +54,17 @@ struct ModelCatalogServiceTests {
 
     @Test func fetchCatalogFallsBackToCombinedEndpointWithoutDuplicatingV1Path() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-fallback/v1")!
-        let localURL = baseURL.appendingPathComponent("models/local").absoluteString
-        let remoteURL = baseURL.appendingPathComponent("models/remote").absoluteString
-        let combinedURL = baseURL.appendingPathComponent("models").absoluteString
-        ModelCatalogURLProtocol.responses = [
-            localURL: .failure(404),
-            remoteURL: .failure(404),
-            combinedURL: .success(#"{"data":[{"id":"fallback-model"}]}"#)
-        ]
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+        let combinedURL = baseURL.appendingPathComponent("models")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: combinedURL, body: #"{"data":[{"id":"fallback-model"}]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ModelCatalogURLProtocol.self]
+        config.protocolClasses = [CatalogURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let catalog = try await service.fetchCatalog(
@@ -77,16 +78,15 @@ struct ModelCatalogServiceTests {
 
     @Test func fetchCatalogAddsAuthorizationHeaderWhenTokenPresent() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-auth")!
-        let localURL = baseURL.appendingPathComponent("models/local").absoluteString
-        let remoteURL = baseURL.appendingPathComponent("models/remote").absoluteString
-        ModelCatalogURLProtocol.responses = [
-            localURL: .success(#"{"data":[{"id":"local-a"}]}"#),
-            remoteURL: .success(#"{"data":[]}"#)
-        ]
-        ModelCatalogURLProtocol.capturedHeaders = [:]
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: #"{"data":[{"id":"local-a"}]}"#)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: #"{"data":[]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [ModelCatalogURLProtocol.self]
+        config.protocolClasses = [CatalogURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         _ = try await service.fetchCatalog(
@@ -94,54 +94,7 @@ struct ModelCatalogServiceTests {
             authToken: "secret-token"
         )
 
-        #expect(ModelCatalogURLProtocol.capturedHeaders[localURL]?["Authorization"] == "Bearer secret-token")
-        #expect(ModelCatalogURLProtocol.capturedHeaders[remoteURL]?["Authorization"] == "Bearer secret-token")
+        #expect(CatalogURLProtocol.capturedHeader(for: localURL)?["Authorization"] == "Bearer secret-token")
+        #expect(CatalogURLProtocol.capturedHeader(for: remoteURL)?["Authorization"] == "Bearer secret-token")
     }
-}
-
-private final class ModelCatalogURLProtocol: URLProtocol {
-    enum Response {
-        case success(String)
-        case failure(Int)
-    }
-
-    nonisolated(unsafe) static var responses: [String: Response] = [:]
-    nonisolated(unsafe) static var capturedHeaders: [String: [String: String]] = [:]
-    private static let lock = NSLock()
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let key = request.url!.absoluteString
-        let response: Response = Self.lock.withLock {
-            Self.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
-            return Self.responses[key] ?? .failure(404)
-        }
-
-        switch response {
-        case let .success(body):
-            let http = HTTPURLResponse(
-                url: request.url!,
-                statusCode: 200,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
-            )!
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data(body.utf8))
-            client?.urlProtocolDidFinishLoading(self)
-        case let .failure(statusCode):
-            let http = HTTPURLResponse(
-                url: request.url!,
-                statusCode: statusCode,
-                httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": "application/json"]
-            )!
-            client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data())
-            client?.urlProtocolDidFinishLoading(self)
-        }
-    }
-
-    override func stopLoading() {}
 }

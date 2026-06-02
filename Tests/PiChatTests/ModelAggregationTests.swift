@@ -2,29 +2,34 @@ import Foundation
 @testable import PIChat
 import Testing
 
+typealias AggregationURLProtocol = TestURLProtocol<ModelAggregationTests>
+
 @Suite(.serialized)
 struct ModelAggregationTests {
 
     // MARK: - Multi-provider aggregation
 
+    func enqueueCatalogResponse(url: URL, body: String, status: Int = 200) {
+        let response = HTTPURLResponse(
+            url: url,
+            statusCode: status,
+            httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]
+        )!
+        AggregationURLProtocol.enqueue(response, Data(body.utf8))
+    }
+
     @Test func aggregatesModelsFromMultipleProviders() async throws {
         let proxyURL = URL(string: "http://mock-host/proxy")!
         let xiaomiURL = URL(string: "http://mock-host/xiaomi")!
 
-        AggregationMockURLProtocol.handlers = [
-            proxyURL.appendingPathComponent("models/local").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (200, #"{"data":[{"id":"lmstudio-community/GLM-4.7-Flash-MLX-6bit"},{"id":"mlx-community/Qwen3-8B"}]}"#.data(using: .utf8)!)
-            },
-            proxyURL.appendingPathComponent("models/remote").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (200, #"{"data":[{"id":"openai/gpt-4o"},{"id":"anthropic/claude-sonnet-4.6"}]}"#.data(using: .utf8)!)
-            },
-            xiaomiURL.appendingPathComponent("v1/models").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (200, #"{"data":[{"id":"mimo-v2.5"},{"id":"mimo-v2.5-pro"}]}"#.data(using: .utf8)!)
-            }
-        ]
+        AggregationURLProtocol.reset()
+        enqueueCatalogResponse(url: proxyURL.appendingPathComponent("models/local"), body: #"{"data":[{"id":"lmstudio-community/GLM-4.7-Flash-MLX-6bit"},{"id":"mlx-community/Qwen3-8B"}]}"#)
+        enqueueCatalogResponse(url: proxyURL.appendingPathComponent("models/remote"), body: #"{"data":[{"id":"openai/gpt-4o"},{"id":"anthropic/claude-sonnet-4.6"}]}"#)
+        enqueueCatalogResponse(url: xiaomiURL.appendingPathComponent("v1/models"), body: #"{"data":[{"id":"mimo-v2.5"},{"id":"mimo-v2.5-pro"}]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [AggregationMockURLProtocol.self]
+        config.protocolClasses = [AggregationURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let proxyProfile = ProviderProfile(name: "Local Proxy", kind: .openAICompatible, baseURL: proxyURL.absoluteString)
@@ -60,17 +65,12 @@ struct ModelAggregationTests {
         let proxyURL = URL(string: "http://mock-host/proxy2")!
         let brokenURL = URL(string: "http://mock-host/broken")!
 
-        AggregationMockURLProtocol.handlers = [
-            proxyURL.appendingPathComponent("v1/models").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (200, #"{"data":[{"id":"phi-4"}]}"#.data(using: .utf8)!)
-            },
-            brokenURL.appendingPathComponent("v1/models").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (500, Data())
-            }
-        ]
+        AggregationURLProtocol.reset()
+        enqueueCatalogResponse(url: proxyURL.appendingPathComponent("v1/models"), body: #"{"data":[{"id":"phi-4"}]}"#)
+        enqueueCatalogResponse(url: brokenURL.appendingPathComponent("v1/models"), body: "", status: 500)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [AggregationMockURLProtocol.self]
+        config.protocolClasses = [AggregationURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let proxyProfile = ProviderProfile(name: "Proxy", kind: .openAICompatible, baseURL: proxyURL.absoluteString)
@@ -97,14 +97,11 @@ struct ModelAggregationTests {
     @Test func modelCatalogFallbackClassifiesAsRemote() async throws {
         let baseURL = URL(string: "http://mock-host/fallback-remote")!
 
-        AggregationMockURLProtocol.handlers = [
-            baseURL.appendingPathComponent("v1/models").absoluteString: { (_: URLRequest) -> (Int, Data) in
-                (200, #"{"data":[{"id":"external-model"}]}"#.data(using: .utf8)!)
-            }
-        ]
+        AggregationURLProtocol.reset()
+        enqueueCatalogResponse(url: baseURL.appendingPathComponent("v1/models"), body: #"{"data":[{"id":"external-model"}]}"#)
 
         let config = URLSessionConfiguration.ephemeral
-        config.protocolClasses = [AggregationMockURLProtocol.self]
+        config.protocolClasses = [AggregationURLProtocol.self]
         let service = ModelCatalogService(session: URLSession(configuration: config))
 
         let catalog = try await service.fetchCatalog(
@@ -115,30 +112,4 @@ struct ModelAggregationTests {
         #expect(catalog.local.isEmpty)
         #expect(catalog.remote == ["external-model"])
     }
-}
-
-// MARK: - Mock URL Protocol
-
-private final class AggregationMockURLProtocol: URLProtocol {
-    nonisolated(unsafe) static var handlers: [String: (URLRequest) -> (Int, Data)] = [:]
-    private static let lock = NSLock()
-
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-
-    override func startLoading() {
-        let key = request.url!.absoluteString
-        let (status, data) = Self.lock.withLock { Self.handlers[key]?(request) ?? (404, Data()) }
-        let http = HTTPURLResponse(
-            url: request.url!,
-            statusCode: status,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/json"]
-        )!
-        client?.urlProtocol(self, didReceive: http, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
 }

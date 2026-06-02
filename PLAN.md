@@ -626,7 +626,7 @@ the codebase easier to maintain, safer to run, and more reliable in CI.
 |-------|------|--------|
 | ✅ **17** | Test isolation — eliminate real side-effects | Prevents data loss when running tests on a real machine |
 | ✅ **18** | Thread-safe URLProtocol mocks | Eliminates 3 unsafe static-state vectors |
-| **19** | Consolidated URLProtocol mock | Saves ~200 lines, single source of truth |
+| ✅ **19** | Consolidated `TestURLProtocol` | 4 duplicate mocks → 1 generic, phantom-type isolation |
 | **20** | Eliminate timing-dependent test patterns | Removes #1 cause of flaky CI |
 | **21** | AppState decomposition: MCPService | Breaks up 692-line god object |
 | **22** | AppState decomposition: ProviderService | Second extraction from AppState |
