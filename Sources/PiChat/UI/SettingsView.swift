@@ -244,7 +244,7 @@ struct SettingsView: View {
             )
             DashboardStatTile(
                 label: "Sessions",
-                value: "\(appState.sessions.count)",
+                value: "\(appState.sessionService.sessions.count)",
                 icon: "bubble.left.and.bubble.right"
             )
             DashboardStatTile(

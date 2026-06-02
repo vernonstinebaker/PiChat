@@ -9,9 +9,7 @@ public enum MCPServerHealthState: Sendable, Equatable {
 @MainActor
 @Observable
 public final class AppState {
-    public var sessions: [AgentSession] = []
-    public var selectedSession: AgentSession?
-    public var agentViewModels: [UUID: AgentViewModel] = [:]
+    public var sessionService = SessionService()
     public var providerService: ProviderService
     public var providerBaseURL: String = "http://127.0.0.1:5801"
     public var modelName: String = ""
@@ -33,24 +31,25 @@ public final class AppState {
     ) {
         self.providerService = ProviderService(credentialStore: credentialStore)
         self.defaults = defaults
+        setupSessionServiceFactory()
         mcpService.onToolsChanged = { [weak self] in
-            self?.rebuildAgentViewModelsForMCPToolChange()
+            self?.sessionService.rebuildAllViewModelsForToolChange()
         }
         loadSettings()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
             configureForUITests()
         }
         let lastModel = defaults.string(forKey: "lastSelectedModel")
-        if sessions.isEmpty {
+        if sessionService.sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
             defaultSession.selectedProviderID = providerService.defaultProviderIDForNewSession()
             if let model = lastModel { defaultSession.selectedModel = model }
-            sessions = [defaultSession]
-            selectedSession = defaultSession
+            sessionService.sessions = [defaultSession]
+            sessionService.selectedSession = defaultSession
         } else {
-            selectedSession = sessions.first
+            sessionService.selectedSession = sessionService.sessions.first
             if
-                let session = selectedSession,
+                let session = sessionService.selectedSession,
                 session.selectedModel.isEmpty,
                 let model = lastModel
             {
@@ -58,7 +57,7 @@ public final class AppState {
             }
         }
         providerService.normalizeProviderSelection(providerBaseURL: providerBaseURL)
-        for session in sessions where session.selectedProviderID.isEmpty {
+        for session in sessionService.sessions where session.selectedProviderID.isEmpty {
             session.selectedProviderID = providerService.defaultProviderIDForNewSession()
         }
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
@@ -84,6 +83,21 @@ public final class AppState {
         return catalog.local.count + catalog.remote.count
     }
 
+    private func setupSessionServiceFactory() {
+        sessionService.makeViewModel = { @MainActor [weak self] session in
+            guard let self else {
+                let provider = UITestProvider(modelID: session.selectedModel)
+                let agent = Agent(
+                    provider: provider,
+                    tools: ToolRegistry(tools: []),
+                    config: AgentConfig(systemPrompt: "", temperature: 0.7, maxTokens: 8192)
+                )
+                return AgentViewModel(agent: agent, systemPrompt: "", temperature: 0.7, maxTokens: 8192)
+            }
+            return makeAgentViewModel(for: resolvedModelID(for: session), session: session)
+        }
+    }
+
     public func makeAgentProvider(for modelID: String, session: AgentSession? = nil) -> any Provider {
         providerService.makeProvider(
             for: modelID,
@@ -100,20 +114,13 @@ public final class AppState {
     }
 
     public func agentViewModel(for session: AgentSession) -> AgentViewModel {
-        if let existing = agentViewModels[session.id] {
-            return existing
-        }
-        let modelID = resolvedModelID(for: session)
-        let viewModel = makeAgentViewModel(for: modelID, session: session)
-        viewModel.restoreSession(id: session.id, messages: session.messages.map(Message.init))
-        agentViewModels[session.id] = viewModel
-        return viewModel
+        sessionService.agentViewModel(for: session)
     }
 
     public func makeAgentViewModel(for session: AgentSession) -> AgentViewModel {
         let modelID = resolvedModelID(for: session)
         let viewModel = makeAgentViewModel(for: modelID, session: session)
-        viewModel.restoreSession(id: session.id, messages: session.messages.map(Message.init))
+        viewModel.restoreSession(id: session.id, messages: session.messages.map { Message(from: $0) })
         return viewModel
     }
 
@@ -201,7 +208,7 @@ public final class AppState {
         guard oldProfiles.count != providerService.providerProfiles.count else { return false }
 
         let fallbackProviderID = providerService.providerProfiles[0].id
-        for session in sessions where session.selectedProviderID == providerID {
+        for session in sessionService.sessions where session.selectedProviderID == providerID {
             selectProviderProfile(fallbackProviderID, for: session)
         }
 
@@ -266,33 +273,28 @@ public final class AppState {
 public extension AppState {
     func newSession() {
         autoTitleIfNeeded()
-        let session = AgentSession()
-        session.selectedProviderID = defaultProviderIDForNewSession()
+        let defaultID = providerService.defaultProviderIDForNewSession()
+        let session = sessionService.newSession(defaultProviderID: defaultID)
         if let model = defaults.string(forKey: "lastSelectedModel") {
             session.selectedModel = model
         }
-        sessions.append(session)
-        selectedSession = session
         saveSession(session)
     }
 
     func deleteSession(at index: Int) {
-        guard sessions.indices.contains(index) else { return }
-        let removed = sessions.remove(at: index)
-        agentViewModels.removeValue(forKey: removed.id)
+        guard sessionService.sessions.indices.contains(index) else { return }
+        let removed = sessionService.sessions[index]
         SessionStore.delete(removed.id)
-        if selectedSession?.id == removed.id {
-            selectedSession = sessions.first
-        }
+        sessionService.deleteSession(removed)
     }
 
     func saveCurrentSession() {
-        guard let session = selectedSession else { return }
+        guard let session = sessionService.selectedSession else { return }
         saveSession(session)
     }
 
     func autoTitleIfNeeded() {
-        guard let session = selectedSession else { return }
+        guard let session = sessionService.selectedSession else { return }
         guard session.title == "New Session" || session.title == "Default" else { return }
         let userMessages = session.messages.filter { $0.role == "user" }
         guard userMessages.count >= 1 else { return }
@@ -344,7 +346,7 @@ public extension AppState {
             let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
         let session = AgentSession(id: UUID(), title: sessionData.title)
         session.restore(from: sessionData)
-        sessions.append(session)
+        sessionService.sessions.append(session)
         SessionStore.save(session.snapshot())
         return session
     }
@@ -395,18 +397,17 @@ public extension AppState {
     }
 
     func isSessionStreaming(_ session: AgentSession) -> Bool {
-        agentViewModels[session.id]?.isStreaming ?? false
+        sessionService.isSessionStreaming(session)
     }
 
     func evictFinishedViewModel(for sessionID: UUID) {
-        guard sessions.first(where: { $0.id == sessionID })?.id != selectedSession?.id else { return }
-        agentViewModels.removeValue(forKey: sessionID)
+        sessionService.evictFinishedViewModel(for: sessionID)
     }
 
     func selectModel(_ modelID: String) {
-        if let session = selectedSession {
+        if let session = sessionService.selectedSession {
             session.selectedModel = modelID
-            agentViewModels.removeValue(forKey: session.id)
+            sessionService.agentViewModels.removeValue(forKey: session.id)
         }
         modelName = modelID
         defaults.set(modelID, forKey: "lastSelectedModel")
@@ -499,7 +500,7 @@ extension AppState {
             session.restore(from: data)
             loaded.append(session)
         }
-        sessions = loaded
+        sessionService.sessions = loaded
     }
 }
 
@@ -507,18 +508,18 @@ private extension AgentViewModel {
     func configuredForLifecycle(in appState: AppState) -> AgentViewModel {
         onStreamingComplete = { [weak appState] vm in
             guard let appState else { return }
-            if let session = appState.sessions.first(where: { $0.id == vm.sessionID }) {
+            if let session = appState.sessionService.sessions.first(where: { $0.id == vm.sessionID }) {
                 appState.syncSession(session, from: vm)
-                appState.rebuildAgentViewModel(for: session, ifNotStreaming: true)
+                appState.sessionService.rebuildViewModel(for: session, ifNotStreaming: true)
             }
-            appState.evictFinishedViewModel(for: vm.sessionID)
+            appState.sessionService.evictFinishedViewModel(for: vm.sessionID)
         }
         return self
     }
 }
 
-private extension Message {
-    init(_ chatMessage: ChatMessage) {
+extension Message {
+    init(from chatMessage: ChatMessage) {
         let role = MessageRole(rawValue: chatMessage.role) ?? .assistant
         var content: [MessageContent] = []
         if let reasoning = chatMessage.reasoningContent, !reasoning.isEmpty {

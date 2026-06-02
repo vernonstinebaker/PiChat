@@ -75,7 +75,7 @@ struct AppStateFactoryTests {
 
         state.newSession()
 
-        #expect(state.selectedSession?.selectedProviderID == "remote")
+        #expect(state.sessionService.selectedSession?.selectedProviderID == "remote")
     }
 
     @MainActor
@@ -93,7 +93,7 @@ struct AppStateFactoryTests {
 
         state.newSession()
 
-        #expect(state.selectedSession?.selectedProviderID == "local")
+        #expect(state.sessionService.selectedSession?.selectedProviderID == "local")
     }
 
     @MainActor
@@ -190,8 +190,8 @@ struct AppStateFactoryTests {
 
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "remote"
-        state.sessions = [session]
-        state.selectedSession = session
+        state.sessionService.sessions = [session]
+        state.sessionService.selectedSession = session
         _ = state.agentViewModel(for: session)
 
         let deleted = state.deleteProviderProfile("remote")
@@ -201,7 +201,7 @@ struct AppStateFactoryTests {
         #expect(state.providerService.providerProfiles[0].id == "local")
         #expect(state.authToken(for: "remote") == nil)
         #expect(session.selectedProviderID == "local")
-        #expect(state.agentViewModels[session.id]?.providerProfileID == "local")
+        #expect(state.sessionService.agentViewModels[session.id]?.providerProfileID == "local")
         #expect(state.providerService.selectedProviderProfileID == "local")
         #expect(state.providerService.lastUsedProviderProfileID == "local")
     }
@@ -246,8 +246,8 @@ struct AppStateFactoryTests {
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
         session.selectedModel = "test-model"
-        state.sessions = [session]
-        state.selectedSession = session
+        state.sessionService.sessions = [session]
+        state.sessionService.selectedSession = session
 
         let original = state.agentViewModel(for: session)
         original.temperature = 0.3
@@ -260,7 +260,7 @@ struct AppStateFactoryTests {
 
         state.selectProviderProfile("remote", for: session)
 
-        let rebuilt = state.agentViewModels[session.id]
+        let rebuilt = state.sessionService.agentViewModels[session.id]
         #expect(rebuilt != nil)
         #expect(rebuilt !== original)
         #expect(rebuilt?.providerProfileID == "remote")
@@ -280,11 +280,11 @@ struct AppStateFactoryTests {
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
         session.selectedModel = "test-model"
-        state.sessions = [session]
-        state.selectedSession = session
+        state.sessionService.sessions = [session]
+        state.sessionService.selectedSession = session
 
         let original = state.agentViewModel(for: session)
-        #expect(original === state.agentViewModels[session.id])
+        #expect(original === state.sessionService.agentViewModels[session.id])
 
         state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
@@ -294,7 +294,7 @@ struct AppStateFactoryTests {
         enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]], url: URL(string: "http://127.0.0.1:9999")!)
         await state.mcpService.refreshMCPTools(session: sessionStub)
 
-        let rebuilt = try #require(state.agentViewModels[session.id])
+        let rebuilt = try #require(state.sessionService.agentViewModels[session.id])
         #expect(rebuilt !== original)
 
         rebuilt.send("What is the weather in Paris?")
