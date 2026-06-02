@@ -1,10 +1,10 @@
 import Foundation
 
 public enum SessionStore {
-    private static let persistenceIO = PersistenceIO()
-
     public static func save(_ data: SessionData) {
-        Task { try? await persistenceIO.saveSessionData(data) }
+        guard let json = try? JSONEncoder().encode(data) else { return }
+        let url = sessionDir().appendingPathComponent("\(data.id).json")
+        try? json.write(to: url)
     }
 
     public static func load(_ id: UUID) -> SessionData? {
