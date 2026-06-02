@@ -22,12 +22,7 @@ public final class AppState {
     public var requestTimeout: Double = 120.0
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
-    public var mcpServers: [MCPServer] = []
-    public var mcpActiveTools: [any Tool] = []
-    public var mcpToolCache: [String: [MCPToolInfo]] = [:]
-    public var mcpServerHealth: [String: MCPServerHealthState] = [:]
-    public var mcpToolRevision: Int = 0
-    public var uiTestMCPDiagnostics: String = ""
+    public var mcpService = MCPService()
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
     public var subAgentDefinitions: [SubAgentDefinition] = []
     let subAgentConcurrencyLimiter = SubAgentConcurrencyLimiter(max: 3)
@@ -42,6 +37,9 @@ public final class AppState {
     ) {
         self.credentialStore = credentialStore
         self.defaults = defaults
+        mcpService.onToolsChanged = { [weak self] in
+            self?.rebuildAgentViewModelsForMCPToolChange()
+        }
         loadSettings()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
             configureForUITests()
@@ -65,7 +63,7 @@ public final class AppState {
         }
         normalizeProviderSelection()
         if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
-            Task { await refreshMCPTools() }
+            Task { await mcpService.refreshMCPTools() }
             Task { await refreshModelCatalogs() }
         }
     }
@@ -136,7 +134,7 @@ public final class AppState {
             WriteTool(workingDirectory: workdir),
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
-        ] + mcpActiveTools
+        ] + mcpService.mcpActiveTools
 
         if !subAgentDefinitions.isEmpty {
             let fallbackURL = URL(string: "http://127.0.0.1:5801")!
@@ -256,19 +254,13 @@ public final class AppState {
     }
 
     public func saveMCPServer(_ server: MCPServer) {
-        if let idx = mcpServers.firstIndex(where: { $0.id == server.id }) {
-            mcpServers[idx] = server
-        } else {
-            mcpServers.append(server)
-        }
+        mcpService.saveMCPServer(server)
         saveSettings()
-        Task { await refreshMCPTools() }
     }
 
     public func deleteMCPServer(_ id: String) {
-        mcpServers.removeAll { $0.id == id }
+        mcpService.deleteMCPServer(id)
         saveSettings()
-        Task { await refreshMCPTools() }
     }
 
     public func currentProviderProfile() -> ProviderProfile? {
@@ -522,7 +514,7 @@ extension AppState {
         if let encodedProfiles = try? JSONEncoder().encode(providerProfiles) {
             defaults.set(encodedProfiles, forKey: "providerProfiles")
         }
-        if let data = try? JSONEncoder().encode(mcpServers) {
+        if let data = try? JSONEncoder().encode(mcpService.mcpServers) {
             defaults.set(data, forKey: "mcpServers")
         }
         defaults.set(selectedProviderProfileID, forKey: "selectedProviderProfileID")
@@ -570,7 +562,7 @@ extension AppState {
             let data = defaults.data(forKey: "mcpServers"),
             let decoded = try? JSONDecoder().decode([MCPServer].self, from: data)
         {
-            mcpServers = decoded
+            mcpService.mcpServers = decoded
         }
     }
 

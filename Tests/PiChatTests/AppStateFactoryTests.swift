@@ -286,13 +286,13 @@ struct AppStateFactoryTests {
         let original = state.agentViewModel(for: session)
         #expect(original === state.agentViewModels[session.id])
 
-        state.mcpServers = [
+        state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
 
         let sessionStub = mockSession()
         enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]], url: URL(string: "http://127.0.0.1:9999")!)
-        await state.refreshMCPTools(session: sessionStub)
+        await state.mcpService.refreshMCPTools(session: sessionStub)
 
         let rebuilt = try #require(state.agentViewModels[session.id])
         #expect(rebuilt !== original)
@@ -342,8 +342,8 @@ struct AppStateFactoryTests {
 
         let state = AppState(defaults: defaults)
 
-        #expect(state.mcpServers.map(\.name) == ["vikunja", "webdav", "mattermost"])
-        #expect(!state.mcpServers.contains(where: { $0.name == "UI Test MCP" }))
+        #expect(state.mcpService.mcpServers.map(\.name) == ["vikunja", "webdav", "mattermost"])
+        #expect(!state.mcpService.mcpServers.contains(where: { $0.name == "UI Test MCP" }))
     }
 
     @MainActor

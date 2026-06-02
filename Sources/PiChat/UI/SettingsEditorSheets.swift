@@ -516,7 +516,7 @@ struct MCPEditorSheet: View {
     private func testConnection() async {
         let candidate = buildServer()
         do {
-            let tools = try await appState.validateMCPServer(candidate)
+            let tools = try await appState.mcpService.validateMCPServer(candidate)
             testResult = MCPTestResult(
                 isSuccess: true,
                 message: tools.isEmpty
@@ -541,7 +541,7 @@ struct MCPEditorSheet: View {
         saveError = nil
         let updated = buildServer()
         do {
-            _ = try await appState.validateMCPServer(updated)
+            _ = try await appState.mcpService.validateMCPServer(updated)
             onSave(updated)
             dismiss()
         } catch {

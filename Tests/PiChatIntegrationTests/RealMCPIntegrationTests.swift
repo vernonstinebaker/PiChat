@@ -112,15 +112,15 @@ struct RealMCPIntegrationTests {
         }
 
         let state = AppState()
-        state.mcpServers = servers
-        state.mcpToolCache = [:]
-        state.mcpActiveTools = []
-        state.mcpServerHealth = [:]
-        await state.refreshMCPTools()
+        state.mcpService.mcpServers = servers
+        state.mcpService.mcpToolCache = [:]
+        state.mcpService.mcpActiveTools = []
+        state.mcpService.mcpServerHealth = [:]
+        await state.mcpService.refreshMCPTools()
         return MCPRefreshSnapshot(
-            health: state.mcpServerHealth,
-            toolCache: state.mcpToolCache,
-            activeToolNames: state.mcpActiveTools.map(\.definition.name)
+            health: state.mcpService.mcpServerHealth,
+            toolCache: state.mcpService.mcpToolCache,
+            activeToolNames: state.mcpService.mcpActiveTools.map(\.definition.name)
         )
     }
 }

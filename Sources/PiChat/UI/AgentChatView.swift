@@ -51,7 +51,7 @@ struct AgentChatView: View {
                 await validateAndAutoSelectModel()
             }
         }
-        .onChange(of: appState.mcpToolRevision) { _, _ in
+        .onChange(of: appState.mcpService.mcpToolRevision) { _, _ in
             reloadViewModelForMCPToolChange()
         }
         .onChange(of: viewModel?.messages.count ?? 0) { _, _ in
