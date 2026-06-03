@@ -12,10 +12,13 @@ public struct ModelFormatConfig: Sendable {
     public static func detect(for modelID: String) -> ModelFormatConfig {
         let lower = modelID.lowercased()
 
+        // GLM-5.1 — reasoning_content + native tool calls (same as GLM-4/5).
+        // Previously did not support reasoning_content, but the live model now emits it
+        // when include_reasoning: true is sent.
         if lower.contains("glm-5.1") {
             return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false
+                supportsReasoningContent: true,
+                requiresReasoningContent: true
             )
         }
 
@@ -56,8 +59,16 @@ public struct ModelFormatConfig: Sendable {
                 requiresReasoningContent: true
             )
         }
-        // DeepSeek-V4-Flash — no reasoning_content, but uses native tool calls
-        // Must be checked BEFORE the main DeepSeek block which excludes flash.
+        // DeepSeek-V4-Flash via SiliconFlow — reasoning_content + native tool calls
+        // The flash variant now supports reasoning_content when served via the proxy.
+        // Must be checked BEFORE the main DeepSeek block.
+        if lower.contains("deepseek") && lower.contains("flash") && lower.contains("siliconflow") {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: false
+            )
+        }
+        // DeepSeek-flash (other routes) — no reasoning_content, but uses native tool calls
         if lower.contains("deepseek") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
@@ -80,14 +91,31 @@ public struct ModelFormatConfig: Sendable {
                 requiresReasoningContent: true
             )
         }
-        // MiniMax (m2.5, m2.7, etc.) — reasoning_content + native tool calls
+        // MiniMax via OpenCode Go / OpenRouter — proxy doesn't pass include_reasoning,
+        // so reasoning_content is not returned. Direct routes (infini-ai, SiliconFlow/Pro)
+        // do return reasoning_content.
+        if (lower.contains("opencode go") || lower.contains("openrouter")) && lower.contains("minimax") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false
+            )
+        }
+        // MiniMax (direct/infini-ai/SiliconFlow) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
                 requiresReasoningContent: true
             )
         }
-        // Grok (x.ai) — reasoning_content + native tool calls
+        // Grok (x.ai) — reasoning_content + native tool calls when accessed directly.
+        // OpenRouter does not pass include_reasoning, so Grok via OpenRouter has no reasoning_content.
+        if lower.contains("openrouter") && lower.contains("grok") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false
+            )
+        }
+        // Grok (direct/x.ai) — reasoning_content + native tool calls
         if lower.contains("grok") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,

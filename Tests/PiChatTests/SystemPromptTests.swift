@@ -54,10 +54,10 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func glm51ModelDoesNotRequireReasoningContent() {
+    func glm51ModelSupportsAndRequiresReasoningContent() {
         let format = ModelFormatConfig.detect(for: "Nvidia/z-ai/glm-5.1")
-        #expect(!format.supportsReasoningContent, "GLM-5.1 currently returns plain content, not reasoning_content")
-        #expect(!format.requiresReasoningContent, "GLM-5.1 tool streams break when include_reasoning=true is forced")
+        #expect(format.supportsReasoningContent, "GLM-5.1 now emits reasoning_content when include_reasoning=true")
+        #expect(format.requiresReasoningContent, "GLM-5.1 requires include_reasoning=true to separate thinking from answer")
     }
 
     @Test @MainActor
