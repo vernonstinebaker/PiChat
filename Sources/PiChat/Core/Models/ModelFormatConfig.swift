@@ -107,6 +107,14 @@ public struct ModelFormatConfig: Sendable {
                 requiresReasoningContent: true
             )
         }
+        // Gemma-4 (thinking model) — reasoning_content + native tool calls
+        if lower.contains("gemma-4") {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: true
+            )
+        }
+        // Gemma-2, Gemma-3, Gemma-3n — no reasoning_content, XML tool calls
         if lower.contains("gemma") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,

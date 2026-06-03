@@ -106,7 +106,8 @@ models route through `.local` (vdsmini:5801 — there is no proxy on 127.0.0.1).
   - GLM-4.x (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — reasoning_content + native tool calls
   - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + native tool calls
   - Qwen3.x (`mlx-community/Qwen3.*`) — reasoning_content + native tool calls
-  - Gemma (`mlx-community/gemma-*`) — no reasoning_content, XML tool calls
+  - Gemma 4.x (`gemma-4-*`) — reasoning_content + native tool calls
+   - Gemma 2/3 (`gemma-2-*`, `gemma-3-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
 
 ### Running the model regression suite
