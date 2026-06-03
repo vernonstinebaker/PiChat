@@ -157,6 +157,13 @@ public struct ModelFormatConfig: Sendable {
                 requiresReasoningContent: true
             )
         }
+        // Nemotron (Nvidia) — reasoning_content + native tool calls (thinking model)
+        if lower.contains("nemotron") {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: true
+            )
+        }
         // Gemma-4 (thinking model) — reasoning_content + native tool calls
         if lower.contains("gemma-4") {
             return ModelFormatConfig(
