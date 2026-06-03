@@ -91,16 +91,23 @@ public struct ModelFormatConfig: Sendable {
                 requiresReasoningContent: true
             )
         }
+        // MiniMax via infini-ai — proxy returns thinking via ৷ tags, not reasoning_content
+        // (infini-ai proxy doesn't forward include_reasoning to upstream)
+        if lower.contains("infini-ai") && lower.contains("minimax") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false
+            )
+        }
         // MiniMax via OpenCode Go / OpenRouter — proxy doesn't pass include_reasoning,
-        // so reasoning_content is not returned. Direct routes (infini-ai, SiliconFlow/Pro)
-        // do return reasoning_content.
+        // so reasoning_content is not returned. Direct routes do return reasoning_content.
         if (lower.contains("opencode go") || lower.contains("openrouter")) && lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
                 requiresReasoningContent: false
             )
         }
-        // MiniMax (direct/infini-ai/SiliconFlow) — reasoning_content + native tool calls
+        // MiniMax (direct/SiliconFlow/Pro) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
