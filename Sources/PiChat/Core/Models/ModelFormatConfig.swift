@@ -65,7 +65,15 @@ public struct ModelFormatConfig: Sendable {
             )
         }
         // Non-flash DeepSeek models (R1, V3, V3.x, V4, etc.) — reasoning + native tool calls.
-        // Flash variants are handled above and return early, so this is safe to be broad.
+        // Flash variants and local R1-Distill MLX models are handled above/below and
+        // return early, so this is safe to be broad.
+        // Local MLX R1-Distill models use <think> tags, not reasoning_content.
+        if lower.contains("deepseek") && lower.contains("r1") && lower.contains("distill") && lower.contains("mlx") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false
+            )
+        }
         if lower.contains("deepseek") && !lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
@@ -88,6 +96,13 @@ public struct ModelFormatConfig: Sendable {
         }
         // Claude / Sonnet (Anthropic via OpenRouter) — no reasoning_content, native tool calls
         if lower.contains("claude") || lower.contains("sonnet") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false
+            )
+        }
+        // Ling-flash — flash variant, no reasoning_content; non-flash Ling has it
+        if lower.contains("ling") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
                 requiresReasoningContent: false

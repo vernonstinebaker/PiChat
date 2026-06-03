@@ -134,10 +134,10 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func lingFlashModelSupportsReasoningContent() {
+    func lingFlashModelDoesNotSupportReasoningContent() {
         let format = ModelFormatConfig.detect(for: "siliconflow/Ling-flash-2.0")
-        #expect(format.supportsReasoningContent, "Ling-flash emits reasoning_content")
-        #expect(format.requiresReasoningContent, "Ling-flash requires include_reasoning: true")
+        #expect(!format.supportsReasoningContent, "Ling-flash does not emit reasoning_content")
+        #expect(!format.requiresReasoningContent, "Ling-flash does not require include_reasoning")
     }
 
     @Test @MainActor
