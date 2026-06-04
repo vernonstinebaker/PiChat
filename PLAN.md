@@ -91,27 +91,46 @@ Embed a small, fast, local model (e.g. a 1B–3B or 7B quantized model runnable 
 
 ---
 
-### Phase 19 (New): Test Session Cleanup on Launch (MEDIUM)
+## Parity Track — Remaining
+
+### Phase 19 (Augmented): Comprehensive Test Environment Cleanup on Launch (MEDIUM)
 
 **Problem**  
-During development and testing, many sessions are created automatically. These test sessions clutter the UI on every app launch, making it harder for developers to work with a clean state.
+During automated testing (especially UI tests and factory tests), many temporary artifacts are created:
+- Test sessions
+- Test provider profiles
+- Test MCP server configurations
+- Various test flags and environment state
+
+These artifacts pollute the UI and settings on every app launch, making development and daily use unpleasant.
 
 **Goal**  
-On application startup, automatically remove sessions that were created during automated testing, while preserving any sessions the user has explicitly created or interacted with.
+On application launch, perform a safe, one-time cleanup of all test-created data while preserving real user data.
+
+**Scope of Cleanup**
+- **Sessions**: Remove sessions that were clearly created by tests (e.g., titles like "Test Session", "New Session", or sessions with no user messages and very short lifetime). Never delete sessions the user has renamed or interacted with meaningfully.
+- **Provider Profiles**: Remove any provider profiles created during testing (especially those with names or base URLs that match test patterns). Never delete user-created profiles.
+- **MCP Servers**: Remove any MCP server entries added during UI tests or integration tests.
+- **Test Flags**: Reset any stuck `PICHAT_UI_TEST_MODE` or related environment variables/flags that may have been left behind.
+- **Temporary Files**: Clean up any leftover export/import `.pichat` files or other temporary artifacts created during testing.
 
 **Requirements**
-- Detect "test-created" sessions (possible signals: title starts with "Test", "New Session", or sessions with no user messages).
-- Never delete sessions that have meaningful user content or that the user has renamed/titled.
-- The cleanup should run silently on launch (no UI prompt unless there is a very large number of sessions).
-- Must be safe — under no circumstances should a real user session be deleted.
+- The cleanup must be **safe by default** — when in doubt, keep the data.
+- It should run silently on launch.
+- It must be idempotent (running multiple times has no negative effect).
+- Consider adding a hidden marker (e.g., a metadata flag) on test-created items in the future to make detection more reliable.
 
 **Acceptance Criteria**
-- After running tests that create many sessions, restarting the app results in a clean session list containing only user-created sessions.
-- Manually created or renamed sessions are never removed by this cleanup.
+- After running the full test suite, restarting the app results in a clean, professional-looking session list and settings.
+- No real user data is ever deleted by this process.
+- The app starts in a usable state even after heavy test runs.
 
 **Files to modify**
-- `Sources/PiChat/App/PiChatApp.swift` or `Sources/PiChat/Core/AppState.swift` (on launch)
-- Possibly add a marker or metadata to distinguish test sessions in the future if needed.
+- `Sources/PiChat/App/PiChatApp.swift` (trigger cleanup on launch)
+- `Sources/PiChat/Core/AppState.swift`
+- `Sources/PiChat/Core/ProviderService.swift`
+- `Sources/PiChat/Core/MCPService.swift`
+- Possibly add metadata fields to `AgentSession`, `ProviderProfile`, and `MCPServer` for future test tagging.
 
 ---
 
