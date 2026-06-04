@@ -1,31 +1,28 @@
 # PiChat Remaining Work
 
-Phases 1–25 and 28 (partial) are complete and committed. This document tracks
+Phases 1–26 and 28 (partial) are complete and committed. This document tracks
 only work that has not yet been implemented.
 
 ---
 
 ## Parity Track — Remaining
 
-### Phase 15: Semantic Context Bundle (HIGH)
+### Phase 15 (Revised): Initial Workspace Context from Key Files (MEDIUM)
 
-**Problem**: Agent has no workspace awareness. It can't see project structure,
-relevant files, or recent changes.
+**Background**  
+The original "Semantic Context Bundle" (heavy project summarization on every turn) is **not** required. Workspace context is already provided via the file selector in the message panel.
 
-```
-RED:  Write test: build context from workspace directory
-GREEN: Implement WorkspaceContextBuilder — walk project directory
-       (respect .gitignore), identify key files, generate summary
-RED:  Write test: context respects token budget
-GREEN: Add token-aware truncation to context builder
-RED:  Write test: git diff injects recent changes
-GREEN: Integrate with git status for active changes
-```
+**Enhancement**  
+When a workspace root is selected (or on first load of a project), automatically look for the following files in priority order and inject their content as initial context:
+
+1. `AGENTS.md`
+2. `README.md`
+
+Only the first file found should be used. The content should be injected once when the workspace context is first established (similar to how MCP servers receive their configuration). No ongoing summarization or token-budget management is needed unless explicitly requested later.
 
 **Files**:
-- New: `Sources/PiChat/Context/WorkspaceContextBuilder.swift`
-- `Sources/PiChat/Agent/Agent.swift` (inject context into system prompt)
-- `Tests/PiChatTests/ContextTests/WorkspaceContextTests.swift`
+- `Sources/PiChat/Core/AppState.swift` (or a new `WorkspaceContext` helper)
+- `Sources/PiChat/Agent/Agent.swift` (consume the initial context)
 
 ---
 
@@ -46,6 +43,41 @@ GREEN: Modify ShellTool to yield progress via continuation
 - `Sources/PiChat/Agent/Tools/ShellTool.swift` (stream stdout)
 - `Sources/PiChat/UI/AgentTimelineViews.swift` (render progress)
 - `Tests/PiChatTests/AgentTests/AgentTests.swift`
+
+---
+
+### Phase 17 (New): Custom PATH Entries in Settings (MEDIUM)
+
+**Problem**  
+The shell environment used by the `shell` tool has a very limited `$PATH`. On many developer machines the default path does not include common locations such as `$HOME/bin`, `/opt/homebrew/bin`, or `/usr/local/bin`. This forces users to use absolute paths for many common tools.
+
+**Goal**  
+Add a new section in **Settings → Tools** (or a new "Environment" pane) that allows the user to append additional directories to the `PATH` used when executing shell commands. The UI should feel similar to how MCP server arguments are configured (a list of strings that can be added/removed/reordered).
+
+**Requirements**
+- Store the list of extra PATH entries in the existing settings persistence (UserDefaults or the settings file).
+- When the `shell` tool (or any future tool that spawns a process) creates its environment, it must prepend the user-supplied directories to `$PATH`.
+- The feature must be off by default (empty list) so existing behavior is unchanged.
+- The list should support the usual operations: add, remove, reorder, and clear.
+- Changes should take effect immediately for new shell invocations (no restart required).
+- The implementation must be safe — only valid directory paths should be accepted (basic validation on add is acceptable).
+
+**Acceptance Criteria**
+- A new setting "Additional PATH directories" exists.
+- Adding `/opt/homebrew/bin` and `$HOME/bin` causes `which node` or `which brew` to succeed inside the `shell` tool when those tools live in those locations.
+- Removing an entry reverts the behavior for subsequent shell calls.
+- No regression in existing shell tool behavior when the list is empty.
+
+**Files to modify / create**
+- `Sources/PiChat/Core/Models/AppSettings.swift` (or equivalent) – add storage for the path list.
+- `Sources/PiChat/UI/SettingsView.swift` – add UI section (modeled after MCP argument list).
+- `Sources/PiChat/Agent/Tools/ShellTool.swift` – read the setting and construct the `PATH` environment variable when launching processes.
+- `Tests/PiChatTests/ToolTests/ShellToolTests.swift` – add tests for PATH augmentation.
+
+**Notes**
+- The setting should be stored as an array of strings.
+- Environment variable expansion (e.g. `$HOME`) is optional but nice to have.
+- This feature is independent of MCP server configuration.
 
 ---
 
