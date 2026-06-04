@@ -265,8 +265,8 @@ public actor Agent {
                         appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
                     } else {
                         normalizeTextToolCalls(in: &assistantMessage.content)
+                        normalizeAssistantContent(&assistantMessage.content)
                     }
-                    normalizeAssistantContent(&assistantMessage.content)
                     guard !assistantMessage.content.isEmpty else { break }
                     messages.append(assistantMessage)
                     trimMessagesIfNeeded()
