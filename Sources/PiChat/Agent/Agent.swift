@@ -160,30 +160,10 @@ public actor Agent {
 
             turnIndex += 1
 
-            // Soft handoff: at >=softHandoffThreshold of the cap, inject a
-            // one-shot steering message so the model has room to conclude
-            // gracefully before the hard stop.  The message lands in the
-            // steering queue and is consumed on the same turn (pushSteering
-            // happens before popSteering on each iteration).
-            if
-                !didSendSoftHandoff,
-                config.maxToolIterations >= config.softHandoffMinCap
-            {
-                let threshold = Int(Double(config.maxToolIterations) * config.softHandoffThreshold)
-                if turnIndex >= threshold, turnIndex < config.maxToolIterations {
-                    didSendSoftHandoff = true
-                    let text = "Note: You have used \(turnIndex) of "
-                        + "\(config.maxToolIterations) tool call turns.  "
-                        + "If you have enough information, please provide "
-                        + "your final answer now rather than making additional "
-                        + "tool calls."
-                    let handoff = Message(
-                        role: .user,
-                        content: [.text(TextContent(text: text))]
-                    )
-                    queue.pushSteering(handoff)
-                }
-            }
+            didSendSoftHandoff = checkSoftHandoff(
+                turnIndex: turnIndex,
+                didSendSoftHandoff: didSendSoftHandoff
+            )
 
             continuation.yield(.turnStart(index: turnIndex))
 
@@ -194,19 +174,7 @@ public actor Agent {
                 continuation.yield(.messageEnd(msg))
             }
 
-            let requestMessages: [Message]
-            let needsSystemPrompt = !messages.contains(where: { $0.role == .system })
-                && config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-            if needsSystemPrompt, let systemPrompt = config.systemPrompt {
-                var msgs = messages
-                msgs.insert(
-                    Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
-                    at: 0
-                )
-                requestMessages = msgs
-            } else {
-                requestMessages = messages
-            }
+            let requestMessages = prepareRequestMessages()
             let toolDefs = filteredToolDefinitions(for: requestMessages)
             let stream = provider.stream(
                 model: provider.modelID,
@@ -494,6 +462,48 @@ public actor Agent {
 
             continuation.yield(.turnEnd(index: turnIndex))
         }
+    }
+
+    /// Check if we should inject a soft handoff steering message.
+    private func checkSoftHandoff(
+        turnIndex: Int,
+        didSendSoftHandoff: Bool
+    ) -> Bool {
+        guard !didSendSoftHandoff,
+              config.maxToolIterations >= config.softHandoffMinCap
+        else {
+            return didSendSoftHandoff
+        }
+        let threshold = Int(Double(config.maxToolIterations) * config.softHandoffThreshold)
+        guard turnIndex >= threshold, turnIndex < config.maxToolIterations else {
+            return didSendSoftHandoff
+        }
+        let text = "Note: You have used \(turnIndex) of "
+            + "\(config.maxToolIterations) tool call turns.  "
+            + "If you have enough information, please provide "
+            + "your final answer now rather than making additional "
+            + "tool calls."
+        let handoff = Message(
+            role: .user,
+            content: [.text(TextContent(text: text))]
+        )
+        queue.pushSteering(handoff)
+        return true
+    }
+
+    /// Prepare request messages with system prompt injection if needed.
+    private func prepareRequestMessages() -> [Message] {
+        let needsSystemPrompt = !messages.contains(where: { $0.role == .system })
+            && config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        if needsSystemPrompt, let systemPrompt = config.systemPrompt {
+            var msgs = messages
+            msgs.insert(
+                Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
+                at: 0
+            )
+            return msgs
+        }
+        return messages
     }
 
     /// Drop oldest non-system messages when history exceeds the bound.
