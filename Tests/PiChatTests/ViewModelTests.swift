@@ -104,13 +104,20 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        let observed = await waitForCondition {
-            vm.liveThinking == "Final answer: hello" && vm.liveResponse == "Let me think through this step-by-step"
-        }
+        let observed = await waitForCondition { !vm.isStreaming }
 
         #expect(observed)
-        #expect(vm.liveThinking == "Final answer: hello")
-        #expect(vm.liveResponse == "Let me think through this step-by-step")
+        let lastMsg = vm.messages.last
+        #expect(lastMsg?.role == .assistant)
+
+        let reasoning = lastMsg?.content.compactMap { block -> String? in
+            if case let .thinking(t) = block { return t.thinking }
+            return nil
+        }.joined() ?? ""
+        let response = lastMsg?.contentText ?? ""
+
+        #expect(reasoning == "Final answer: hello")
+        #expect(response == "Let me think through this step-by-step")
     }
 
     @MainActor
