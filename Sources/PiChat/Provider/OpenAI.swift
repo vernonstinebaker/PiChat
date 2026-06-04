@@ -26,7 +26,6 @@ public func resolveProviderRequestTimeout(baseURL: URL) -> TimeInterval {
 
 public final class OpenAIProvider: Provider {
     public let name: String
-    public let api: String
     public let modelID: String
     public let baseURL: URL
     public let authToken: String?
@@ -44,7 +43,6 @@ public final class OpenAIProvider: Provider {
 
     public init(
         name: String = "openai",
-        api: String = "openai-completions",
         modelID: String,
         baseURL: URL,
         authToken: String? = nil,
@@ -53,7 +51,6 @@ public final class OpenAIProvider: Provider {
         sessionConfiguration: URLSessionConfiguration? = nil
     ) {
         self.name = name
-        self.api = api
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken

@@ -8,7 +8,6 @@ let cliModel = CommandLine.arguments.count > 2
 
 let provider = OpenAIProvider(
     name: "Local",
-    api: "openai-completions",
     modelID: cliModel,
     baseURL: baseURL,
     authToken: nil

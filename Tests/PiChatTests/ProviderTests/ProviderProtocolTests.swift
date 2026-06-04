@@ -79,18 +79,15 @@ struct ProviderProtocolTests {
     @Test func providerInfo() {
         let provider = MockProvider(
             name: "mock",
-            api: "mock-api",
             modelID: "mock-model"
         )
         #expect(provider.name == "mock")
-        #expect(provider.api == "mock-api")
         #expect(provider.modelID == "mock-model")
     }
 
     @Test func providerStreamEmitsEvents() async throws {
         let provider = MockProvider(
             name: "mock",
-            api: "mock-api",
             modelID: "mock-model"
         )
         var events: [StreamEvent] = []
@@ -112,7 +109,6 @@ struct ProviderProtocolTests {
     @Test func providerWithMessages() async throws {
         let provider = MockProvider(
             name: "mock",
-            api: "mock-api",
             modelID: "mock-model"
         )
         let messages = [

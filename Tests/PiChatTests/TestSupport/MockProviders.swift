@@ -4,12 +4,10 @@ import Foundation
 /// Simple mock provider that emits a single start + done(.stop) stream.
 final class MockProvider: Provider {
     let name: String
-    let api: String
     let modelID: String
 
-    init(name: String, api: String, modelID: String) {
+    init(name: String, modelID: String) {
         self.name = name
-        self.api = api
         self.modelID = modelID
     }
 
@@ -30,7 +28,6 @@ final class MockProvider: Provider {
 /// Mock provider that immediately throws an API error.
 final class ErrorMockProvider: Provider {
     let name = "error"
-    let api = "error"
     let modelID = "error"
 
     func stream(

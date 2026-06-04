@@ -21,7 +21,7 @@ struct AgentViewModelTests {
 
     @MainActor
     @Test func initialViewModelState() {
-        let provider = MockProvider(name: "test", api: "test", modelID: "m")
+        let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let vm = AgentViewModel(agent: agent)
@@ -33,7 +33,7 @@ struct AgentViewModelTests {
 
     @MainActor
     @Test func sendAppendsUserMessage() async {
-        let provider = MockProvider(name: "test", api: "test", modelID: "m")
+        let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let vm = AgentViewModel(agent: agent)
@@ -85,7 +85,7 @@ struct AgentViewModelTests {
 
     @MainActor
     @Test func stopCancelsStreaming() {
-        let provider = MockProvider(name: "test", api: "test", modelID: "m")
+        let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let vm = AgentViewModel(agent: agent)
@@ -140,7 +140,7 @@ struct AgentViewModelTests {
 
     @MainActor
     @Test func clearResetsState() async {
-        let provider = MockProvider(name: "test", api: "test", modelID: "m")
+        let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let vm = AgentViewModel(agent: agent)
@@ -173,7 +173,6 @@ struct AgentViewModelTests {
 
 final class StreamingMockProvider: Provider {
     let name = "streaming"
-    let api = "test"
     let modelID = "streaming-model"
 
     func stream(
@@ -196,7 +195,6 @@ final class StreamingMockProvider: Provider {
 
 final class CompatibilityThinkingProvider: Provider {
     let name = "compat"
-    let api = "test"
     let modelID = "mlx-community/Qwen3.6-27B-8bit"
 
     func stream(
@@ -222,7 +220,6 @@ final class CompatibilityThinkingProvider: Provider {
 
 final class DualChannelProvider: Provider {
     let name = "dual-channel"
-    let api = "test"
     let modelID = "glm-inverted"
 
     func stream(
@@ -246,7 +243,6 @@ final class DualChannelProvider: Provider {
 
 final class InvertedDualChannelProvider: Provider {
     let name = "inverted-dual-channel"
-    let api = "test"
     let modelID = "inverted-model"
 
     func stream(

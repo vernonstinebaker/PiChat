@@ -118,7 +118,6 @@ public final class ProviderService {
         let profile = resolvedProviderProfile(for: session) ?? ProviderProfile.defaultLocal(baseURL: providerBaseURL)
         return OpenAIProvider(
             name: profile.name,
-            api: "openai-completions",
             modelID: modelID,
             baseURL: URL(string: profile.baseURL) ?? URL(string: "http://127.0.0.1:5801")!,
             authToken: authToken(for: profile.id),

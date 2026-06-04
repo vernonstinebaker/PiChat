@@ -6,13 +6,11 @@ import Testing
 
 final class TextResponseProvider: Provider {
     let name: String
-    let api: String
     let modelID: String
     let responseText: String
 
-    init(name: String = "test", api: String = "test", modelID: String = "test", responseText: String = "Hello from sub-agent") {
+    init(name: String = "test", modelID: String = "test", responseText: String = "Hello from sub-agent") {
         self.name = name
-        self.api = api
         self.modelID = modelID
         self.responseText = responseText
     }

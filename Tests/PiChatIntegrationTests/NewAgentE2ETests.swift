@@ -192,7 +192,6 @@ private actor MockE2EState {
 
 private struct MockE2EProvider: Provider {
     let name = "mock-e2e"
-    let api = "mock"
     let modelID = "mock-model"
     let state: MockE2EState
 

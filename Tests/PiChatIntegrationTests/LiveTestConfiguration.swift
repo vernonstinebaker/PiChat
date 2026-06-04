@@ -107,7 +107,6 @@ func liveOpenAIProvider(
 
     return OpenAIProvider(
         name: name,
-        api: api,
         modelID: modelID,
         baseURL: endpoint.baseURL,
         authToken: endpoint.authToken,
