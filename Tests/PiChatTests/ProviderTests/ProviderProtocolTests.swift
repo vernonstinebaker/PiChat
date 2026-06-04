@@ -9,7 +9,6 @@ struct ProviderProtocolTests {
         #expect(options.maxTokens == nil)
         #expect(options.thinkingEnabled == false)
         #expect(options.toolChoice == nil)
-        #expect(options.headers.isEmpty)
         #expect(options.visionDisabledModels.isEmpty)
     }
 
@@ -18,14 +17,12 @@ struct ProviderProtocolTests {
             temperature: 0.7,
             maxTokens: 4096,
             thinkingEnabled: true,
-            toolChoice: .auto,
-            headers: ["X-Custom": "value"]
+            toolChoice: .auto
         )
         #expect(options.temperature == 0.7)
         #expect(options.maxTokens == 4096)
         #expect(options.thinkingEnabled == true)
         #expect(options.toolChoice == .auto)
-        #expect(options.headers["X-Custom"] == "value")
         #expect(options.visionDisabledModels.isEmpty)
     }
 
@@ -269,6 +266,38 @@ struct OpenAIProviderFinishReasonTests {
     private static let toolCallsFinishWithoutStreamedCallsNonStreamingBody = """
     {"id":"chatcmpl-test4","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_4","type":"function","function":{"name":"read","arguments":"{\\"filePath\\":\\"/tmp/Package.swift\\"}"}}]}}]}
     """
+
+    @Test func openAIProviderAppliesCustomHeadersToRequest() async throws {
+        let baseURL = URL(string: "http://mock-host/custom-headers")!
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: """
+        data: {"object":"chat.completion.chunk","id":"test-hdr","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            headers: ["X-Custom-Header": "test-value", "X-Another": "123"],
+            sessionConfiguration: config
+        )
+
+        for try await _ in provider.stream(
+            model: "test-model",
+            messages: [Message(role: .user, content: [.text(TextContent(text: "hi"))])],
+            tools: [],
+            options: StreamOptions()
+        ) {}
+
+        let capturedHeaders = try #require(SSEURLProtocol.capturedHeader(for: url))
+        #expect(capturedHeaders["X-Custom-Header"] == "test-value")
+        #expect(capturedHeaders["X-Another"] == "123")
+    }
 
     @Test func assistantToolOnlyMessagesEncodeNullContentInFollowUpRequest() async throws {
         let baseURL = URL(string: "http://mock-host/request-body")!

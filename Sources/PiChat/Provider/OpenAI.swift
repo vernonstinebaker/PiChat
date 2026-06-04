@@ -29,6 +29,7 @@ public final class OpenAIProvider: Provider {
     public let modelID: String
     public let baseURL: URL
     public let authToken: String?
+    public let headers: [String: String]
 
     private let session: URLSession
     private let timeoutInterval: TimeInterval
@@ -46,6 +47,7 @@ public final class OpenAIProvider: Provider {
         modelID: String,
         baseURL: URL,
         authToken: String? = nil,
+        headers: [String: String] = [:],
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval = 300,
         sessionConfiguration: URLSessionConfiguration? = nil
@@ -54,6 +56,7 @@ public final class OpenAIProvider: Provider {
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken
+        self.headers = headers
         let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         timeoutInterval = resolvedTimeout
         let config = sessionConfiguration ?? {
@@ -282,7 +285,7 @@ public final class OpenAIProvider: Provider {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        for (key, value) in options.headers {
+        for (key, value) in self.headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
 
