@@ -22,14 +22,9 @@ private enum LiveTestConfiguration {
     }
 
     private static func localEndpoint() -> LiveTestEndpoint? {
-        let defaultURL: String
-        if let configured = environmentValue("PICHAT_LOCAL_TEST_SERVER") ?? environmentValue("PICHAT_TEST_SERVER") {
-            defaultURL = configured
-        } else if ProcessInfo.processInfo.hostName.lowercased().contains("vdsmacbookair") {
-            defaultURL = "http://vdsmini:5801"
-        } else {
-            defaultURL = "http://127.0.0.1:5801"
-        }
+        let defaultURL = environmentValue("PICHAT_LOCAL_TEST_SERVER")
+            ?? environmentValue("PICHAT_TEST_SERVER")
+            ?? "http://127.0.0.1:5801"
 
         guard let url = URL(string: defaultURL) else { return nil }
         return LiveTestEndpoint(baseURL: url, authToken: nil)
@@ -95,11 +90,7 @@ func liveTestWorkingDirectory() -> String {
         return configured
     }
 
-    if ProcessInfo.processInfo.hostName.lowercased().contains("vdsmacbookair") {
-        return NSString(string: "~/Programming/Swift/PiChat").expandingTildeInPath
-    }
-
-    return "/Volumes/EnvoyUltra/Programming/Swift/PiChat"
+    return FileManager.default.currentDirectoryPath
 }
 
 func liveOpenAIProvider(
