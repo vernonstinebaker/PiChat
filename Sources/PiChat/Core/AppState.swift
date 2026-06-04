@@ -30,7 +30,7 @@ public final class AppState {
         credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
         defaults: UserDefaults = .standard
     ) {
-        self.providerService = ProviderService(credentialStore: credentialStore)
+        providerService = ProviderService(credentialStore: credentialStore)
         self.defaults = defaults
         setupSessionServiceFactory()
         mcpService.onToolsChanged = { [weak self] in
@@ -490,10 +490,11 @@ extension AppState {
     }
 
     func loadSessions() {
-        guard let manifests = try? FileManager.default.contentsOfDirectory(
-            at: sessionPersistenceDir(),
-            includingPropertiesForKeys: [.contentModificationDateKey]
-        ) else { return }
+        guard
+            let manifests = try? FileManager.default.contentsOfDirectory(
+                at: sessionPersistenceDir(),
+                includingPropertiesForKeys: [.contentModificationDateKey]
+            ) else { return }
         let sessionFiles = manifests.compactMap { url -> (UUID, Date, URL)? in
             guard url.pathExtension == "json" else { return nil }
             let idString = url.deletingPathExtension().lastPathComponent
@@ -506,8 +507,8 @@ extension AppState {
         for (id, _, url) in sessionFiles {
             guard
                 let data = try? Data(contentsOf: url),
-                let sessionData = try? JSONDecoder().decode(SessionData.self, from: data)
-            else {
+                let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else
+            {
                 try? FileManager.default.removeItem(at: url)
                 continue
             }
@@ -528,6 +529,12 @@ private extension AgentViewModel {
                 appState.sessionService.rebuildViewModel(for: session, ifNotStreaming: true)
             }
             appState.sessionService.evictFinishedViewModel(for: vm.sessionID)
+        }
+        onIntermediateSave = { [weak appState] vm in
+            guard let appState else { return }
+            if let session = appState.sessionService.sessions.first(where: { $0.id == vm.sessionID }) {
+                appState.syncSession(session, from: vm)
+            }
         }
         return self
     }
