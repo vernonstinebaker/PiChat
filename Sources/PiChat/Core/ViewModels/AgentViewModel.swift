@@ -29,7 +29,9 @@ public final class AgentViewModel {
     private var streamTask: Task<Void, Never>?
 
     public var onStreamingComplete: ((AgentViewModel) -> Void)?
+    public var onIntermediateSave: ((AgentViewModel) -> Void)?
     public private(set) var sessionID = UUID()
+    private var toolCallCountSinceLastSave = 0
 
     public var liveThinking: String {
         liveStructuredDisplay.reasoning
@@ -146,7 +148,7 @@ public final class AgentViewModel {
         streamingMessageID = nil
     }
 
-    private func handleEvent(_ event: AgentEvent) {
+    func handleEvent(_ event: AgentEvent) {
         switch event {
         case let .messageStart(msg):
             messages.append(msg)
@@ -173,8 +175,14 @@ public final class AgentViewModel {
             }
         case let .toolExecutionStart(_, name):
             currentToolName = name
-        case .toolExecutionEnd:
+        case let .toolExecutionEnd(_, name, _):
             currentToolName = nil
+            toolCallCountSinceLastSave += 1
+            let isCriticalTool = ["write", "edit", "shell"].contains(name)
+            if isCriticalTool || toolCallCountSinceLastSave >= 5 {
+                toolCallCountSinceLastSave = 0
+                onIntermediateSave?(self)
+            }
         case let .error(err):
             lastError = err
         default:
