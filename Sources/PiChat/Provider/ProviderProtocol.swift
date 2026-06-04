@@ -61,7 +61,6 @@ public enum ToolChoice: String, Codable, Sendable {
 
 public protocol Provider: Sendable {
     var name: String { get }
-    var api: String { get }
     var modelID: String { get }
 
     func stream(

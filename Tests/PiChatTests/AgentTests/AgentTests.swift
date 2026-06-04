@@ -4,7 +4,7 @@ import Testing
 
 struct AgentTests {
     @Test func agentInitializesWithDefaults() async {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let config = await agent.config
@@ -12,7 +12,7 @@ struct AgentTests {
     }
 
     @Test func agentRunAppendsUserMessage() async throws {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         var events: [AgentEvent] = []
@@ -23,7 +23,7 @@ struct AgentTests {
     }
 
     @Test func agentRunEmitsAgentStartAndEnd() async throws {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         var events: [AgentEvent] = []
@@ -43,7 +43,7 @@ struct AgentTests {
     }
 
     @Test func agentRunStreamsAssistantResponse() async throws {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         var events: [AgentEvent] = []
@@ -58,7 +58,7 @@ struct AgentTests {
     }
 
     @Test func agentRunCancellation() async throws {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let abort = AbortSignal()
@@ -305,7 +305,7 @@ struct AgentTests {
     }
 
     @Test func agentRunWithMessages() async throws {
-        let provider = MockProvider(name: "mock", api: "mock", modelID: "m")
+        let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let messages = [Message(role: .user, content: [.text(TextContent(text: "Hi"))])]
@@ -861,7 +861,6 @@ struct AgentTests {
 
 final class CapturingProvider: Provider, @unchecked Sendable {
     let name = "capturing"
-    let api = "test"
     let modelID: String
     private let state = CapturedProviderState()
 
@@ -913,7 +912,6 @@ actor CapturedProviderState {
 
 final class InvertedStructuredAgentProvider: Provider {
     let name = "inverted-agent"
-    let api = "test"
     let modelID = "glm-inverted"
 
     func stream(
@@ -939,7 +937,6 @@ final class InvertedStructuredAgentProvider: Provider {
 
 final class SleepyProvider: Provider {
     let name = "sleepy"
-    let api = "test"
     let modelID = "sleepy"
 
     func stream(
@@ -961,7 +958,6 @@ final class SleepyProvider: Provider {
 
 final class MultipleToolsProvider: Provider {
     let name = "multi"
-    let api = "test"
     let modelID: String
     private let toolNames: [String]
 
@@ -991,7 +987,6 @@ final class MultipleToolsProvider: Provider {
 
 final class TextToolCallsMarkupProvider: Provider {
     let name = "text-tool-calls"
-    let api = "test"
     let modelID = "glm-text-tool-calls"
 
     func stream(
@@ -1017,7 +1012,6 @@ final class TextToolCallsMarkupProvider: Provider {
 
 final class ReplayLoopProvider: Provider {
     let name = "replay-loop"
-    let api = "test"
     let modelID = "glm-replay-loop"
     private let turns = Locked(0)
 
@@ -1046,7 +1040,6 @@ final class ReplayLoopProvider: Provider {
 
 final class MalformedToolMarkupProvider: Provider {
     let name = "malformed-tool-markup"
-    let api = "test"
     let modelID = "glm-malformed-tool-markup"
 
     func stream(
@@ -1068,7 +1061,6 @@ final class MalformedToolMarkupProvider: Provider {
 
 final class CompatibilityThinkingToolCallProvider: Provider {
     let name = "compat-thinking-tool-call"
-    let api = "test"
     let modelID = "compat-thinking-tool-call"
     private let turns = Locked(0)
 
@@ -1100,7 +1092,6 @@ final class CompatibilityThinkingToolCallProvider: Provider {
 
 final class StartOnlyThinkProvider: Provider {
     let name = "start-only-think"
-    let api = "test"
     let modelID = "phi-4-start-only-think"
 
     func stream(
@@ -1120,7 +1111,6 @@ final class StartOnlyThinkProvider: Provider {
 
 final class DuplicateToolLoopProvider: Provider {
     let name = "duplicate-tool-loop"
-    let api = "test"
     let modelID = "qwen-duplicate-tool-loop"
     private let turns = Locked(0)
 
@@ -1148,7 +1138,6 @@ final class DuplicateToolLoopProvider: Provider {
 
 final class MultiTurnToolProvider: Provider {
     let name = "multi-turn-tool"
-    let api = "test"
     let modelID = "multi-turn-tool"
     let maxTurns: Int
     private let turns = Locked(0)
@@ -1223,7 +1212,6 @@ actor ConcurrentCounter {
 
 final class TruncatedStreamProvider: Provider {
     let name = "truncated"
-    let api = "test"
     let modelID = "truncated"
 
     func stream(
@@ -1245,7 +1233,6 @@ final class TruncatedStreamProvider: Provider {
 
 final class NoOpProvider: Provider {
     let name = "noop"
-    let api = "test"
     let modelID = "noop"
 
     func stream(

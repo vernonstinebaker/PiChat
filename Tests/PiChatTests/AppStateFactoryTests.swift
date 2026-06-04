@@ -52,7 +52,6 @@ struct AppStateFactoryTests {
         let provider = test.state.makeAgentProvider(for: "test-model")
         #expect(provider.name == "Local Server")
         #expect(provider.modelID == "test-model")
-        #expect(provider.api == "openai-completions")
     }
 
     @MainActor

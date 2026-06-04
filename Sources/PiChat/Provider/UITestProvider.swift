@@ -2,7 +2,6 @@ import Foundation
 
 struct UITestProvider: Provider {
     let name = "ui-test"
-    let api = "mock"
     let modelID: String
 
     func stream(

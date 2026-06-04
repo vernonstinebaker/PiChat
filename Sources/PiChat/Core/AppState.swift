@@ -141,7 +141,7 @@ public final class AppState {
                 providerFactory: { @MainActor @Sendable [weak self, modelID, session] in
                     guard let self else {
                         return OpenAIProvider(
-                            name: "fallback", api: "openai-completions",
+                            name: "fallback",
                             modelID: modelID, baseURL: fallbackURL, authToken: nil
                         )
                     }
