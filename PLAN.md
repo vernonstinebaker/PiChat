@@ -7,134 +7,46 @@ only work that has not yet been implemented.
 
 ## Parity Track — Remaining
 
-### Phase 15 (Revised): Initial Workspace Context from Key Files (MEDIUM)
-
-**Background**  
-The original "Semantic Context Bundle" (heavy project summarization on every turn) is **not** required. Workspace context is already provided via the file selector in the message panel.
-
-**Enhancement**  
-When a workspace root is selected (or on first load of a project), automatically look for the following files in priority order and inject their content as initial context:
-
-1. `AGENTS.md`
-2. `README.md`
-
-Only the first file found should be used. The content should be injected once when the workspace context is first established (similar to how MCP servers receive their configuration). No ongoing summarization or token-budget management is needed unless explicitly requested later.
-
-**Files**:
-- `Sources/PiChat/Core/AppState.swift` (or a new `WorkspaceContext` helper)
-- `Sources/PiChat/Agent/Agent.swift` (consume the initial context)
-
----
-
-### Phase 16: Tool Execution Events (MEDIUM)
-
-**Problem**: Only `toolExecutionStart`/`toolExecutionEnd` events. No streaming
-tool progress in UI.
-
-```
-RED:  Write test: long-running tool yields progress events
-GREEN: Add ToolExecutionEvent enum: .started, .progress, .completed, .failed
-RED:  Write test: ShellTool streams stdout as progress events
-GREEN: Modify ShellTool to yield progress via continuation
-```
-
-**Files**:
-- `Sources/PiChat/Agent/Event.swift` (add progress event)
-- `Sources/PiChat/Agent/Tools/ShellTool.swift` (stream stdout)
-- `Sources/PiChat/UI/AgentTimelineViews.swift` (render progress)
-- `Tests/PiChatTests/AgentTests/AgentTests.swift`
-
----
-
-### Phase 18 (New): Prompt Complexity Router using Embedded Small Model (HIGH)
+### Phase 1: Test Environment Cleanup (Test Harness Responsibility) (MEDIUM)
 
 **Problem**  
-Users currently have to manually choose which model to use for each request. This leads to either over-paying for simple prompts or getting poor results on complex ones. We want an intelligent, automatic routing layer that classifies the prompt complexity and selects an appropriate upstream model accordingly.
-
-**Goal**  
-Embed a small, fast, local model (e.g. a 1B–3B or 7B quantized model runnable on-device or locally) whose sole job is to analyze the incoming user prompt and output a complexity classification. Based on that classification, the system automatically routes the request to an appropriate model:
-
-| Complexity     | Target Model Category                          | Examples                                      |
-|----------------|------------------------------------------------|-----------------------------------------------|
-| Simple         | Small / fast / free                            | Tiny local model, free tier, very cheap       |
-| Low            | Mid-weight local or somewhat fast/free         | ~30B local MLX model, fast free online model  |
-| Medium         | Cloud-based low-cost "flash-style" model       | Gemini Flash, Claude 3.5 Haiku, Qwen3-Flash   |
-| Complex        | Higher-end but still cost-efficient online     | MiMo-Pro/Omni, DeepSeek-v4-pro, Qwen3-Max     |
-| Highly Complex | Top-tier frontier model                        | GPT-5.5 / Claude Opus / Grok-4.3 / o3-pro     |
-
-**Requirements**
-- The small router model must run locally (MLX, llama.cpp, or similar) with very low latency.
-- It should output a structured classification (e.g. `simple | low | medium | complex | highly_complex`).
-- The routing decision must be made before the main model call.
-- The system must still allow the user to override the chosen model manually.
-- The router should be configurable (users can choose which model is used for each complexity tier).
-- The implementation should be modular so the router model can be swapped later.
-
-**Acceptance Criteria**
-- A simple prompt like "What is 2+2?" is routed to a small/fast model.
-- A medium prompt (typical coding task) is routed to a flash-style model.
-- A highly complex reasoning or multi-step agent task is routed to a top-tier model.
-- The user can still force any model they want via the model selector.
-
-**Files / Areas to modify**
-- New: `Sources/PiChat/Routing/PromptComplexityRouter.swift` (or similar)
-- New: `Sources/PiChat/Routing/ComplexityClassifier.swift` (calls the small local model)
-- `Sources/PiChat/Core/AppState.swift` or `ProviderService.swift` – integrate routing decision
-- `Sources/PiChat/UI/ModelPickerView.swift` – show routed model + allow override
-- Settings UI for mapping complexity levels → models
-- `Tests/PiChatTests/RoutingTests/` (new test directory)
-
-**Notes**
-- The small router model should be lightweight enough to run on consumer hardware with negligible added latency.
-- Consider caching the complexity classification for identical or very similar prompts.
-- This feature is a high-value UX improvement and should be prioritized after the revised Phase 15.
-
----
-
-## Parity Track — Remaining
-
-### Phase 19 (Augmented): Comprehensive Test Environment Cleanup on Launch (MEDIUM)
-
-**Problem**  
-During automated testing (especially UI tests and factory tests), many temporary artifacts are created:
+Automated tests (especially UI tests, factory tests, and integration tests) create many temporary artifacts:
 - Test sessions
 - Test provider profiles
 - Test MCP server configurations
-- Various test flags and environment state
+- Stuck test flags (`PICHAT_UI_TEST_MODE`, etc.)
+- Temporary export/import files
 
-These artifacts pollute the UI and settings on every app launch, making development and daily use unpleasant.
+These artifacts pollute the developer's environment and make it difficult to work with a clean state between test runs.
 
 **Goal**  
-On application launch, perform a safe, one-time cleanup of all test-created data while preserving real user data.
+Ensure that all tests clean up after themselves. The test harness (not the main application) should be responsible for removing test-created data at the end of test runs or test suites.
 
 **Scope of Cleanup**
-- **Sessions**: Remove sessions that were clearly created by tests (e.g., titles like "Test Session", "New Session", or sessions with no user messages and very short lifetime). Never delete sessions the user has renamed or interacted with meaningfully.
-- **Provider Profiles**: Remove any provider profiles created during testing (especially those with names or base URLs that match test patterns). Never delete user-created profiles.
-- **MCP Servers**: Remove any MCP server entries added during UI tests or integration tests.
-- **Test Flags**: Reset any stuck `PICHAT_UI_TEST_MODE` or related environment variables/flags that may have been left behind.
-- **Temporary Files**: Clean up any leftover export/import `.pichat` files or other temporary artifacts created during testing.
+- Remove sessions created during testing (especially those with generic test titles or no meaningful user content).
+- Remove provider profiles created by tests.
+- Remove MCP server entries added during UI or integration tests.
+- Reset any test-related environment variables or flags that may have been left behind.
+- Clean up temporary files created during testing.
 
 **Requirements**
-- The cleanup must be **safe by default** — when in doubt, keep the data.
-- It should run silently on launch.
-- It must be idempotent (running multiple times has no negative effect).
-- Consider adding a hidden marker (e.g., a metadata flag) on test-created items in the future to make detection more reliable.
+- Cleanup logic must live in the **test harness**, not in the production application code.
+- Tests should clean up after themselves (in `tearDown`, `defer`, or equivalent).
+- The mechanism must be safe — real user data must never be at risk.
+- Consider adding a clear marker (e.g. a metadata field or naming convention) on test-created items to make reliable cleanup easier in the future.
 
 **Acceptance Criteria**
-- After running the full test suite, restarting the app results in a clean, professional-looking session list and settings.
-- No real user data is ever deleted by this process.
-- The app starts in a usable state even after heavy test runs.
-
-**Files to modify**
-- `Sources/PiChat/App/PiChatApp.swift` (trigger cleanup on launch)
-- `Sources/PiChat/Core/AppState.swift`
-- `Sources/PiChat/Core/ProviderService.swift`
-- `Sources/PiChat/Core/MCPService.swift`
-- Possibly add metadata fields to `AgentSession`, `ProviderProfile`, and `MCPServer` for future test tagging.
+- After running the full test suite, the developer’s environment is left in a clean state with no test artifacts remaining.
+- No production code path performs automatic deletion of sessions, profiles, or MCP servers.
+- Tests are responsible for their own cleanup.
 
 ---
 
-### Phase 20 (New): Reliable Session Persistence (HIGH)
+### Phase 4 (Revised): Initial Workspace Context from Key Files (MEDIUM)
+
+---
+
+### Phase 2: Reliable Session Persistence (HIGH)
 
 **Problem**  
 Sessions sometimes appear to lose information or context between app restarts or after long conversations. This suggests that session state is not being persisted reliably, especially during long-running agent turns with many tool calls.
@@ -162,7 +74,7 @@ Ensure that `AgentSession` state is persisted at the end of every turn, and also
 
 ---
 
-### Phase 17 (New): Custom PATH Entries in Settings (MEDIUM)
+### Phase 3: Custom PATH Entries in Settings (MEDIUM)
 
 **Problem**  
 The shell environment used by the `shell` tool has a very limited `$PATH`. On many developer machines the default path does not include common locations such as `$HOME/bin`, `/opt/homebrew/bin`, or `/usr/local/bin`. This forces users to use absolute paths for many common tools.
@@ -199,37 +111,13 @@ Add a new section in **Settings → Tools** (or a new "Environment" pane) that a
 
 ## Quality & Infrastructure Track — Remaining
 
-### Phase 26: Portable Integration Test Config (MEDIUM)
+### Phase 7: Portable Integration Test Config (MEDIUM) — COMPLETE
 
-**Problem**: `LiveTestConfiguration.swift` has hardcoded hostname checks
-(`vdsmacbookair` at line 28) and non-portable paths (`/Volumes/...`).
+Hostname-based fallbacks removed. Configuration now relies on environment variables only.
 
-```
-RED:  Write test that verifies config resolution from env vars only
-GREEN: Remove hostname-based fallbacks; resolve endpoint from
-       PICHAT_TEST_ENDPOINT_URL and PICHAT_TEST_AUTH_TOKEN env vars only.
-       Remove hardcoded /Volumes/... paths.
-```
+### Phase 8: Code Coverage (MEDIUM) — CLARIFIED
 
-**Files**:
-- `Tests/PiChatIntegrationTests/LiveTestConfiguration.swift`
-
----
-
-### Phase 27: Code Coverage CI (MEDIUM)
-
-**Problem**: No coverage metrics or gates in CI.
-
-```
-GREEN: Add coverage export step to CI workflow:
-       xcrun xccov view --report --json > coverage.json
-       Fail if PIChat target coverage < 70%
-GREEN: Create Scripts/coverage-report.sh
-```
-
-**Files**:
-- `.gitea/workflows/macos-tests.yml`
-- `Scripts/coverage-report.sh`
+Coverage is available via `xcodebuild` flags + `xccov`. No CI pipeline changes required.
 
 ---
 
