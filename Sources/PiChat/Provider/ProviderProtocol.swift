@@ -5,7 +5,6 @@ public struct StreamOptions: Sendable {
     public var maxTokens: Int?
     public var thinkingEnabled: Bool
     public var toolChoice: ToolChoice?
-    public var headers: [String: String]
     public var visionDisabledModels: Set<String>
 
     public init(
@@ -13,14 +12,12 @@ public struct StreamOptions: Sendable {
         maxTokens: Int? = nil,
         thinkingEnabled: Bool = false,
         toolChoice: ToolChoice? = nil,
-        headers: [String: String] = [:],
         visionDisabledModels: Set<String> = []
     ) {
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.thinkingEnabled = thinkingEnabled
         self.toolChoice = toolChoice
-        self.headers = headers
         self.visionDisabledModels = visionDisabledModels
     }
 }
