@@ -91,6 +91,58 @@ Embed a small, fast, local model (e.g. a 1B–3B or 7B quantized model runnable 
 
 ---
 
+### Phase 19 (New): Test Session Cleanup on Launch (MEDIUM)
+
+**Problem**  
+During development and testing, many sessions are created automatically. These test sessions clutter the UI on every app launch, making it harder for developers to work with a clean state.
+
+**Goal**  
+On application startup, automatically remove sessions that were created during automated testing, while preserving any sessions the user has explicitly created or interacted with.
+
+**Requirements**
+- Detect "test-created" sessions (possible signals: title starts with "Test", "New Session", or sessions with no user messages).
+- Never delete sessions that have meaningful user content or that the user has renamed/titled.
+- The cleanup should run silently on launch (no UI prompt unless there is a very large number of sessions).
+- Must be safe — under no circumstances should a real user session be deleted.
+
+**Acceptance Criteria**
+- After running tests that create many sessions, restarting the app results in a clean session list containing only user-created sessions.
+- Manually created or renamed sessions are never removed by this cleanup.
+
+**Files to modify**
+- `Sources/PiChat/App/PiChatApp.swift` or `Sources/PiChat/Core/AppState.swift` (on launch)
+- Possibly add a marker or metadata to distinguish test sessions in the future if needed.
+
+---
+
+### Phase 20 (New): Reliable Session Persistence (HIGH)
+
+**Problem**  
+Sessions sometimes appear to lose information or context between app restarts or after long conversations. This suggests that session state is not being persisted reliably, especially during long-running agent turns with many tool calls.
+
+**Goal**  
+Ensure that `AgentSession` state is persisted at the end of every turn, and also at regular intermediate points during long turns (e.g., every N tool calls or after significant state changes).
+
+**Requirements**
+- Persist the session after every complete turn (after the agent finishes responding to a user message).
+- During long agent turns, persist the session periodically — for example, after every 5–10 tool calls, or after any tool that modifies files.
+- The persistence must be robust (use the existing `SessionStore` or `PersistenceIO` actor).
+- Avoid excessive disk writes — batch or debounce if necessary, but never lose critical state.
+- The session must survive app crashes or forced quits as much as possible.
+
+**Acceptance Criteria**
+- After a long agent turn with 20+ tool calls, restarting the app shows the full conversation history and the agent’s final state.
+- No more reports of “lost messages” or “context disappearing” after normal usage.
+- Intermediate saves during long turns do not cause noticeable UI lag.
+
+**Files to modify**
+- `Sources/PiChat/Core/AppState.swift`
+- `Sources/PiChat/Agent/Agent.swift` (add persistence hooks after turns and at intermediate points)
+- `Sources/PiChat/Core/Agent/SessionStore.swift` or `PersistenceIO.swift`
+- `Tests/PiChatTests/SessionStoreTests.swift` (add stress tests for long sessions)
+
+---
+
 ### Phase 17 (New): Custom PATH Entries in Settings (MEDIUM)
 
 **Problem**  
