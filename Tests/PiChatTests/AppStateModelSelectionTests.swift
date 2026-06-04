@@ -4,9 +4,9 @@ import Testing
 
 struct AppStateModelSelectionTests {
     @MainActor
-    private func makeState() -> AppState {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+    private func makeState() -> (test: TestAppState, state: AppState) {
+        let test = TestAppState()
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -14,20 +14,22 @@ struct AppStateModelSelectionTests {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.providerService.selectedProviderProfileID = "local"
-        return state
+        test.state.providerService.selectedProviderProfileID = "local"
+        return (test, test.state)
     }
 
     @MainActor
     @Test func selectModelUpdatesModelName() {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.selectModel("new-model")
         #expect(state.modelName == "new-model")
     }
 
     @MainActor
     @Test func selectModelUpdatesSelectedSessionModel() {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = AgentSession(title: "Test")
         session.selectedProviderID = "local"
         state.sessionService.sessions = [session]
@@ -40,7 +42,8 @@ struct AppStateModelSelectionTests {
 
     @MainActor
     @Test func selectModelInvalidatesAgentViewModelCache() {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = AgentSession(title: "Test")
         session.selectedProviderID = "local"
         session.selectedModel = "old-model"
@@ -57,7 +60,8 @@ struct AppStateModelSelectionTests {
 
     @MainActor
     @Test func selectModelWithNoSessionOnlyUpdatesModelName() {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.sessionService.selectedSession = nil
 
         state.selectModel("phi-4")
@@ -67,14 +71,10 @@ struct AppStateModelSelectionTests {
 
     @MainActor
     @Test func selectModelPersistsToUserDefaults() {
-        let previous = UserDefaults.standard.string(forKey: "lastSelectedModel")
-        defer {
-            UserDefaults.standard.set(previous, forKey: "lastSelectedModel")
-        }
-
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.selectModel("gemma-3-4b")
 
-        #expect(UserDefaults.standard.string(forKey: "lastSelectedModel") == "gemma-3-4b")
+        #expect(test.defaults.string(forKey: "lastSelectedModel") == "gemma-3-4b")
     }
 }

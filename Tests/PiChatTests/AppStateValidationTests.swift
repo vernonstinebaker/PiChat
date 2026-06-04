@@ -16,9 +16,9 @@ private func makeSession() -> URLSession {
 
 @Suite(.serialized) struct AppStateValidationTests {
     @MainActor
-    private func makeState() -> AppState {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+    private func makeState() -> (test: TestAppState, state: AppState) {
+        let test = TestAppState()
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -26,12 +26,14 @@ private func makeSession() -> URLSession {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.providerService.selectedProviderProfileID = "local"
-        return state
+        test.state.providerService.selectedProviderProfileID = "local"
+        return (test, test.state)
     }
 
     @MainActor
     @Test func validateProviderSucceedsOn200() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
@@ -39,15 +41,16 @@ private func makeSession() -> URLSession {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801/models")!
+        let url = try #require(URL(string: "http://127.0.0.1:5801/models"))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
-        let state = makeState()
         try await state.validateProvider(profile, authToken: nil, session: session)
         // No throw = success
     }
 
     @MainActor
-    @Test func validateProviderThrowsOnNon2xx() async {
+    @Test func validateProviderThrowsOnNon2xx() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
@@ -55,9 +58,8 @@ private func makeSession() -> URLSession {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801/models")!
+        let url = try #require(URL(string: "http://127.0.0.1:5801/models"))
         ValidationURLProtocol.enqueue(makeHTTP(401, url: url), Data())
-        let state = makeState()
         await #expect(throws: (any Error).self) {
             try await state.validateProvider(profile, authToken: nil, session: session)
         }
@@ -65,6 +67,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func validateProviderThrowsOnNetworkError() async {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
@@ -74,7 +78,6 @@ private func makeSession() -> URLSession {
         )
         // Enqueue nothing → ValidationURLProtocol will fail with badServerResponse
         ValidationURLProtocol.reset()
-        let state = makeState()
         await #expect(throws: (any Error).self) {
             try await state.validateProvider(profile, authToken: nil, session: session)
         }
@@ -82,6 +85,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func validateProviderSendsAuthHeader() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let session = makeSession()
         let profile = ProviderProfile(
             id: "p1",
@@ -89,9 +94,8 @@ private func makeSession() -> URLSession {
             kind: .openAICompatible,
             baseURL: "http://127.0.0.1:5801"
         )
-        let url = URL(string: "http://127.0.0.1:5801/models")!
+        let url = try #require(URL(string: "http://127.0.0.1:5801/models"))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
-        let state = makeState()
         // Should not throw — auth header is set but server accepts regardless in mock
         try await state.validateProvider(profile, authToken: "sk-test-token", session: session)
     }
@@ -100,15 +104,26 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func validateMCPServerSucceedsAndReturnsTools() async throws {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
-        let url = URL(string: "http://127.0.0.1:9999")!
+        let url = try #require(URL(string: "http://127.0.0.1:9999"))
         ValidationURLProtocol.reset()
-        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
-        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "search", "description": "Search files"]]]]))
+        ValidationURLProtocol.enqueue(
+            makeHTTP(200, url: url),
+            jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
+        )
+        ValidationURLProtocol.enqueue(
+            makeHTTP(200, url: url),
+            jsonData([
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": ["tools": [["name": "search", "description": "Search files"]]]
+            ])
+        )
         let tools = try await state.mcpService.validateMCPServer(state.mcpService.mcpServers[0], session: session)
         #expect(tools.count == 1)
         #expect(tools[0].name == "search")
@@ -129,7 +144,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func validateMCPServerThrowsOnError() async {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Bad", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
@@ -142,7 +158,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func validateMCPServerStdioThrowsWhenCommandIsInvalid() async throws {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         let server = MCPServer(
             id: "s1",
             name: "stdio-server",
@@ -158,16 +175,27 @@ private func makeSession() -> URLSession {
     // MARK: - Tool cache
 
     @MainActor
-    @Test func refreshMCPToolsPopulatesCache() async {
-        let state = makeState()
+    @Test func refreshMCPToolsPopulatesCache() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
         let session = makeSession()
-        let url = URL(string: "http://127.0.0.1:9999")!
+        let url = try #require(URL(string: "http://127.0.0.1:9999"))
         ValidationURLProtocol.reset()
-        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]]))
-        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [["name": "do_thing", "description": "Does a thing"]]]]))
+        ValidationURLProtocol.enqueue(
+            makeHTTP(200, url: url),
+            jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
+        )
+        ValidationURLProtocol.enqueue(
+            makeHTTP(200, url: url),
+            jsonData([
+                "jsonrpc": "2.0",
+                "id": 2,
+                "result": ["tools": [["name": "do_thing", "description": "Does a thing"]]]
+            ])
+        )
         await state.mcpService.refreshMCPTools(session: session)
         #expect(state.mcpService.mcpToolCache["s1"]?.count == 1)
         #expect(state.mcpService.mcpToolCache["s1"]?[0].name == "do_thing")
@@ -176,7 +204,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func refreshMCPToolsSkipsDisabledServers() async {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Disabled", transport: .httpSSE, enabled: false, url: "http://127.0.0.1:9999")
         ]
@@ -187,7 +216,8 @@ private func makeSession() -> URLSession {
 
     @MainActor
     @Test func refreshMCPToolsSkipsInvalidStdioServers() async {
-        let state = makeState()
+        let (test, state) = makeState()
+        defer { test.cleanup() }
         state.mcpService.mcpServers = [
             MCPServer(
                 id: "s1",

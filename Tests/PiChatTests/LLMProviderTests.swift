@@ -42,12 +42,10 @@ struct LLMProviderTests {
 
     @Test @MainActor
     func appStateCreatesDefaultSession() {
-        // Must not delete existing sessions — would destroy user data.
-        // AppState.init loads existing sessions from disk, or creates a default
-        // if none exist. Either way, sessions.count >= 1 after init.
-        let state = AppState()
-        #expect(state.sessionService.sessions.count >= 1)
-        #expect(state.sessionService.selectedSession != nil)
+        let test = TestAppState()
+        defer { test.cleanup() }
+        #expect(test.state.sessionService.sessions.count >= 1)
+        #expect(test.state.sessionService.selectedSession != nil)
     }
 
     @Test
@@ -59,7 +57,6 @@ struct LLMProviderTests {
         #expect(defs.contains { $0.name == "read" })
         #expect(defs.contains { $0.name == "write" })
     }
-
 }
 
 struct SessionStoreTests {

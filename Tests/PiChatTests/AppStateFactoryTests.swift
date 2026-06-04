@@ -20,8 +20,8 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func migratesLegacyProviderURLIntoDefaultProfile() {
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    @Test func migratesLegacyProviderURLIntoDefaultProfile() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
         defaults.removeObject(forKey: "providerProfiles")
         defaults.removeObject(forKey: "selectedProviderProfileID")
@@ -38,8 +38,9 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func makeAgentProviderReturnsCorrectType() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -47,8 +48,8 @@ struct AppStateFactoryTests {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.providerService.selectedProviderProfileID = "local"
-        let provider = state.makeAgentProvider(for: "test-model")
+        test.state.providerService.selectedProviderProfileID = "local"
+        let provider = test.state.makeAgentProvider(for: "test-model")
         #expect(provider.name == "Local Server")
         #expect(provider.modelID == "test-model")
         #expect(provider.api == "openai-completions")
@@ -56,8 +57,9 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func newSessionUsesLastUsedProviderWhenMultipleProfilesExist() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -71,17 +73,21 @@ struct AppStateFactoryTests {
                 baseURL: "https://example.com/v1"
             )
         ]
-        state.providerService.lastUsedProviderProfileID = "remote"
+        test.state.providerService.lastUsedProviderProfileID = "remote"
 
-        state.newSession()
+        test.state.newSession()
+        if let session = test.state.sessionService.selectedSession {
+            test.trackSession(session)
+        }
 
-        #expect(state.sessionService.selectedSession?.selectedProviderID == "remote")
+        #expect(test.state.sessionService.selectedSession?.selectedProviderID == "remote")
     }
 
     @MainActor
     @Test func newSessionUsesOnlyProviderWhenSingleProfileExists() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -89,17 +95,21 @@ struct AppStateFactoryTests {
                 baseURL: "http://127.0.0.1:5801"
             )
         ]
-        state.providerService.lastUsedProviderProfileID = nil
+        test.state.providerService.lastUsedProviderProfileID = nil
 
-        state.newSession()
+        test.state.newSession()
+        if let session = test.state.sessionService.selectedSession {
+            test.trackSession(session)
+        }
 
-        #expect(state.sessionService.selectedSession?.selectedProviderID == "local")
+        #expect(test.state.sessionService.selectedSession?.selectedProviderID == "local")
     }
 
     @MainActor
     @Test func makeAgentProviderUsesSessionProviderProfile() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -116,15 +126,16 @@ struct AppStateFactoryTests {
         let session = AgentSession(title: "Remote Session")
         session.selectedProviderID = "remote"
 
-        let provider = state.makeAgentProvider(for: "test-model", session: session)
+        let provider = test.state.makeAgentProvider(for: "test-model", session: session)
 
         #expect(provider.name == "Remote")
     }
 
     @MainActor
     @Test func selectProviderProfileUpdatesSessionAndLastUsed() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -140,18 +151,19 @@ struct AppStateFactoryTests {
         ]
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
+        test.trackSession(session)
 
-        state.selectProviderProfile("remote", for: session)
+        test.state.selectProviderProfile("remote", for: session)
 
         #expect(session.selectedProviderID == "remote")
-        #expect(state.providerService.selectedProviderProfileID == "remote")
-        #expect(state.providerService.lastUsedProviderProfileID == "remote")
+        #expect(test.state.providerService.selectedProviderProfileID == "remote")
+        #expect(test.state.providerService.lastUsedProviderProfileID == "remote")
     }
 
     @MainActor
     @Test func saveProviderProfileStoresAuthToken() {
-        let credentials = InMemoryCredentialStore()
-        let state = AppState(credentialStore: credentials)
+        let test = TestAppState(credentialStore: InMemoryCredentialStore())
+        defer { test.cleanup() }
 
         let profile = ProviderProfile(
             id: "remote",
@@ -160,18 +172,18 @@ struct AppStateFactoryTests {
             baseURL: "https://example.com/v1"
         )
 
-        state.saveProviderProfile(profile, authToken: "secret-token")
+        test.state.saveProviderProfile(profile, authToken: "secret-token")
 
-        #expect(state.providerService.providerProfiles.contains(where: { $0.id == "remote" }))
-        #expect(state.authToken(for: "remote") == "secret-token")
-        #expect(state.providerService.selectedProviderProfileID == "remote")
+        #expect(test.state.providerService.providerProfiles.contains(where: { $0.id == "remote" }))
+        #expect(test.state.authToken(for: "remote") == "secret-token")
+        #expect(test.state.providerService.selectedProviderProfileID == "remote")
     }
 
     @MainActor
     @Test func deleteProviderProfileReassignsSessionsAndClearsToken() {
-        let credentials = InMemoryCredentialStore(tokens: ["remote": "secret-token"])
-        let state = AppState(credentialStore: credentials)
-        state.providerService.providerProfiles = [
+        let test = TestAppState(credentialStore: InMemoryCredentialStore(tokens: ["remote": "secret-token"]))
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -185,31 +197,32 @@ struct AppStateFactoryTests {
                 baseURL: "https://example.com/v1"
             )
         ]
-        state.providerService.selectedProviderProfileID = "remote"
-        state.providerService.lastUsedProviderProfileID = "remote"
+        test.state.providerService.selectedProviderProfileID = "remote"
+        test.state.providerService.lastUsedProviderProfileID = "remote"
 
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "remote"
-        state.sessionService.sessions = [session]
-        state.sessionService.selectedSession = session
-        _ = state.agentViewModel(for: session)
+        test.state.sessionService.sessions = [session]
+        test.state.sessionService.selectedSession = session
+        _ = test.state.agentViewModel(for: session)
 
-        let deleted = state.deleteProviderProfile("remote")
+        let deleted = test.state.deleteProviderProfile("remote")
 
         #expect(deleted)
-        #expect(state.providerService.providerProfiles.count == 1)
-        #expect(state.providerService.providerProfiles[0].id == "local")
-        #expect(state.authToken(for: "remote") == nil)
+        #expect(test.state.providerService.providerProfiles.count == 1)
+        #expect(test.state.providerService.providerProfiles[0].id == "local")
+        #expect(test.state.authToken(for: "remote") == nil)
         #expect(session.selectedProviderID == "local")
-        #expect(state.sessionService.agentViewModels[session.id]?.providerProfileID == "local")
-        #expect(state.providerService.selectedProviderProfileID == "local")
-        #expect(state.providerService.lastUsedProviderProfileID == "local")
+        #expect(test.state.sessionService.agentViewModels[session.id]?.providerProfileID == "local")
+        #expect(test.state.providerService.selectedProviderProfileID == "local")
+        #expect(test.state.providerService.lastUsedProviderProfileID == "local")
     }
 
     @MainActor
     @Test func deleteProviderProfileKeepsLastRemainingProfile() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -218,17 +231,18 @@ struct AppStateFactoryTests {
             )
         ]
 
-        let deleted = state.deleteProviderProfile("local")
+        let deleted = test.state.deleteProviderProfile("local")
 
         #expect(!deleted)
-        #expect(state.providerService.providerProfiles.count == 1)
-        #expect(state.providerService.providerProfiles[0].id == "local")
+        #expect(test.state.providerService.providerProfiles.count == 1)
+        #expect(test.state.providerService.providerProfiles[0].id == "local")
     }
 
     @MainActor
     @Test func selectProviderProfileRebuildsCachedViewModelPreservingState() {
-        let state = AppState()
-        state.providerService.providerProfiles = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
             ProviderProfile(
                 id: "local",
                 name: "Local Server",
@@ -246,10 +260,11 @@ struct AppStateFactoryTests {
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
         session.selectedModel = "test-model"
-        state.sessionService.sessions = [session]
-        state.sessionService.selectedSession = session
+        test.trackSession(session)
+        test.state.sessionService.sessions = [session]
+        test.state.sessionService.selectedSession = session
 
-        let original = state.agentViewModel(for: session)
+        let original = test.state.agentViewModel(for: session)
         original.temperature = 0.3
         original.maxTokens = 4096
         original.systemPrompt = "Custom prompt"
@@ -258,9 +273,9 @@ struct AppStateFactoryTests {
             messages: [Message(role: .user, content: [.text(TextContent(text: "hello"))])]
         )
 
-        state.selectProviderProfile("remote", for: session)
+        test.state.selectProviderProfile("remote", for: session)
 
-        let rebuilt = state.sessionService.agentViewModels[session.id]
+        let rebuilt = test.state.sessionService.agentViewModels[session.id]
         #expect(rebuilt != nil)
         #expect(rebuilt !== original)
         #expect(rebuilt?.providerProfileID == "remote")
@@ -274,27 +289,31 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func refreshMCPToolsRebuildsCachedViewModelWithNewMCPTools() async throws {
         let provider = CapturingProvider(modelID: "test-model")
-        let state = AppState()
-        state.providerService.providerFactory = { _, _ in provider }
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerFactory = { _, _ in provider }
 
         let session = AgentSession(title: "Session")
         session.selectedProviderID = "local"
         session.selectedModel = "test-model"
-        state.sessionService.sessions = [session]
-        state.sessionService.selectedSession = session
+        test.state.sessionService.sessions = [session]
+        test.state.sessionService.selectedSession = session
 
-        let original = state.agentViewModel(for: session)
-        #expect(original === state.sessionService.agentViewModels[session.id])
+        let original = test.state.agentViewModel(for: session)
+        #expect(original === test.state.sessionService.agentViewModels[session.id])
 
-        state.mcpService.mcpServers = [
+        test.state.mcpService.mcpServers = [
             MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
         ]
 
         let sessionStub = mockSession()
-        enqueueFetchTools(tools: [["name": "get_weather", "description": "Get weather forecast"]], url: URL(string: "http://127.0.0.1:9999")!)
-        await state.mcpService.refreshMCPTools(session: sessionStub)
+        try enqueueFetchTools(
+            tools: [["name": "get_weather", "description": "Get weather forecast"]],
+            url: #require(URL(string: "http://127.0.0.1:9999"))
+        )
+        await test.state.mcpService.refreshMCPTools(session: sessionStub)
 
-        let rebuilt = try #require(state.sessionService.agentViewModels[session.id])
+        let rebuilt = try #require(test.state.sessionService.agentViewModels[session.id])
         #expect(rebuilt !== original)
 
         rebuilt.send("What is the weather in Paris?")
@@ -308,7 +327,7 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func uiTestConfigImportReplacesPersistedMCPServers() throws {
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let previousMode = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"]
         let previousConfig = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_CONFIG"]
         let previousNames = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_SERVER_NAMES"]
@@ -326,7 +345,7 @@ struct AppStateFactoryTests {
             enabled: true,
             url: "http://127.0.0.1:9999/mcp"
         )
-        defaults.set(try JSONEncoder().encode([persisted]), forKey: "mcpServers")
+        try defaults.set(JSONEncoder().encode([persisted]), forKey: "mcpServers")
         defaults.removeObject(forKey: "modelName")
         defaults.removeObject(forKey: "lastSelectedModel")
 
@@ -348,9 +367,10 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func preferredModelIDReturnsCurrentModelWhenAvailable() {
-        let state = AppState()
+        let test = TestAppState()
+        defer { test.cleanup() }
 
-        let preferred = state.preferredModelID(
+        let preferred = test.state.preferredModelID(
             for: ModelCatalog(local: ["local-a", "local-b"], remote: ["remote-a"]),
             currentModelID: "remote-a"
         )
@@ -360,23 +380,24 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func preferredModelIDFallsBackToFavoriteThenLocalThenRemote() {
-        let state = AppState()
-        state.modelPreferences.toggleFavorite(modelID: "remote-favorite")
-        defer { state.modelPreferences.toggleFavorite(modelID: "remote-favorite") }
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.modelPreferences.toggleFavorite(modelID: "remote-favorite")
+        defer { test.state.modelPreferences.toggleFavorite(modelID: "remote-favorite") }
 
-        let favoritePreferred = state.preferredModelID(
+        let favoritePreferred = test.state.preferredModelID(
             for: ModelCatalog(local: ["local-a"], remote: ["remote-favorite"]),
             currentModelID: "stale-model"
         )
         #expect(favoritePreferred == "remote-favorite")
 
-        let localPreferred = state.preferredModelID(
+        let localPreferred = test.state.preferredModelID(
             for: ModelCatalog(local: ["local-a"], remote: ["remote-a"]),
             currentModelID: "stale-model"
         )
         #expect(localPreferred == "local-a")
 
-        let remotePreferred = state.preferredModelID(
+        let remotePreferred = test.state.preferredModelID(
             for: ModelCatalog(local: [], remote: ["remote-a"]),
             currentModelID: "stale-model"
         )
@@ -385,16 +406,17 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func makeAgentViewModelCreatesViewModel() {
-        let state = AppState()
-        state.providerBaseURL = "http://127.0.0.1:5801"
-        let vm = state.makeAgentViewModel(for: "gpt-4")
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerBaseURL = "http://127.0.0.1:5801"
+        let vm = test.state.makeAgentViewModel(for: "gpt-4")
         #expect(vm.messages.isEmpty)
         #expect(!vm.isStreaming)
     }
 
     @MainActor
-    @Test func hasModelNameReturnsFalseWhenEmpty() {
-        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+    @Test func hasModelNameReturnsFalseWhenEmpty() throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let state = AppState(defaults: defaults)
         state.modelName = ""
         #expect(!state.hasModelName)
@@ -402,7 +424,8 @@ struct AppStateFactoryTests {
 
     @MainActor
     @Test func makeAgentViewModelHydratesFromSessionAndSyncsBack() {
-        let state = AppState()
+        let test = TestAppState()
+        defer { test.cleanup() }
         let session = AgentSession(title: "Legacy")
         session.selectedModel = "test-model"
         session.messages = [
@@ -410,7 +433,7 @@ struct AppStateFactoryTests {
             ChatMessage(role: "assistant", content: "world", reasoningContent: "thinking")
         ]
 
-        let vm = state.makeAgentViewModel(for: session)
+        let vm = test.state.makeAgentViewModel(for: session)
 
         #expect(vm.modelID == "test-model")
         #expect(vm.messages.count == 2)
@@ -433,7 +456,7 @@ struct AppStateFactoryTests {
             ]
         )
 
-        state.syncSession(session, from: vm)
+        test.state.syncSession(session, from: vm)
 
         defer { SessionStore.delete(session.id) }
 
@@ -468,24 +491,26 @@ struct AppStateFactoryTests {
         """
         try agentsMD.write(to: tmpDir.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
 
-        let state = AppState()
-        state.projectFolderURL = tmpDir
-        state.reloadSubAgentDefinitions()
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.projectFolderURL = tmpDir
+        test.state.reloadSubAgentDefinitions()
 
-        #expect(state.subAgentDefinitions.count == 2)
-        #expect(state.subAgentDefinitions[0].name == "code-reviewer")
-        #expect(state.subAgentDefinitions[1].name == "test-writer")
+        #expect(test.state.subAgentDefinitions.count == 2)
+        #expect(test.state.subAgentDefinitions[0].name == "code-reviewer")
+        #expect(test.state.subAgentDefinitions[1].name == "test-writer")
     }
 
     @MainActor
     @Test func reloadSubAgentDefinitionsWithoutProjectFolderClearsDefinitions() {
-        let state = AppState()
-        state.subAgentDefinitions = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.subAgentDefinitions = [
             SubAgentDefinition(name: "stale", description: "Stale agent", tools: [])
         ]
-        state.projectFolderURL = nil
-        state.reloadSubAgentDefinitions()
-        #expect(state.subAgentDefinitions.isEmpty)
+        test.state.projectFolderURL = nil
+        test.state.reloadSubAgentDefinitions()
+        #expect(test.state.subAgentDefinitions.isEmpty)
     }
 
     @MainActor
@@ -495,33 +520,36 @@ struct AppStateFactoryTests {
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        let state = AppState()
-        state.projectFolderURL = tmpDir
-        state.reloadSubAgentDefinitions()
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.projectFolderURL = tmpDir
+        test.state.reloadSubAgentDefinitions()
 
-        #expect(state.subAgentDefinitions.isEmpty)
+        #expect(test.state.subAgentDefinitions.isEmpty)
     }
 
     @MainActor
     @Test func makeAgentViewModelIncludesSubAgentToolWhenDefinitionsPresent() {
-        let state = AppState()
-        state.providerBaseURL = "http://127.0.0.1:5801"
-        state.subAgentDefinitions = [
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerBaseURL = "http://127.0.0.1:5801"
+        test.state.subAgentDefinitions = [
             SubAgentDefinition(name: "helper", description: "A helper", tools: [])
         ]
 
-        let vm = state.makeAgentViewModel(for: "test-model")
+        let vm = test.state.makeAgentViewModel(for: "test-model")
         #expect(vm.messages.isEmpty)
         #expect(!vm.isStreaming)
     }
 
     @MainActor
     @Test func makeAgentViewModelWithoutDefinitionsDoesNotIncludeSubAgentTool() {
-        let state = AppState()
-        state.providerBaseURL = "http://127.0.0.1:5801"
-        state.subAgentDefinitions = []
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerBaseURL = "http://127.0.0.1:5801"
+        test.state.subAgentDefinitions = []
 
-        let vm = state.makeAgentViewModel(for: "test-model")
+        let vm = test.state.makeAgentViewModel(for: "test-model")
         #expect(vm.messages.isEmpty)
     }
 

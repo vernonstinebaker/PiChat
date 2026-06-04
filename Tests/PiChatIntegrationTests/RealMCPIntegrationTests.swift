@@ -111,7 +111,8 @@ struct RealMCPIntegrationTests {
             }
         }
 
-        let state = AppState()
+        let defaults = UserDefaults(suiteName: "pichat-integration-test-\(UUID().uuidString)")!
+        let state = AppState(defaults: defaults)
         state.mcpService.mcpServers = servers
         state.mcpService.mcpToolCache = [:]
         state.mcpService.mcpActiveTools = []
