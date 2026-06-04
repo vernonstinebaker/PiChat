@@ -58,6 +58,7 @@ struct SettingsView: View {
     #endif
     @State private var requestTimeout: Double = 60.0
     @State private var colorScheme: String = "system"
+    @State private var pathEntries: [String] = []
     @State private var providerEditor: ProviderEditorState?
     @State private var mcpEditor: MCPServer?
 
@@ -446,6 +447,50 @@ struct SettingsView: View {
                     applyColorScheme(newValue)
                 }
             }
+
+            SettingsSurface(
+                title: "Environment",
+                subtitle: "Additional directories prepended to PATH for shell commands."
+            ) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(pathEntries.indices, id: \.self) { index in
+                        HStack(spacing: 8) {
+                            TextField(
+                                "",
+                                text: $pathEntries[index],
+                                prompt: Text("/opt/homebrew/bin").foregroundStyle(.tertiary)
+                            )
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled()
+                            Button {
+                                pathEntries.remove(at: index)
+                            } label: {
+                                Image(systemName: "minus.circle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    Button {
+                        pathEntries.append("")
+                    } label: {
+                        Label("Add PATH Directory", systemImage: "plus.circle")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.accentColor)
+
+                    if !pathEntries.isEmpty {
+                        Button {
+                            pathEntries.removeAll()
+                        } label: {
+                            Label("Clear All", systemImage: "xmark.circle")
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
     }
 
@@ -460,10 +505,12 @@ struct SettingsView: View {
     private func loadFromAppState() {
         requestTimeout = appState.requestTimeout
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
+        pathEntries = AppSettings.additionalPathEntries
     }
 
     private func applySettings() {
         appState.requestTimeout = requestTimeout
+        AppSettings.additionalPathEntries = pathEntries.filter { !$0.isEmpty }
         appState.saveSettings()
     }
 }

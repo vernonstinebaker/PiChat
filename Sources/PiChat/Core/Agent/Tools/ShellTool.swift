@@ -38,6 +38,10 @@ public struct ShellTool: Tool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shellPath)
         process.arguments = ["-c", command]
+        process.environment = Self.buildEnvironment(
+            existing: ProcessInfo.processInfo.environment,
+            additionalPathEntries: AppSettings.additionalPathEntries
+        )
 
         if let workdir {
             process.currentDirectoryURL = URL(fileURLWithPath: workdir)
@@ -74,6 +78,18 @@ public struct ShellTool: Tool {
         } catch {
             return "Error executing command: \(error.localizedDescription)"
         }
+    }
+
+    static func buildEnvironment(
+        existing: [String: String],
+        additionalPathEntries: [String]
+    ) -> [String: String] {
+        var env = existing
+        if !additionalPathEntries.isEmpty {
+            let existingPath = env["PATH"] ?? "/usr/bin:/bin"
+            env["PATH"] = (additionalPathEntries + [existingPath]).joined(separator: ":")
+        }
+        return env
     }
 
     private static let cachedShell: String = {
