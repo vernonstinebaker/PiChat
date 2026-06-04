@@ -7,30 +7,6 @@ only work that has not yet been implemented.
 
 ## Parity Track — Remaining
 
-### Phase 14: VCR Recording (HIGH)
-
-**Problem**: Integration tests hit real APIs. No deterministic replay. Flaky
-tests when network is slow or services down.
-
-```
-RED:  Write test: URLSession records request/response to cassette
-GREEN: Implement VCRRecorder — intercept URLSession, record request +
-       response, write to .vcr cassette file (JSON)
-RED:  Write test: playback mode replays recorded response
-GREEN: Implement VCRPlayer — match incoming request to cassette, return
-       recorded response. Support fuzzy matching (URL, method, body hash).
-RED:  Write test: missing cassette falls through to network
-GREEN: VCR mode enum: .record, .playback, .passthrough
-```
-
-**Files**:
-- `Sources/PiChat/Test/VCRRecorder.swift`
-- `Sources/PiChat/Test/VCRPlayer.swift`
-- `Sources/PiChat/Provider/SSESession.swift` (inject VCR intercept)
-- `Tests/PiChatTests/ToolTests/VCRTests.swift`
-
----
-
 ### Phase 15: Semantic Context Bundle (HIGH)
 
 **Problem**: Agent has no workspace awareness. It can't see project structure,
