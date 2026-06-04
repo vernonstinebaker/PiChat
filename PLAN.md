@@ -46,6 +46,51 @@ GREEN: Modify ShellTool to yield progress via continuation
 
 ---
 
+### Phase 18 (New): Prompt Complexity Router using Embedded Small Model (HIGH)
+
+**Problem**  
+Users currently have to manually choose which model to use for each request. This leads to either over-paying for simple prompts or getting poor results on complex ones. We want an intelligent, automatic routing layer that classifies the prompt complexity and selects an appropriate upstream model accordingly.
+
+**Goal**  
+Embed a small, fast, local model (e.g. a 1B–3B or 7B quantized model runnable on-device or locally) whose sole job is to analyze the incoming user prompt and output a complexity classification. Based on that classification, the system automatically routes the request to an appropriate model:
+
+| Complexity     | Target Model Category                          | Examples                                      |
+|----------------|------------------------------------------------|-----------------------------------------------|
+| Simple         | Small / fast / free                            | Tiny local model, free tier, very cheap       |
+| Low            | Mid-weight local or somewhat fast/free         | ~30B local MLX model, fast free online model  |
+| Medium         | Cloud-based low-cost "flash-style" model       | Gemini Flash, Claude 3.5 Haiku, Qwen3-Flash   |
+| Complex        | Higher-end but still cost-efficient online     | MiMo-Pro/Omni, DeepSeek-v4-pro, Qwen3-Max     |
+| Highly Complex | Top-tier frontier model                        | GPT-5.5 / Claude Opus / Grok-4.3 / o3-pro     |
+
+**Requirements**
+- The small router model must run locally (MLX, llama.cpp, or similar) with very low latency.
+- It should output a structured classification (e.g. `simple | low | medium | complex | highly_complex`).
+- The routing decision must be made before the main model call.
+- The system must still allow the user to override the chosen model manually.
+- The router should be configurable (users can choose which model is used for each complexity tier).
+- The implementation should be modular so the router model can be swapped later.
+
+**Acceptance Criteria**
+- A simple prompt like "What is 2+2?" is routed to a small/fast model.
+- A medium prompt (typical coding task) is routed to a flash-style model.
+- A highly complex reasoning or multi-step agent task is routed to a top-tier model.
+- The user can still force any model they want via the model selector.
+
+**Files / Areas to modify**
+- New: `Sources/PiChat/Routing/PromptComplexityRouter.swift` (or similar)
+- New: `Sources/PiChat/Routing/ComplexityClassifier.swift` (calls the small local model)
+- `Sources/PiChat/Core/AppState.swift` or `ProviderService.swift` – integrate routing decision
+- `Sources/PiChat/UI/ModelPickerView.swift` – show routed model + allow override
+- Settings UI for mapping complexity levels → models
+- `Tests/PiChatTests/RoutingTests/` (new test directory)
+
+**Notes**
+- The small router model should be lightweight enough to run on consumer hardware with negligible added latency.
+- Consider caching the complexity classification for identical or very similar prompts.
+- This feature is a high-value UX improvement and should be prioritized after the revised Phase 15.
+
+---
+
 ### Phase 17 (New): Custom PATH Entries in Settings (MEDIUM)
 
 **Problem**  
