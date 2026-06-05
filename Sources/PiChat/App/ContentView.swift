@@ -28,7 +28,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
-                    .frame(minWidth: 420, minHeight: 320)
+                    .frame(minWidth: 720, minHeight: 620)
             }
         #endif
             .onChange(of: appState.sessionService.selectedSession?.id) { _, _ in

@@ -76,7 +76,7 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .navigationSplitViewStyle(.balanced)
-            .frame(minWidth: 660, minHeight: 440)
+            .frame(minWidth: 660, idealWidth: 720, minHeight: 560, idealHeight: 620)
             .accessibilityIdentifier("settings.root")
             .sheet(item: $providerEditor) { editor in
                 ProviderEditorSheet(
