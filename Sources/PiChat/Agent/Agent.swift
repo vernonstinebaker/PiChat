@@ -21,11 +21,12 @@ public actor Agent {
         tools: ToolRegistry,
         config: AgentConfig = AgentConfig(),
         artifactCache: ToolOutputCache = ToolOutputCache(),
-        visionDisabledModels: Set<String> = []
+        visionDisabledModels: Set<String> = [],
+        initialMessages: [Message] = []
     ) {
         self.provider = provider
         self.tools = tools
-        messages = []
+        messages = initialMessages
         self.config = config
         self.artifactCache = artifactCache
         self.visionDisabledModels = visionDisabledModels

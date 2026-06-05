@@ -161,7 +161,8 @@ public final class AppState {
                 systemPrompt: defaultSystemPrompt,
                 temperature: temperature,
                 maxTokens: maxTokens
-            )
+            ),
+            initialMessages: session.messages.map { Message(from: $0) }
         )
         let viewModel = AgentViewModel(
             agent: agent,
@@ -460,7 +461,10 @@ extension AppState {
         maxTokens = defaults.integer(forKey: "maxTokens")
         if maxTokens == 0 { maxTokens = 8192 }
         requestTimeout = defaults.double(forKey: "requestTimeout")
-        if requestTimeout == 0 { requestTimeout = 120.0 }
+        if requestTimeout == 0 {
+            let baseURL = URL(string: providerBaseURL) ?? URL(string: "http://127.0.0.1:5801")!
+            requestTimeout = resolveProviderRequestTimeout(baseURL: baseURL)
+        }
         if
             let projectFolderPath = defaults.string(forKey: "projectFolderPath"),
             !projectFolderPath.isEmpty
