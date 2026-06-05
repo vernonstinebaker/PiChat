@@ -12,6 +12,7 @@ not yet been implemented or was intentionally reverted.
 - Phase 3: Custom PATH Entries ✅
 - Phase 4 (Revised): Initial Workspace Context ✅
 - Phase 7: Portable Integration Test Config ✅
+- Markdown Rendering (pivoted to `textual` library) ✅
 
 ## Self-Review Checklist — All Complete ✅
 
@@ -20,17 +21,6 @@ not yet been implemented or was intentionally reverted.
 - Agent.runLoop decomposed into private methods
 - normalizeAssistantContent redundant call removed
 - print() replaced with os_log in integration tests
-
----
-
-## Quality & Infrastructure Track — Remaining
-
-### Improved Markdown Rendering (MEDIUM) — REVERTED
-
-**Attempted** (2026-06-04): `AttributedString(markdown:)` for text blocks + custom table extraction/rendering.
-**Reverted**: the markdown rendering degraded readability — `AttributedString` font sizes were inconsistent, table alignment strategies (native, monospaced, cell-by-cell) all looked worse than plain text.
-
-If retried, consider a dedicated markdown UI package (e.g. `swift-markdown-ui`) or an `NSTextView`/`WKWebView` approach. Plain text with `CodeBlockParser` code blocks is currently the most readable option.
 
 ---
 

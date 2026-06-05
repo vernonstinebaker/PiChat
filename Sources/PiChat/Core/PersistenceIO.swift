@@ -46,10 +46,7 @@ public actor PersistenceIO {
 
     private var sessionDir: URL {
         get throws {
-            let appSupport = FileManager.default.urls(
-                for: .applicationSupportDirectory, in: .userDomainMask
-            ).first ?? FileManager.default.temporaryDirectory
-            let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+            let dir = SessionStore.sessionDir()
             try createDirectory(at: dir)
             return dir
         }

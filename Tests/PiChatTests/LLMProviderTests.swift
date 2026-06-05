@@ -62,6 +62,15 @@ struct LLMProviderTests {
 struct SessionStoreTests {
     @Test @MainActor
     func saveAndLoadRoundtrip() {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pichat-test-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        SessionStore.directoryOverride = dir
+        defer {
+            SessionStore.directoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+
         let session = AgentSession(title: "Test Session")
         session.selectedModel = "test-model"
         session.selectedProviderID = "remote"
