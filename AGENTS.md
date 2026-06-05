@@ -40,7 +40,10 @@ periphery scan
 xcodebuild test \
   -project PIChat.xcodeproj \
   -scheme PIChat \
-  -destination 'platform=macOS'
+  -destination 'platform=macOS' \
+  -enableCodeCoverage YES \
+  -resultBundlePath /tmp/PIChat.xcresult
+xcrun xccov view --report /tmp/PIChat.xcresult
 ```
 
 ## UI test runner (headless, via Lume VM)

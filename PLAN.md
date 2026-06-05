@@ -34,12 +34,6 @@ If retried, consider a dedicated markdown UI package (e.g. `swift-markdown-ui`) 
 
 ---
 
-### Phase 8: Code Coverage (MEDIUM) — CLARIFIED
-
-Coverage is available via `xcodebuild` flags + `xccov`. No CI pipeline changes required.
-
----
-
 ## Verification Checklist
 
 After each phase, run:
