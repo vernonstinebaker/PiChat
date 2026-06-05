@@ -87,7 +87,8 @@ public final class SessionService {
         let agent = Agent(
             provider: provider,
             tools: ToolRegistry(tools: []),
-            config: AgentConfig(systemPrompt: "", temperature: 0.7, maxTokens: 8192)
+            config: AgentConfig(systemPrompt: "", temperature: 0.7, maxTokens: 8192),
+            initialMessages: session.messages.map { Message(from: $0) }
         )
         return AgentViewModel(
             agent: agent,
