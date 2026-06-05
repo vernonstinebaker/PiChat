@@ -1,10 +1,18 @@
 import Foundation
 
 public enum SessionStore {
+    public nonisolated(unsafe) static var directoryOverride: URL?
+
     public static func save(_ data: SessionData) {
         guard let json = try? JSONEncoder().encode(data) else { return }
         let url = sessionDir().appendingPathComponent("\(data.id).json")
         try? json.write(to: url)
+    }
+
+    public static func saveSync(_ data: SessionData) throws {
+        let json = try JSONEncoder().encode(data)
+        let url = sessionDir().appendingPathComponent("\(data.id).json")
+        try json.write(to: url, options: .atomic)
     }
 
     public static func load(_ id: UUID) -> SessionData? {
@@ -41,7 +49,11 @@ public enum SessionStore {
         }.sorted { $0.modifiedAt > $1.modifiedAt }
     }
 
-    private static func sessionDir() -> URL {
+    public static func sessionDir() -> URL {
+        if let override = directoryOverride {
+            try? FileManager.default.createDirectory(at: override, withIntermediateDirectories: true)
+            return override
+        }
         let appSupport = FileManager.default.urls(
             for: .applicationSupportDirectory, in: .userDomainMask
         ).first ?? FileManager.default.temporaryDirectory

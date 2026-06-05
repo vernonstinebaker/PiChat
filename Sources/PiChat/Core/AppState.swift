@@ -419,12 +419,7 @@ public extension AppState {
 
 extension AppState {
     func sessionPersistenceDir() -> URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        SessionStore.sessionDir()
     }
 
     public func saveSettings() {
@@ -486,7 +481,12 @@ extension AppState {
     func saveSession(_ session: AgentSession) {
         session.updatedAt = Date()
         let data = session.snapshot()
-        Task { try? await persistenceIO.saveSessionData(data) }
+        do {
+            try SessionStore.saveSync(data)
+        } catch {
+            // Fall back to async write if synchronous fails
+            Task { try? await persistenceIO.saveSessionData(data) }
+        }
     }
 
     func loadSessions() {
