@@ -8,6 +8,11 @@ settings:
       CODE_SIGN_IDENTITY: "-"
     Release: {}
 
+packages:
+  Textual:
+    url: https://github.com/gonzalezreal/textual
+    from: 0.3.1
+
 targets:
   PIChat:
     type: framework
@@ -44,6 +49,8 @@ targets:
       - Sources/PiChat/UI
     dependencies:
       - target: PIChat
+      - package: Textual
+        product: Textual
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.app
@@ -68,6 +75,8 @@ targets:
       - path: Tests/PiChatTests
     dependencies:
       - target: PIChat
+      - package: Textual
+        product: Textual
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.unittests

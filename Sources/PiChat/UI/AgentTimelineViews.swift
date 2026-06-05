@@ -235,7 +235,7 @@ private struct TimelineEntryRow: View {
 
             if !content.isEmpty {
                 HStack(alignment: .top, spacing: 8) {
-                    CodeBlockView(content: content)
+                    MarkdownView(content: content)
                     CopyButton(text: content)
                 }
                 .padding(10)
