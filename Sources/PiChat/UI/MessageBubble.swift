@@ -133,7 +133,7 @@ struct AssistantTextBubble: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            CodeBlockView(content: text)
+            MarkdownView(content: text)
             CopyButton(text: text)
         }
         .padding(.horizontal, 14)
