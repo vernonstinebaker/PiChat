@@ -16,6 +16,7 @@ public final class AppState {
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
     public var requestTimeout: Double = 120.0
+    public var contextWindow: Int = 32768
     public var projectFolderURL: URL?
     public let modelPreferences = ModelPreferences()
     public var mcpService = MCPService()
@@ -169,6 +170,7 @@ public final class AppState {
             systemPrompt: defaultSystemPrompt,
             temperature: temperature,
             maxTokens: maxTokens,
+            contextWindow: contextWindow,
             providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
         )
         viewModel.projectPath = projectFolderURL?.path
@@ -437,6 +439,7 @@ extension AppState {
         defaults.set(temperature, forKey: "temperature")
         defaults.set(maxTokens, forKey: "maxTokens")
         defaults.set(requestTimeout, forKey: "requestTimeout")
+        defaults.set(contextWindow, forKey: "contextWindow")
         defaults.set(projectFolderURL?.path, forKey: "projectFolderPath")
     }
 
@@ -465,6 +468,8 @@ extension AppState {
             let baseURL = URL(string: providerBaseURL) ?? URL(string: "http://127.0.0.1:5801")!
             requestTimeout = resolveProviderRequestTimeout(baseURL: baseURL)
         }
+        contextWindow = defaults.integer(forKey: "contextWindow")
+        if contextWindow == 0 { contextWindow = 32768 }
         if
             let projectFolderPath = defaults.string(forKey: "projectFolderPath"),
             !projectFolderPath.isEmpty

@@ -144,7 +144,11 @@ public actor Agent {
     ) async throws {
         trimMessagesIfNeeded()
         if config.compactionEnabled {
-            let compactor = SessionCompactor(tokenThreshold: config.compactionTokenThreshold)
+            let compactor = SessionCompactor(
+                contextWindow: config.contextWindow,
+                triggerFraction: config.compactionTriggerFraction,
+                fallbackThreshold: config.compactionTokenThreshold
+            )
             if let compacted = compactor.compactIfNeeded(self.messages) {
                 agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
                 self.messages = compacted

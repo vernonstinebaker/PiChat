@@ -42,6 +42,13 @@ public struct AgentConfig: Sendable {
     /// Estimated token threshold above which compaction triggers.
     public var compactionTokenThreshold: Int
 
+    /// Model's context window in tokens. When set, the compactor triggers at
+    /// `triggerFraction * contextWindow` instead of `compactionTokenThreshold`.
+    public var contextWindow: Int?
+
+    /// Fraction (0…1) of `contextWindow` at which compaction triggers.
+    public var compactionTriggerFraction: Double
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -56,7 +63,9 @@ public struct AgentConfig: Sendable {
         maxConcurrentTools: Int? = nil,
         toolApprovalHandler: ToolApprovalHandler? = nil,
         compactionEnabled: Bool = false,
-        compactionTokenThreshold: Int = 32000
+        compactionTokenThreshold: Int = 32000,
+        contextWindow: Int? = nil,
+        compactionTriggerFraction: Double = 0.8
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -72,6 +81,8 @@ public struct AgentConfig: Sendable {
         self.toolApprovalHandler = toolApprovalHandler
         self.compactionEnabled = compactionEnabled
         self.compactionTokenThreshold = compactionTokenThreshold
+        self.contextWindow = contextWindow
+        self.compactionTriggerFraction = min(1.0, max(0.0, compactionTriggerFraction))
     }
 }
 

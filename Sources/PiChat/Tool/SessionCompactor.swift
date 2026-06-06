@@ -7,11 +7,30 @@ public func estimateTokens(_ text: String) -> Int {
 
 /// Summarizes a sequence of messages into a compact summary message.
 public struct SessionCompactor: Sendable {
-    public let tokenThreshold: Int
+    public let contextWindow: Int?
+    public let triggerFraction: Double
+    public let fallbackThreshold: Int
     public let preserveRecentCount: Int
 
-    public init(tokenThreshold: Int = 32000, preserveRecentCount: Int = 6) {
-        self.tokenThreshold = tokenThreshold
+    /// Resolved token threshold used for the compaction decision.
+    /// When `contextWindow` is set, this is `triggerFraction * contextWindow`.
+    /// Otherwise, this is `fallbackThreshold`.
+    public var tokenThreshold: Int {
+        if let contextWindow {
+            return Int(Double(contextWindow) * triggerFraction)
+        }
+        return fallbackThreshold
+    }
+
+    public init(
+        contextWindow: Int? = nil,
+        triggerFraction: Double = 0.8,
+        fallbackThreshold: Int = 32000,
+        preserveRecentCount: Int = 6
+    ) {
+        self.contextWindow = contextWindow
+        self.triggerFraction = triggerFraction
+        self.fallbackThreshold = fallbackThreshold
         self.preserveRecentCount = preserveRecentCount
     }
 

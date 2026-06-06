@@ -329,6 +329,10 @@ private extension AgentChatView {
             )
             .foregroundStyle(selectedModelName.isEmpty ? .secondary : .primary)
 
+            if let vm = viewModel, vm.contextWindow > 0 {
+                tokenUsageBadge(vm: vm)
+            }
+
             Spacer(minLength: 12)
 
             Label(
@@ -338,6 +342,29 @@ private extension AgentChatView {
             .foregroundStyle(.secondary)
         }
         .font(.caption)
+    }
+
+    private func tokenUsageBadge(vm: AgentViewModel) -> some View {
+        let usedTokens = vm.messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        let window = vm.contextWindow
+        let percent = Double(usedTokens) / Double(window)
+        let color: Color = percent > 0.8 ? .orange : (percent > 0.95 ? .red : .secondary)
+        return Label(
+            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window))",
+            systemImage: "chart.bar.xaxis"
+        )
+        .foregroundStyle(color)
+        .monospacedDigit()
+        .accessibilityIdentifier("chat.tokenUsage")
+    }
+
+    private func formatTokenCount(_ count: Int) -> String {
+        if count >= 1000000 {
+            return "\(count / 1000000)M"
+        } else if count >= 1_000 {
+            return "\(count / 1_000)K"
+        }
+        return "\(count)"
     }
 
     private var composerFooterRow: some View {
