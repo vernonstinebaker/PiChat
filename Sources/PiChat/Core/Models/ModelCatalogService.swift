@@ -3,10 +3,26 @@ import Foundation
 public struct ModelCatalog: Equatable, Sendable {
     public var local: [String]
     public var remote: [String]
+    public var contextLengths: [String: Int]
 
-    public init(local: [String] = [], remote: [String] = []) {
+    public init(
+        local: [String] = [],
+        remote: [String] = [],
+        contextLengths: [String: Int] = [:]
+    ) {
         self.local = local
         self.remote = remote
+        self.contextLengths = contextLengths
+    }
+
+    public func contextLength(for modelID: String) -> Int? {
+        contextLengths[modelID]
+    }
+
+    public func resolvedContextWindow(for modelID: String) -> Int {
+        if let fromCatalog = contextLengths[modelID] { return fromCatalog }
+        if let fromHeuristic = ModelFormatConfig.detect(for: modelID).contextWindow { return fromHeuristic }
+        return 32768
     }
 }
 
@@ -21,8 +37,8 @@ public struct ModelCatalogService: Sendable {
         for profile: ProviderProfile,
         authToken: String?
     ) async throws -> ModelCatalog {
-        let local: [String]?
-        let remote: [String]?
+        var local: [ModelEntry]?
+        var remote: [ModelEntry]?
 
         do {
             local = try await fetchModels(baseURL: profile.baseURL, path: "/models/local", authToken: authToken)
@@ -37,12 +53,25 @@ public struct ModelCatalogService: Sendable {
         }
 
         if let local, let remote, !local.isEmpty || !remote.isEmpty {
-            return ModelCatalog(local: local, remote: remote)
+            return makeCatalog(local: local, remote: remote)
         }
 
         let combinedPath = combinedModelsPath(for: profile.baseURL)
         let combined = try await fetchModels(baseURL: profile.baseURL, path: combinedPath, authToken: authToken)
-        return ModelCatalog(local: [], remote: combined)
+        return makeCatalog(local: [], remote: combined)
+    }
+
+    private func makeCatalog(local: [ModelEntry], remote: [ModelEntry]) -> ModelCatalog {
+        var catalog = ModelCatalog(
+            local: local.map(\.id),
+            remote: remote.map(\.id)
+        )
+        for entry in local + remote {
+            if let ctx = entry.contextLength {
+                catalog.contextLengths[entry.id] = ctx
+            }
+        }
+        return catalog
     }
 
     private func combinedModelsPath(for baseURL: String) -> String {
@@ -62,7 +91,7 @@ public struct ModelCatalogService: Sendable {
         baseURL: String,
         path: String,
         authToken: String?
-    ) async throws -> [String] {
+    ) async throws -> [ModelEntry] {
         guard let baseURL = URL(string: baseURL) else {
             throw URLError(.badURL)
         }
@@ -84,16 +113,27 @@ public struct ModelCatalogService: Sendable {
             throw URLError(.badServerResponse)
         }
 
-        struct ModelResponse: Decodable {
-            var data: [ModelItem]?
-            var models: [ModelItem]?
-        }
+        let decoded = try JSONDecoder().decode(ModelsListResponse.self, from: data)
+        return (decoded.data ?? decoded.models ?? []).map { ModelEntry(id: $0.id, contextLength: $0.contextLength) }
+    }
+}
 
-        struct ModelItem: Decodable {
-            var id: String
-        }
+struct ModelEntry: Equatable {
+    let id: String
+    let contextLength: Int?
+}
 
-        let decoded = try JSONDecoder().decode(ModelResponse.self, from: data)
-        return (decoded.data ?? decoded.models ?? []).map(\.id)
+private struct ModelsListResponse: Decodable {
+    var data: [ModelsListItem]?
+    var models: [ModelsListItem]?
+}
+
+private struct ModelsListItem: Decodable {
+    var id: String
+    var contextLength: Int?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case contextLength = "context_length"
     }
 }

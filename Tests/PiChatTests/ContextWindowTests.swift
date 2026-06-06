@@ -101,41 +101,63 @@ import Testing
     }
 }
 
-// MARK: - AppState.contextWindow persistence
+// MARK: - AppState.resolvedContextWindow
 
 @Suite struct AppStateContextWindowTests {
     @MainActor
-    @Test func contextWindowPersistsAcrossLoads() {
+    private func makeState() -> (AppState, String) {
         let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let state1 = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
-        state1.contextWindow = 64_000
-        state1.saveSettings()
-
-        let state2 = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
-        #expect(state2.contextWindow == 64_000)
+        return (AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults), suiteName)
     }
 
     @MainActor
-    @Test func contextWindowDefaultsTo32kWhenUnset() {
-        let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
-        #expect(state.contextWindow == 32_768)
+    private func cleanup(_ suiteName: String) {
+        UserDefaults().removePersistentDomain(forName: suiteName)
     }
 
     @MainActor
-    @Test func contextWindowDefaultsTo32kWhenZero() {
-        let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+    @Test func resolvedContextWindowPrefersCatalogEntryOverHeuristic() {
+        let (state, suite) = makeState()
+        defer { cleanup(suite) }
+        let profileID = "openrouter"
+        state.cachedModelCatalogs[profileID] = ModelCatalog(
+            local: [],
+            remote: [],
+            contextLengths: ["x-ai/grok-4.3": 1_000_000]
+        )
 
-        defaults.set(0, forKey: "contextWindow")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
-        #expect(state.contextWindow == 32_768)
+        #expect(state.resolvedContextWindow(for: "x-ai/grok-4.3", profileID: profileID) == 1_000_000)
+    }
+
+    @MainActor
+    @Test func resolvedContextWindowFallsBackToHeuristicWhenCatalogMissing() {
+        let (state, suite) = makeState()
+        defer { cleanup(suite) }
+
+        // gpt-4-32k → "32k" pattern → 32_768
+        #expect(state.resolvedContextWindow(for: "gpt-4-32k", profileID: "any") == 32_768)
+    }
+
+    @MainActor
+    @Test func resolvedContextWindowFallsBackTo32kWhenBothMissing() {
+        let (state, suite) = makeState()
+        defer { cleanup(suite) }
+
+        #expect(state.resolvedContextWindow(for: "totally-unknown-xyz", profileID: "any") == 32_768)
+    }
+
+    @MainActor
+    @Test func resolvedContextWindowFindsEntryAcrossProfileCatalogs() {
+        let (state, suite) = makeState()
+        defer { cleanup(suite) }
+        state.cachedModelCatalogs["provider-a"] = ModelCatalog(
+            local: [],
+            remote: [],
+            contextLengths: ["shared-model": 128_000]
+        )
+
+        // No profileID specified — should still find the entry
+        #expect(state.resolvedContextWindow(for: "shared-model") == 128_000)
     }
 }
