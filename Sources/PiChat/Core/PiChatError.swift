@@ -43,6 +43,17 @@ public enum PiChatError: LocalizedError, Sendable {
 
     /// Wrap a generic error with provider context.
     public static func wrapProviderError(_ error: Error, providerName: String) -> PiChatError {
-        .provider(name: providerName, message: error.localizedDescription)
+        wrapProviderError(error, providerName: providerName, baseURL: nil)
+    }
+
+    /// Wrap a generic error with provider and base URL context.
+    /// When the underlying error is a `URLError`, the base URL is appended
+    /// to the message so users can see which endpoint failed.
+    public static func wrapProviderError(_ error: Error, providerName: String, baseURL: URL?) -> PiChatError {
+        var message = error.localizedDescription
+        if error is URLError, let baseURL {
+            message += " (endpoint: \(baseURL.absoluteString))"
+        }
+        return .provider(name: providerName, message: message)
     }
 }

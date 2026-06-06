@@ -83,12 +83,7 @@ public final class OpenAIProvider: Provider {
                         tools: tools,
                         options: options
                     )
-                    let (bytes, response) = try await session.bytes(for: request)
-
-                    guard let http = response as? HTTPURLResponse else {
-                        continuation.finish(throwing: ProviderError.noConnection)
-                        return
-                    }
+                    let (bytes, http) = try await establishConnection(request: request)
 
                     guard (200 ... 299).contains(http.statusCode) else {
                         var body = ""
@@ -260,6 +255,27 @@ public final class OpenAIProvider: Provider {
     }
 
     // MARK: - Request building
+
+    /// Establish a streaming connection, retrying once on
+    /// `URLError.networkConnectionLost` (commonly seen when proxies close
+    /// idle SSE connections or the server restarts mid-handshake).
+    /// Only the initial connection is retried — once bytes start flowing,
+    /// partial responses are surfaced to the caller.
+    private func establishConnection(request: URLRequest) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+        var attempt = 0
+        while true {
+            attempt += 1
+            do {
+                let (bytes, response) = try await session.bytes(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw ProviderError.noConnection
+                }
+                return (bytes, http)
+            } catch let error as URLError where error.code == .networkConnectionLost && attempt == 1 {
+                continue
+            }
+        }
+    }
 
     private func buildRequest(
         model: String,
