@@ -13,7 +13,6 @@ public final class AgentViewModel {
     public private(set) var streamingMessageID: UUID?
     public var temperature: Double
     public var maxTokens: Int
-    public var contextWindow: Int
     public var systemPrompt: String
     public var projectPath: String?
     public var providerProfileID: String
@@ -24,6 +23,12 @@ public final class AgentViewModel {
     public var isThinkingModel: Bool {
         ModelFormatConfig.detect(for: modelID).supportsReasoningContent
     }
+
+    public var contextWindow: Int {
+        resolveContextWindow?(modelID) ?? 32768
+    }
+
+    public var resolveContextWindow: ((String) -> Int)?
 
     private let agent: Agent
     private var abortSignal = AbortSignal()
@@ -66,14 +71,12 @@ public final class AgentViewModel {
         systemPrompt: String = "You are a helpful assistant.",
         temperature: Double = 0.7,
         maxTokens: Int = 8192,
-        contextWindow: Int = 32768,
         providerProfileID: String = ""
     ) {
         self.agent = agent
         self.systemPrompt = systemPrompt
         self.temperature = temperature
         self.maxTokens = maxTokens
-        self.contextWindow = contextWindow
         self.providerProfileID = providerProfileID
     }
 

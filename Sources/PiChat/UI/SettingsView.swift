@@ -57,8 +57,6 @@ struct SettingsView: View {
         @State private var selectedProviderForModels: ProviderProfile?
     #endif
     @State private var requestTimeout: Double = 60.0
-    @State private var contextWindow: Int = 32768
-    @State private var isContextOverriding: Bool = false
     @State private var colorScheme: String = "system"
     @State private var pathEntries: [String] = []
     @State private var providerEditor: ProviderEditorState?
@@ -375,7 +373,8 @@ struct SettingsView: View {
         List {
             if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
                 Section {
-                    Text(appState.mcpService.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.mcpService.uiTestMCPDiagnostics)
+                    Text(appState.mcpService.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.mcpService
+                        .uiTestMCPDiagnostics)
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("settings.mcp.uiTest.diagnostics")
@@ -450,14 +449,6 @@ struct SettingsView: View {
                 }
             }
 
-            ContextSettingsSection(
-                contextWindow: $contextWindow,
-                isOverriding: $isContextOverriding,
-                autoDetectedContext: autoDetectedContext,
-                sourceLabel: contextSourceLabel,
-                formatTokenCount: formatTokenCount
-            )
-
             SettingsSurface(
                 title: "Environment",
                 subtitle: "Additional directories prepended to PATH for shell commands."
@@ -514,102 +505,22 @@ struct SettingsView: View {
 
     private func loadFromAppState() {
         requestTimeout = appState.requestTimeout
-        contextWindow = appState.contextWindow
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
         pathEntries = AppSettings.additionalPathEntries
     }
 
-    private var autoDetectedContext: Int? {
-        let modelID = appState.modelName
-        guard !modelID.isEmpty else { return nil }
-        return ModelFormatConfig.detect(for: modelID).contextWindow
-    }
-
-    private var contextSourceLabel: String {
-        if let auto = autoDetectedContext, auto == contextWindow {
-            return "Auto-detected from model ID."
-        }
-        if let auto = autoDetectedContext, auto != contextWindow {
-            return "Custom override (auto-detected: \(formatTokenCount(auto)))."
-        }
-        return "No auto-detection available for this model."
-    }
-
     private func applySettings() {
         appState.requestTimeout = requestTimeout
-        appState.contextWindow = contextWindow
         AppSettings.additionalPathEntries = pathEntries.filter { !$0.isEmpty }
         appState.saveSettings()
     }
 
     private func formatTokenCount(_ count: Int) -> String {
-        if count >= 1000000 {
-            return "\(count / 1000000)M (\(count.formatted()))"
-        } else if count >= 1_000 {
-            return "\(count / 1_000)K (\(count.formatted()))"
+        if count >= 1_000_000 {
+            return "\(count / 1_000_000)M (\(count.formatted()))"
+        } else if count >= 1000 {
+            return "\(count / 1000)K (\(count.formatted()))"
         }
         return count.formatted()
-    }
-}
-
-private struct ContextSettingsSection: View {
-    @Binding var contextWindow: Int
-    @Binding var isOverriding: Bool
-    let autoDetectedContext: Int?
-    let sourceLabel: String
-    let formatTokenCount: (Int) -> String
-
-    var body: some View {
-        SettingsSurface(
-            title: "Context",
-            subtitle: "Model context window. Compaction triggers at 80% of this value."
-        ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("Context Window")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text(formatTokenCount(contextWindow))
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
-
-                Text(sourceLabel)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-
-                if isOverriding {
-                    Picker("Context Window", selection: $contextWindow) {
-                        Text("4K (4,096)").tag(4096)
-                        Text("8K (8,192)").tag(8192)
-                        Text("16K (16,384)").tag(16384)
-                        Text("32K (32,768)").tag(32768)
-                        Text("64K (65,536)").tag(65536)
-                        Text("100K (100,000)").tag(100000)
-                        Text("128K (128,000)").tag(128000)
-                        Text("200K (200,000)").tag(200000)
-                    }
-                    .pickerStyle(.menu)
-
-                    HStack(spacing: 12) {
-                        if let auto = autoDetectedContext, auto != contextWindow {
-                            Button("Reset to auto-detected") {
-                                contextWindow = auto
-                            }
-                            .buttonStyle(.link)
-                        }
-                        Button("Done") {
-                            isOverriding = false
-                        }
-                        .buttonStyle(.link)
-                    }
-                } else {
-                    Button("Override…") {
-                        isOverriding = true
-                    }
-                    .buttonStyle(.link)
-                }
-            }
-        }
     }
 }
