@@ -57,6 +57,7 @@ struct SettingsView: View {
         @State private var selectedProviderForModels: ProviderProfile?
     #endif
     @State private var requestTimeout: Double = 60.0
+    @State private var contextWindow: Int = 32768
     @State private var colorScheme: String = "system"
     @State private var pathEntries: [String] = []
     @State private var providerEditor: ProviderEditorState?
@@ -435,6 +436,34 @@ struct SettingsView: View {
                 }
             }
 
+            SettingsSurface(
+                title: "Context",
+                subtitle: "Model context window. Compaction triggers at 80% of this value."
+            ) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Context Window")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(formatTokenCount(contextWindow))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+
+                    Picker("Context Window", selection: $contextWindow) {
+                        Text("4K (4,096)").tag(4096)
+                        Text("8K (8,192)").tag(8192)
+                        Text("16K (16,384)").tag(16384)
+                        Text("32K (32,768)").tag(32768)
+                        Text("64K (65,536)").tag(65536)
+                        Text("100K (100,000)").tag(100000)
+                        Text("128K (128,000)").tag(128000)
+                        Text("200K (200,000)").tag(200000)
+                    }
+                    .pickerStyle(.menu)
+                }
+            }
+
             SettingsSurface(title: "Appearance", subtitle: "How PiChat looks on this device.") {
                 Picker("Color Scheme", selection: $colorScheme) {
                     Text("System").tag("system")
@@ -504,13 +533,24 @@ struct SettingsView: View {
 
     private func loadFromAppState() {
         requestTimeout = appState.requestTimeout
+        contextWindow = appState.contextWindow
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
         pathEntries = AppSettings.additionalPathEntries
     }
 
     private func applySettings() {
         appState.requestTimeout = requestTimeout
+        appState.contextWindow = contextWindow
         AppSettings.additionalPathEntries = pathEntries.filter { !$0.isEmpty }
         appState.saveSettings()
+    }
+
+    private func formatTokenCount(_ count: Int) -> String {
+        if count >= 1000000 {
+            return "\(count / 1000000)M (\(count.formatted()))"
+        } else if count >= 1_000 {
+            return "\(count / 1_000)K (\(count.formatted()))"
+        }
+        return count.formatted()
     }
 }

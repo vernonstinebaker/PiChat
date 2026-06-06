@@ -60,6 +60,7 @@ public final class SessionService {
         rebuilt.restoreSession(id: session.id, messages: existing.messages)
         rebuilt.temperature = existing.temperature
         rebuilt.maxTokens = existing.maxTokens
+        rebuilt.contextWindow = existing.contextWindow
         rebuilt.systemPrompt = existing.systemPrompt
         rebuilt.projectPath = existing.projectPath
         agentViewModels[session.id] = rebuilt
@@ -95,6 +96,7 @@ public final class SessionService {
             systemPrompt: "",
             temperature: 0.7,
             maxTokens: 8192,
+            contextWindow: 32768,
             providerProfileID: session.selectedProviderID
         )
     }

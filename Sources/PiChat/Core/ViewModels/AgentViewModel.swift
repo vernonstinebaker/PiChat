@@ -13,6 +13,7 @@ public final class AgentViewModel {
     public private(set) var streamingMessageID: UUID?
     public var temperature: Double
     public var maxTokens: Int
+    public var contextWindow: Int
     public var systemPrompt: String
     public var projectPath: String?
     public var providerProfileID: String
@@ -65,12 +66,14 @@ public final class AgentViewModel {
         systemPrompt: String = "You are a helpful assistant.",
         temperature: Double = 0.7,
         maxTokens: Int = 8192,
+        contextWindow: Int = 32768,
         providerProfileID: String = ""
     ) {
         self.agent = agent
         self.systemPrompt = systemPrompt
         self.temperature = temperature
         self.maxTokens = maxTokens
+        self.contextWindow = contextWindow
         self.providerProfileID = providerProfileID
     }
 
@@ -96,7 +99,8 @@ public final class AgentViewModel {
             let currentConfig = AgentConfig(
                 systemPrompt: rendered,
                 temperature: temperature,
-                maxTokens: maxTokens
+                maxTokens: maxTokens,
+                contextWindow: contextWindow
             )
             await agent.applyConfig(currentConfig)
             do {

@@ -8,9 +8,12 @@ public struct ModelFormatConfig: Sendable {
     /// never says it. `include_reasoning: true` causes GLM to emit the clean answer separately
     /// via `reasoning_content`, which `invertChannels` then routes to the response bubble.
     public let requiresReasoningContent: Bool
+    /// Model's context window in tokens. `nil` when the model is not recognized.
+    public let contextWindow: Int?
 
     public static func detect(for modelID: String) -> ModelFormatConfig {
         let lower = modelID.lowercased()
+        let contextWindow = detectContextWindow(for: lower)
 
         // GLM-5.1 — reasoning_content + native tool calls (same as GLM-4/5).
         // Previously did not support reasoning_content, but the live model now emits it
@@ -18,7 +21,8 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-5.1") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
 
@@ -27,14 +31,16 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("glm-5") || lower.contains("glm5") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
 
         if lower.contains("phi-4") || lower.contains("phi4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         if lower.contains("qwen3.") || lower.contains("qwen3-") {
@@ -43,20 +49,23 @@ public struct ModelFormatConfig: Sendable {
             // so the thinking bubble is populated and the system prompt hint is suppressed.
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true // answer arrives via reasoning_content (inverted)
+                requiresReasoningContent: true, // answer arrives via reasoning_content (inverted)
+                contextWindow: contextWindow
             )
         }
         if lower.contains("kimi") {
             // Kimi and K2.6 models route thinking via reasoning_content channel.
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // DeepSeek-V4-Flash via SiliconFlow — reasoning_content + native tool calls
@@ -65,14 +74,16 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("deepseek") && lower.contains("flash") && lower.contains("siliconflow") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // DeepSeek-flash (other routes) — no reasoning_content, but uses native tool calls
         if lower.contains("deepseek") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // Non-flash DeepSeek models (R1, V3, V3.x, V4, etc.) — reasoning + native tool calls.
@@ -82,13 +93,15 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("deepseek") && lower.contains("r1") && lower.contains("distill") && lower.contains("mlx") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         if lower.contains("deepseek") && !lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // MiniMax via infini-ai — proxy returns thinking via ৷ tags, not reasoning_content
@@ -96,7 +109,8 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("infini-ai") && lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // MiniMax via OpenCode Go / OpenRouter — proxy doesn't pass include_reasoning,
@@ -104,14 +118,16 @@ public struct ModelFormatConfig: Sendable {
         if (lower.contains("opencode go") || lower.contains("openrouter")) && lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // MiniMax (direct/SiliconFlow/Pro) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // Grok (x.ai) — reasoning_content + native tool calls when accessed directly.
@@ -119,68 +135,120 @@ public struct ModelFormatConfig: Sendable {
         if lower.contains("openrouter") && lower.contains("grok") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // Grok (direct/x.ai) — reasoning_content + native tool calls
         if lower.contains("grok") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // Claude / Sonnet (Anthropic via OpenRouter) — no reasoning_content, native tool calls
         if lower.contains("claude") || lower.contains("sonnet") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // Ling-flash — flash variant, no reasoning_content; non-flash Ling has it
         if lower.contains("ling") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         // Ling (SiliconFlow/InclusionAI) — reasoning_content + native tool calls
         if lower.contains("ling") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // MiMo (OpenCode Go) — reasoning_content + native tool calls
         if lower.contains("mimo") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // Nemotron (Nvidia) — reasoning_content + native tool calls (thinking model)
         if lower.contains("nemotron") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // Gemma-4 (thinking model) — reasoning_content + native tool calls
         if lower.contains("gemma-4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
-                requiresReasoningContent: true
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
             )
         }
         // Gemma-2, Gemma-3, Gemma-3n — no reasoning_content, XML tool calls
         if lower.contains("gemma") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
-                requiresReasoningContent: false
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
             )
         }
         return ModelFormatConfig(
             supportsReasoningContent: false,
-            requiresReasoningContent: false
+            requiresReasoningContent: false,
+            contextWindow: contextWindow
         )
+    }
+
+    /// Detect context window size from a model ID.
+    /// Scans for patterns like "32k", "200k", "8k" (number followed by k) and returns the value in tokens.
+    /// Falls back to 32K for known model families, nil for unrecognized models.
+    private static func detectContextWindow(for lowerModelID: String) -> Int? {
+        // Scan for "Nk" pattern (e.g., "32k", "200k", "8k") in the model ID
+        var index = lowerModelID.startIndex
+        while index < lowerModelID.endIndex {
+            let char = lowerModelID[index]
+            if char.isNumber {
+                // Collect consecutive digits
+                var digitsEnd = index
+                while digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd].isNumber {
+                    digitsEnd = lowerModelID.index(after: digitsEnd)
+                }
+                let numberStr = String(lowerModelID[index..<digitsEnd])
+                if digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd] == "k" {
+                    if let value = Int(numberStr) {
+                        // Convention: smaller windows (< 100k) use powers of 2,
+                        // larger windows (>= 100k) use multiples of 1000.
+                        let multiplier = value >= 100 ? 1000 : 1024
+                        return value * multiplier
+                    }
+                }
+                index = digitsEnd
+            } else {
+                index = lowerModelID.index(after: index)
+            }
+        }
+
+        // Known model families — return 32K default when no explicit window is encoded
+        let knownFamilies = [
+            "llama", "gpt", "claude", "sonnet", "glm", "phi", "qwen",
+            "deepseek", "minimax", "kimi", "ling", "mimo", "nemotron",
+            "gemma", "grok", "mistral", "mixtral", "command"
+        ]
+        for family in knownFamilies where lowerModelID.contains(family) {
+            return 32768
+        }
+
+        return nil
     }
 }
