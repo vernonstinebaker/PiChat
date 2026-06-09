@@ -13,7 +13,7 @@ Primary model: Qwen3.6-27B (8-bit) running via MLX on Apple Silicon.
 
 ## Requirements
 
-- macOS 15+ / iOS 18+
+- macOS 15+
 - Xcode 16+
 - A running [mlx-lm](https://github.com/ml-explore/mlx-examples) server with OpenAI-compatible API
 

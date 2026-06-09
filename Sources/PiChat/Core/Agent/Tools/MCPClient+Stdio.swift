@@ -1,192 +1,190 @@
 import Foundation
 
-#if os(macOS)
-    extension MCPClient {
-        func startStdioProcess(
-            command: String,
-            arguments: [String],
-            environment: [String: String]?
-        ) throws {
-            let process = Process()
-            let commandParts = arguments.isEmpty ? Self.splitLegacyCommandLine(command) : [command]
-            guard let executable = commandParts.first, !executable.isEmpty else {
-                throw MCPClientError.processError("Missing MCP stdio command")
-            }
-
-            let resolvedArguments = arguments.isEmpty ? Array(commandParts.dropFirst()) : arguments
-            let expandedCommand = NSString(string: executable).expandingTildeInPath
-            process.executableURL = URL(fileURLWithPath: expandedCommand)
-            process.arguments = resolvedArguments
-            if let environment, !environment.isEmpty {
-                process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
-            }
-
-            let stdin = Pipe()
-            let stdout = Pipe()
-            let stderr = Pipe()
-            process.standardInput = stdin
-            process.standardOutput = stdout
-            process.standardError = stderr
-
-            try process.run()
-            stdioProcess = process
-            stdioInput = stdin
-            stdioOutput = stdout
-            stdioError = stderr
-            stdioBuffer.removeAll(keepingCapacity: true)
-            cachedStdioErrorText = ""
-            didDrainStdioError = false
+extension MCPClient {
+    func startStdioProcess(
+        command: String,
+        arguments: [String],
+        environment: [String: String]?
+    ) throws {
+        let process = Process()
+        let commandParts = arguments.isEmpty ? Self.splitLegacyCommandLine(command) : [command]
+        guard let executable = commandParts.first, !executable.isEmpty else {
+            throw MCPClientError.processError("Missing MCP stdio command")
         }
 
-        func sendStdioRPC(method: String, params: JSONValue, id: Int) throws -> JSONValue {
-            let body: JSONValue = .object([
-                "jsonrpc": .string("2.0"),
-                "id": .int(id),
-                "method": .string(method),
-                "params": params
-            ])
-            try writeStdioMessage(body)
-            return try readStdioLine()
+        let resolvedArguments = arguments.isEmpty ? Array(commandParts.dropFirst()) : arguments
+        let expandedCommand = NSString(string: executable).expandingTildeInPath
+        process.executableURL = URL(fileURLWithPath: expandedCommand)
+        process.arguments = resolvedArguments
+        if let environment, !environment.isEmpty {
+            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
         }
 
-        func sendStdioNotification(method: String) throws {
-            let body: JSONValue = .object([
-                "jsonrpc": .string("2.0"),
-                "method": .string(method)
-            ])
-            try writeStdioMessage(body)
+        let stdin = Pipe()
+        let stdout = Pipe()
+        let stderr = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        process.standardError = stderr
+
+        try process.run()
+        stdioProcess = process
+        stdioInput = stdin
+        stdioOutput = stdout
+        stdioError = stderr
+        stdioBuffer.removeAll(keepingCapacity: true)
+        cachedStdioErrorText = ""
+        didDrainStdioError = false
+    }
+
+    func sendStdioRPC(method: String, params: JSONValue, id: Int) throws -> JSONValue {
+        let body: JSONValue = .object([
+            "jsonrpc": .string("2.0"),
+            "id": .int(id),
+            "method": .string(method),
+            "params": params
+        ])
+        try writeStdioMessage(body)
+        return try readStdioLine()
+    }
+
+    func sendStdioNotification(method: String) throws {
+        let body: JSONValue = .object([
+            "jsonrpc": .string("2.0"),
+            "method": .string(method)
+        ])
+        try writeStdioMessage(body)
+    }
+
+    func writeStdioMessage(_ body: JSONValue) throws {
+        var line = try JSONEncoder().encode(body)
+        line.append(UInt8(ascii: "\n"))
+        do {
+            try stdioInput?.fileHandleForWriting.write(contentsOf: line)
+        } catch {
+            throw makeStdioFailure(fallback: error)
+        }
+    }
+
+    func readStdioLine() throws -> JSONValue {
+        guard let handle = stdioOutput?.fileHandleForReading else {
+            throw MCPClientError.invalidResponse
         }
 
-        func writeStdioMessage(_ body: JSONValue) throws {
-            var line = try JSONEncoder().encode(body)
-            line.append(UInt8(ascii: "\n"))
-            do {
-                try stdioInput?.fileHandleForWriting.write(contentsOf: line)
-            } catch {
-                throw makeStdioFailure(fallback: error)
-            }
-        }
+        while true {
+            if let newlineRange = stdioBuffer.range(of: Data([UInt8(ascii: "\n")])) {
+                let lineData = Data(stdioBuffer[..<newlineRange.lowerBound])
+                stdioBuffer.removeSubrange(..<newlineRange.upperBound)
 
-        func readStdioLine() throws -> JSONValue {
-            guard let handle = stdioOutput?.fileHandleForReading else {
-                throw MCPClientError.invalidResponse
-            }
-
-            while true {
-                if let newlineRange = stdioBuffer.range(of: Data([UInt8(ascii: "\n")])) {
-                    let lineData = Data(stdioBuffer[..<newlineRange.lowerBound])
-                    stdioBuffer.removeSubrange(..<newlineRange.upperBound)
-
-                    if lineData.isEmpty {
-                        continue
-                    }
-
-                    guard let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: lineData) else {
-                        continue
-                    }
-                    if decoded.id == nil {
-                        continue
-                    }
-                    if let error = decoded.error {
-                        throw MCPClientError.rpcError(error.code, error.message)
-                    }
-                    return decoded.result ?? .null
+                if lineData.isEmpty {
+                    continue
                 }
 
-                let chunk = handle.availableData
-                if chunk.isEmpty {
-                    if let process = stdioProcess, process.isRunning {
-                        process.waitUntilExit()
-                    }
-                    throw makeStdioFailure()
+                guard let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: lineData) else {
+                    continue
                 }
-                stdioBuffer.append(chunk)
+                if decoded.id == nil {
+                    continue
+                }
+                if let error = decoded.error {
+                    throw MCPClientError.rpcError(error.code, error.message)
+                }
+                return decoded.result ?? .null
             }
+
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                if let process = stdioProcess, process.isRunning {
+                    process.waitUntilExit()
+                }
+                throw makeStdioFailure()
+            }
+            stdioBuffer.append(chunk)
+        }
+    }
+
+    func makeStdioFailure(fallback: Error? = nil) -> Error {
+        let stderrText = drainStdioErrorText()
+        if !stderrText.isEmpty {
+            return MCPClientError.processError(stderrText)
         }
 
-        func makeStdioFailure(fallback: Error? = nil) -> Error {
-            let stderrText = drainStdioErrorText()
-            if !stderrText.isEmpty {
-                return MCPClientError.processError(stderrText)
-            }
-
-            if let process = stdioProcess, !process.isRunning {
-                return MCPClientError.processError("MCP process exited with status \(process.terminationStatus)")
-            }
-
-            return fallback ?? MCPClientError.invalidResponse
+        if let process = stdioProcess, !process.isRunning {
+            return MCPClientError.processError("MCP process exited with status \(process.terminationStatus)")
         }
 
-        func drainStdioErrorText() -> String {
-            if didDrainStdioError {
-                return cachedStdioErrorText
-            }
+        return fallback ?? MCPClientError.invalidResponse
+    }
 
-            didDrainStdioError = true
-
-            guard
-                let process = stdioProcess,
-                !process.isRunning,
-                let handle = stdioError?.fileHandleForReading else
-            {
-                return cachedStdioErrorText
-            }
-
-            let data = handle.readDataToEndOfFile()
-            cachedStdioErrorText = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    func drainStdioErrorText() -> String {
+        if didDrainStdioError {
             return cachedStdioErrorText
         }
 
-        static func splitLegacyCommandLine(_ input: String) -> [String] {
-            var parts: [String] = []
-            var current = ""
-            var quote: Character?
-            var escaping = false
+        didDrainStdioError = true
 
-            for character in input {
-                if escaping {
-                    current.append(character)
-                    escaping = false
-                    continue
-                }
-
-                if character == "\\" {
-                    escaping = true
-                    continue
-                }
-
-                if let activeQuote = quote {
-                    if character == activeQuote {
-                        quote = nil
-                    } else {
-                        current.append(character)
-                    }
-                    continue
-                }
-
-                switch character {
-                case "\"", "'":
-                    quote = character
-                case " ", "\t", "\n":
-                    finishLegacyCommandToken(&current, into: &parts)
-                default:
-                    current.append(character)
-                }
-            }
-
-            if escaping {
-                current.append("\\")
-            }
-
-            finishLegacyCommandToken(&current, into: &parts)
-            return parts
+        guard
+            let process = stdioProcess,
+            !process.isRunning,
+            let handle = stdioError?.fileHandleForReading else
+        {
+            return cachedStdioErrorText
         }
 
-        static func finishLegacyCommandToken(_ current: inout String, into parts: inout [String]) {
-            guard !current.isEmpty else { return }
-            parts.append(current)
-            current.removeAll(keepingCapacity: true)
-        }
+        let data = handle.readDataToEndOfFile()
+        cachedStdioErrorText = String(data: data, encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return cachedStdioErrorText
     }
-#endif
+
+    static func splitLegacyCommandLine(_ input: String) -> [String] {
+        var parts: [String] = []
+        var current = ""
+        var quote: Character?
+        var escaping = false
+
+        for character in input {
+            if escaping {
+                current.append(character)
+                escaping = false
+                continue
+            }
+
+            if character == "\\" {
+                escaping = true
+                continue
+            }
+
+            if let activeQuote = quote {
+                if character == activeQuote {
+                    quote = nil
+                } else {
+                    current.append(character)
+                }
+                continue
+            }
+
+            switch character {
+            case "\"", "'":
+                quote = character
+            case " ", "\t", "\n":
+                finishLegacyCommandToken(&current, into: &parts)
+            default:
+                current.append(character)
+            }
+        }
+
+        if escaping {
+            current.append("\\")
+        }
+
+        finishLegacyCommandToken(&current, into: &parts)
+        return parts
+    }
+
+    static func finishLegacyCommandToken(_ current: inout String, into parts: inout [String]) {
+        guard !current.isEmpty else { return }
+        parts.append(current)
+        current.removeAll(keepingCapacity: true)
+    }
+}

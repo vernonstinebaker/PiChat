@@ -36,23 +36,18 @@ struct ProviderModelsView: View {
     }
 
     var body: some View {
-        #if os(macOS)
-            NavigationStack {
-                content
-                    .navigationTitle(profile.name)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") {
-                                dismiss()
-                            }
-                        }
-                    }
-                    .frame(width: 480, height: 400)
-            }
-        #else
+        NavigationStack {
             content
                 .navigationTitle(profile.name)
-        #endif
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") {
+                            dismiss()
+                        }
+                    }
+                }
+                .frame(width: 480, height: 400)
+        }
     }
 
     private var content: some View {
@@ -177,12 +172,8 @@ private struct ModelIDRow: View {
             Button("Use This Model") { onSelect() }
             Divider()
             Button("Copy ID") {
-                #if os(macOS)
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(modelID, forType: .string)
-                #else
-                    UIPasteboard.general.string = modelID
-                #endif
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(modelID, forType: .string)
             }
         }
         .accessibilityIdentifier("provider.models.row.\(modelID)")

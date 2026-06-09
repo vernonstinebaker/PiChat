@@ -37,9 +37,7 @@ public struct MCPToolInfo: Sendable, Equatable {
 public actor MCPClient {
     enum Transport {
         case http(URL, headers: [String: String])
-        #if os(macOS)
-            case stdio(command: String, arguments: [String], environment: [String: String]?)
-        #endif
+        case stdio(command: String, arguments: [String], environment: [String: String]?)
     }
 
     let transport: Transport
@@ -50,41 +48,35 @@ public actor MCPClient {
     private var cachedTools: [MCPToolInfo] = []
     var httpSessionID: String?
 
-    #if os(macOS)
-        var stdioProcess: Process?
-        var stdioInput: Pipe?
-        var stdioOutput: Pipe?
-        var stdioError: Pipe?
-        var stdioBuffer = Data()
-        var cachedStdioErrorText = ""
-        var didDrainStdioError = false
-    #endif
+    var stdioProcess: Process?
+    var stdioInput: Pipe?
+    var stdioOutput: Pipe?
+    var stdioError: Pipe?
+    var stdioBuffer = Data()
+    var cachedStdioErrorText = ""
+    var didDrainStdioError = false
 
     public init(url: URL, headers: [String: String] = [:], session: URLSession = .shared) {
         transport = .http(url, headers: headers)
         self.session = session
     }
 
-    #if os(macOS)
-        public init(
-            command: String,
-            arguments: [String] = [],
-            environment: [String: String] = [:],
-            session: URLSession = .shared
-        ) {
-            transport = .stdio(
-                command: command,
-                arguments: arguments,
-                environment: environment.isEmpty ? nil : environment
-            )
-            self.session = session
-        }
-    #endif
+    public init(
+        command: String,
+        arguments: [String] = [],
+        environment: [String: String] = [:],
+        session: URLSession = .shared
+    ) {
+        transport = .stdio(
+            command: command,
+            arguments: arguments,
+            environment: environment.isEmpty ? nil : environment
+        )
+        self.session = session
+    }
 
     deinit {
-        #if os(macOS)
-            stdioProcess?.terminate()
-        #endif
+        stdioProcess?.terminate()
     }
 
     /// Initializes the MCP connection and returns the server's tool list.
@@ -118,10 +110,8 @@ public actor MCPClient {
         switch transport {
         case .http:
             break
-        #if os(macOS)
-            case .stdio:
-                try sendStdioNotification(method: "notifications/initialized")
-        #endif
+        case .stdio:
+            try sendStdioNotification(method: "notifications/initialized")
         }
 
         let result = try await rpc(method: "tools/list", params: .object([:]))
@@ -149,18 +139,13 @@ public actor MCPClient {
         switch transport {
         case let .http(url, headers):
             return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
-        #if os(macOS)
-            case let .stdio(command, arguments, environment):
-                if stdioProcess == nil {
-                    try startStdioProcess(command: command, arguments: arguments, environment: environment)
-                }
-                return try sendStdioRPC(method: method, params: params, id: id)
-        #endif
+        case let .stdio(command, arguments, environment):
+            if stdioProcess == nil {
+                try startStdioProcess(command: command, arguments: arguments, environment: environment)
+            }
+            return try sendStdioRPC(method: method, params: params, id: id)
         }
     }
-
-    #if os(macOS)
-    #endif
 
     private func textContent(from value: JSONValue) -> String {
         guard case let .object(obj) = value else { return jsonString(value) }

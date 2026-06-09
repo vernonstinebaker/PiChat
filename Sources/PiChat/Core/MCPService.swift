@@ -78,17 +78,13 @@ public final class MCPService {
             guard let urlString = server.url, let url = URL(string: urlString) else { return nil }
             return MCPClient(url: url, headers: server.headers, session: session)
         case .stdio:
-            #if os(macOS)
-                guard let command = server.command, !command.isEmpty else { return nil }
-                return MCPClient(
-                    command: command,
-                    arguments: server.arguments,
-                    environment: server.environment,
-                    session: session
-                )
-            #else
-                return nil
-            #endif
+            guard let command = server.command, !command.isEmpty else { return nil }
+            return MCPClient(
+                command: command,
+                arguments: server.arguments,
+                environment: server.environment,
+                session: session
+            )
         }
     }
 

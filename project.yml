@@ -116,13 +116,14 @@ targets:
         CODE_SIGN_IDENTITY: "-"
 
 schemes:
-  PIChat:
+  PIChatApp:
     build:
       targets:
         PIChatApp: all
         PIChatUnitTests: all
     run:
       config: Debug
+      executable: PIChatApp
     test:
       config: Debug
       targets:
