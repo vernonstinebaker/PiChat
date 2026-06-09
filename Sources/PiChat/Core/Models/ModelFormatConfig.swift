@@ -179,7 +179,16 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
-        // Nemotron (Nvidia) — reasoning_content + native tool calls (thinking model)
+        // Nemotron (Nvidia) — reasoning model, but OpenRouter does not pass
+        // include_reasoning so reasoning_content is not returned via that route.
+        // Local MLX Nemotron models emit reasoning via .thinking blocks.
+        if lower.contains("openrouter"), lower.contains("nemotron") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
+            )
+        }
         if lower.contains("nemotron") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
