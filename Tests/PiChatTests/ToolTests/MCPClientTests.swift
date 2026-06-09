@@ -379,6 +379,86 @@ struct MCPToolInfoParseTests {
             #expect(tools.count == 1)
             #expect(tools.first?.name == "ping")
         }
+
+        @Test func isProcessTerminatedDetectsDeadProcess() async throws {
+            let scriptURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mcp-resilient-\(UUID().uuidString).rb")
+            let script = [
+                "#!/usr/bin/env ruby",
+                "require 'json'",
+                "$stdout.sync = true",
+                "STDIN.each_line do |line|",
+                "  message = JSON.parse(line)",
+                "  case message['method']",
+                "  when 'initialize'",
+                "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'protocolVersion' => '2024-11-05', 'capabilities' => { 'tools' => {} }, 'serverInfo' => { 'name' => 'resilient', 'version' => '1.0.0' } } })",
+                "  when 'notifications/initialized'",
+                "    next",
+                "  when 'tools/list'",
+                "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'tools' => [{ 'name' => 'ping', 'description' => 'Ping', 'inputSchema' => { 'type' => 'object' } }] } })",
+                "  end",
+                "end"
+            ].joined(separator: "\n")
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: scriptURL) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+            let client = MCPClient(command: scriptURL.path)
+            _ = try await client.fetchTools()
+            #expect(await client.isProcessTerminated == false)
+
+            await client.stdioProcess?.terminate()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            #expect(await client.isProcessTerminated == true)
+        }
+
+        @Test func autoReconnectRestartsTerminatedProcess() async throws {
+            let counterFile = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mcp-counter-\(UUID().uuidString).txt")
+            let scriptURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mcp-reconnect-\(UUID().uuidString).rb")
+            let script = [
+                "#!/usr/bin/env ruby",
+                "require 'json'",
+                "$stdout.sync = true",
+                "counter_file = '\(counterFile.path)'",
+                "counter = File.exist?(counter_file) ? File.read(counter_file).to_i : 0",
+                "File.write(counter_file, (counter + 1).to_s)",
+                "STDIN.each_line do |line|",
+                "  message = JSON.parse(line)",
+                "  case message['method']",
+                "  when 'initialize'",
+                "    res = { 'jsonrpc' => '2.0', 'id' => message['id'] }",
+                "    res['result'] = { 'protocolVersion' => '2024-11-05', 'capabilities' => {} }",
+                "    res['result']['serverInfo'] = { 'name' => 'reconnect', 'version' => '1.0.0' }",
+                "    puts JSON.dump(res)",
+                "  when 'notifications/initialized'",
+                "    next",
+                "  when 'tools/list'",
+                "    if counter == 0",
+                "      exit 1",
+                "    else",
+                "      res = { 'jsonrpc' => '2.0', 'id' => message['id'] }",
+                "      res['result'] = { 'tools' => [{ 'name' => 'pong', 'description' => 'Pong' }] }",
+                "      res['result']['tools'].first['inputSchema'] = { 'type' => 'object' }",
+                "      puts JSON.dump(res)",
+                "    end",
+                "  end",
+                "end"
+            ].joined(separator: "\n")
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            defer {
+                try? FileManager.default.removeItem(at: scriptURL)
+                try? FileManager.default.removeItem(at: counterFile)
+            }
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+            let client = MCPClient(command: scriptURL.path)
+            await client.setReconnectDelay(0.1)
+            let tools = try await client.fetchTools()
+            #expect(tools.count == 1)
+            #expect(tools.first?.name == "pong")
+        }
     }
 }
 
