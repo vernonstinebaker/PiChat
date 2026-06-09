@@ -43,8 +43,8 @@ public actor MCPClient {
     let transport: Transport
     let session: URLSession
     let httpRequestTimeout: TimeInterval = 15
-    private var idCounter = 0
-    private var isInitialized = false
+    var idCounter = 0
+    var isInitialized = false
     private var cachedTools: [MCPToolInfo] = []
     var httpSessionID: String?
 
@@ -55,6 +55,17 @@ public actor MCPClient {
     var stdioBuffer = Data()
     var cachedStdioErrorText = ""
     var didDrainStdioError = false
+    var maxReconnectAttempts = 3
+    var reconnectDelay: TimeInterval = 1.0
+
+    public var isProcessTerminated: Bool {
+        guard let process = stdioProcess else { return true }
+        return !process.isRunning
+    }
+
+    public func setReconnectDelay(_ delay: TimeInterval) {
+        reconnectDelay = delay
+    }
 
     public init(url: URL, headers: [String: String] = [:], session: URLSession = .shared) {
         transport = .http(url, headers: headers)
@@ -140,10 +151,24 @@ public actor MCPClient {
         case let .http(url, headers):
             return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
         case let .stdio(command, arguments, environment):
-            if stdioProcess == nil {
-                try startStdioProcess(command: command, arguments: arguments, environment: environment)
+            var lastError: Error?
+            for attempt in 0..<maxReconnectAttempts {
+                if stdioProcess == nil || isProcessTerminated {
+                    if attempt > 0 {
+                        try await Task.sleep(nanoseconds: UInt64(reconnectDelay * 1_000_000_000))
+                    }
+                    try restartStdioProcess(command: command, arguments: arguments, environment: environment)
+                }
+                do {
+                    return try sendStdioRPC(method: method, params: params, id: id)
+                } catch {
+                    lastError = error
+                    if !isProcessTerminated {
+                        throw error
+                    }
+                }
             }
-            return try sendStdioRPC(method: method, params: params, id: id)
+            throw lastError ?? MCPClientError.invalidResponse
         }
     }
 

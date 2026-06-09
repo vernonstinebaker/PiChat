@@ -1,6 +1,24 @@
 import Foundation
 
 extension MCPClient {
+    func restartStdioProcess(
+        command: String,
+        arguments: [String],
+        environment: [String: String]?
+    ) throws {
+        stdioProcess?.terminate()
+        stdioProcess = nil
+        stdioInput = nil
+        stdioOutput = nil
+        stdioError = nil
+        stdioBuffer.removeAll(keepingCapacity: true)
+        cachedStdioErrorText = ""
+        didDrainStdioError = false
+        isInitialized = false
+        idCounter = 0
+        try startStdioProcess(command: command, arguments: arguments, environment: environment)
+    }
+
     func startStdioProcess(
         command: String,
         arguments: [String],
