@@ -1,5 +1,24 @@
 import Foundation
 
+private struct ToolCallJSON: Decodable {
+    let tool: String
+    let arguments: [String: String]
+
+    enum CodingKeys: String, CodingKey {
+        case tool, name, arguments
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let t = try? container.decode(String.self, forKey: .tool) {
+            self.tool = t
+        } else {
+            self.tool = try container.decode(String.self, forKey: .name)
+        }
+        self.arguments = (try? container.decode([String: String].self, forKey: .arguments)) ?? [:]
+    }
+}
+
 public enum ToolCallParser {
     public static func extract(from text: String) -> [ToolCall] {
         var calls: [ToolCall] = []
@@ -171,5 +190,43 @@ public enum ToolCallParser {
             return true
         }
         return false
+    }
+
+    // MARK: - Structured parsing
+
+    public struct ParsedToolCall: Sendable {
+        public let toolName: String
+        public let arguments: [String: String]
+    }
+
+    public static func parse(_ input: String) -> ParsedToolCall? {
+        // Try JSON first
+        if let data = input.data(using: .utf8),
+           let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data) {
+            return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
+        }
+        // Fallback to XML parsing
+        return parseXML(input)
+    }
+
+    private static func parseXML(_ input: String) -> ParsedToolCall? {
+        let patterns = [
+            ("<tool>", "</tool>"),
+            ("<tool_call>", "</tool_call>"),
+            ("<|function_call|>", "<|/function_call|>")
+        ]
+        for (open, close) in patterns {
+            guard
+                let start = input.range(of: open),
+                let end = input.range(of: close, range: start.upperBound ..< input.endIndex)
+            else { continue }
+            let jsonStr = String(input[start.upperBound ..< end.lowerBound])
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if let data = jsonStr.data(using: .utf8),
+               let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data) {
+                return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
+            }
+        }
+        return nil
     }
 }
