@@ -201,9 +201,16 @@ public actor Agent {
             var isInverted = false
             var textChunksBeforeThinking = 0
             let assistantMessageID = assistantMessage.id
+            let clock = ContinuousClock()
+            var lastEmitTime: ContinuousClock.Instant?
 
             func emitAssistantUpdate() {
                 guard !assistantMessage.content.isEmpty else { return }
+                let now = clock.now
+                if let last = lastEmitTime, now - last < config.streamingBatchInterval {
+                    return
+                }
+                lastEmitTime = now
                 if emittedAssistantStart {
                     continuation.yield(.messageUpdate(assistantMessage))
                 } else {
