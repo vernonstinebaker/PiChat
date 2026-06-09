@@ -180,6 +180,29 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
+    func nemotronModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "lmstudio-community/NVIDIA-Nemotron-3-Nano-30B-A3B-MLX-4bit")
+        #expect(format.supportsReasoningContent, "Nemotron emits reasoning_content")
+        #expect(format.requiresReasoningContent, "Nemotron requires include_reasoning: true")
+    }
+
+    @Test @MainActor
+    func nemotronRemoteViaOpenRouterDoesNotRequireReasoningContent() {
+        // OpenRouter does not pass include_reasoning to upstream, so Nemotron
+        // via OpenRouter returns no reasoning_content — treat as standard model.
+        let format = ModelFormatConfig.detect(for: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b")
+        #expect(!format.supportsReasoningContent, "Nemotron via OpenRouter has no reasoning_content channel")
+        #expect(!format.requiresReasoningContent, "Nemotron via OpenRouter must not receive include_reasoning")
+    }
+
+    @Test @MainActor
+    func nemotronLocalModelSupportsAndRequiresReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "lmstudio-community/NVIDIA-Nemotron-3-Nano-30B-A3B-MLX-4bit")
+        #expect(format.supportsReasoningContent, "Local Nemotron emits reasoning_content via .thinking blocks")
+        #expect(format.requiresReasoningContent, "Local Nemotron requires include_reasoning: true")
+    }
+
+    @Test @MainActor
     func unknownModelDefaultsToNoReasoningContent() {
         let format = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
         #expect(!format.supportsReasoningContent, "Unknown model should default to no reasoning_content support")

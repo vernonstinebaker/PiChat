@@ -42,6 +42,8 @@ private let requestedCatalogModelCases: [RequestedModelCase] = [
     .init(modelID: "SiliconFlow/inclusionAI/Ling-flash-2.0", category: "Chinese"),
     .init(modelID: "SiliconFlow/Pro/moonshotai/Kimi-K2.6", category: "Chinese"),
     .init(modelID: "OpenCode Go/mimo-v2.5-pro", category: "Chinese"),
+    // NVIDIA
+    .init(modelID: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b", category: "NVIDIA"),
 ]
 
 // MARK: — Local model prefixes (all MLX / lmstudio / prism models on the local machine)
