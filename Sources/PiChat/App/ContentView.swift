@@ -3,9 +3,6 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppState.self) private var appState
-    #if !os(macOS)
-        @State private var showSettings = false
-    #endif
 
     var body: some View {
         NavigationSplitView {
@@ -16,23 +13,8 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 400, ideal: 650)
         }
         .navigationSplitViewStyle(.prominentDetail)
-        #if !os(macOS)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                }
-            }
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-                    .frame(minWidth: 720, minHeight: 620)
-            }
-        #endif
-            .onChange(of: appState.sessionService.selectedSession?.id) { _, _ in
-                appState.autoTitleIfNeeded()
-            }
+        .onChange(of: appState.sessionService.selectedSession?.id) { _, _ in
+            appState.autoTitleIfNeeded()
+        }
     }
 }

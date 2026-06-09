@@ -3,7 +3,7 @@
 ## Project identity
 - Repo: `vds/PiChat` on `orangepi:3000`
 - Bundle ID prefix: `plus.agility`
-- Swift 6, macOS 26 / iOS 18 deployment target
+- Swift 6, macOS 26 deployment target
 - DEVELOPMENT_TEAM: `5UA94R9MZH`
 
 ## Philosophy
@@ -19,7 +19,7 @@ Trust the model — narrow tool surface, no hand-holding validation.
 - Minimal comments — code should be self-documenting
 
 ## Architecture rules
-1. **PIChat framework has zero SwiftUI/UIKit imports** — pure Foundation + Swift Concurrency
+1. **PIChat framework has zero SwiftUI imports** — pure Foundation + Swift Concurrency
 2. **PIChatApp target** wraps the framework with SwiftUI views; depends on PIChat framework
 3. **`Provider` protocol is the central seam** — never pass concrete providers into views
 4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`; `OpenAICompatibleProvider` is the legacy chat-probe path (still used in integration tests)

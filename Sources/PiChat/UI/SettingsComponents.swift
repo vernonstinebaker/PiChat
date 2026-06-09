@@ -1,10 +1,6 @@
+import AppKit
 import PIChat
 import SwiftUI
-#if os(macOS)
-    import AppKit
-#else
-    import UIKit
-#endif
 
 // MARK: - Provider Card
 
@@ -386,16 +382,10 @@ struct SettingsBadge: View {
 func applyColorScheme(_ scheme: String) {
     switch scheme {
     case "light":
-        #if os(macOS)
-            NSApp.appearance = NSAppearance(named: .aqua)
-        #endif
+        NSApp.appearance = NSAppearance(named: .aqua)
     case "dark":
-        #if os(macOS)
-            NSApp.appearance = NSAppearance(named: .darkAqua)
-        #endif
+        NSApp.appearance = NSAppearance(named: .darkAqua)
     default:
-        #if os(macOS)
-            NSApp.appearance = nil
-        #endif
+        NSApp.appearance = nil
     }
 }

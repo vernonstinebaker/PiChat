@@ -116,9 +116,7 @@ struct ProviderEditorSheet: View {
                 }
             }
         }
-        #if os(macOS)
         .frame(width: 480)
-        #endif
     }
 
     private func saveWithValidation() async {
@@ -468,9 +466,7 @@ struct MCPEditorSheet: View {
                 }
             }
         }
-        #if os(macOS)
         .frame(width: 480)
-        #endif
     }
 
     private func buildServer() -> MCPServer {

@@ -1,10 +1,6 @@
+import AppKit
 import PIChat
 import SwiftUI
-#if os(macOS)
-    import AppKit
-#else
-    import UIKit
-#endif
 
 private enum SettingsPane: String, CaseIterable, Identifiable {
     case dashboard = "Dashboard"
@@ -52,10 +48,8 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss // periphery:ignore
 
-    #if os(macOS)
-        @State private var selectedPane: SettingsPane? = .providers
-        @State private var selectedProviderForModels: ProviderProfile?
-    #endif
+    @State private var selectedPane: SettingsPane? = .providers
+    @State private var selectedProviderForModels: ProviderProfile?
     @State private var requestTimeout: Double = 60.0
     @State private var colorScheme: String = "system"
     @State private var pathEntries: [String] = []
@@ -63,111 +57,49 @@ struct SettingsView: View {
     @State private var mcpEditor: MCPServer?
 
     var body: some View {
-        #if os(macOS)
-            NavigationSplitView {
-                List(SettingsPane.allCases, id: \.self, selection: $selectedPane) { pane in
-                    Label(pane.rawValue, systemImage: pane.icon)
-                        .accessibilityIdentifier("settings.sidebar.\(pane.rawValue.lowercased())")
-                }
-                .listStyle(.sidebar)
-                .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
-            } detail: {
-                paneContent(for: selectedPane ?? .providers)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        NavigationSplitView {
+            List(SettingsPane.allCases, id: \.self, selection: $selectedPane) { pane in
+                Label(pane.rawValue, systemImage: pane.icon)
+                    .accessibilityIdentifier("settings.sidebar.\(pane.rawValue.lowercased())")
             }
-            .navigationSplitViewStyle(.balanced)
-            .frame(minWidth: 660, idealWidth: 720, minHeight: 560, idealHeight: 620)
-            .accessibilityIdentifier("settings.root")
-            .sheet(item: $providerEditor) { editor in
-                ProviderEditorSheet(
-                    editing: editor.profile,
-                    initialAuthToken: editor.authToken,
-                    onSave: { profile, token in
-                        appState.saveProviderProfile(profile, authToken: token)
-                        providerEditor = nil
-                    },
-                    onCancel: {
-                        providerEditor = nil
-                    }
-                )
-                .environment(appState)
-            }
-            .sheet(item: $mcpEditor) { server in
-                MCPEditorSheet(server: server) { saved in
-                    appState.saveMCPServer(saved)
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 140, ideal: 160, max: 200)
+        } detail: {
+            paneContent(for: selectedPane ?? .providers)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: 660, idealWidth: 720, minHeight: 560, idealHeight: 620)
+        .accessibilityIdentifier("settings.root")
+        .sheet(item: $providerEditor) { editor in
+            ProviderEditorSheet(
+                editing: editor.profile,
+                initialAuthToken: editor.authToken,
+                onSave: { profile, token in
+                    appState.saveProviderProfile(profile, authToken: token)
+                    providerEditor = nil
+                },
+                onCancel: {
+                    providerEditor = nil
                 }
-                .environment(appState)
+            )
+            .environment(appState)
+        }
+        .sheet(item: $mcpEditor) { server in
+            MCPEditorSheet(server: server) { saved in
+                appState.saveMCPServer(saved)
             }
-            .sheet(item: $selectedProviderForModels) { profile in
-                ProviderModelsView(
-                    profile: profile,
-                    authToken: appState.authToken(for: profile.id)
-                )
-                .environment(appState)
-            }
-            .onAppear { loadFromAppState() }
-            .onDisappear { applySettings() }
-        #else
-            NavigationStack {
-                List {
-                    ForEach(SettingsPane.allCases) { pane in
-                        NavigationLink(value: pane) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Label(pane.rawValue, systemImage: pane.icon)
-                                Text(pane.description)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(.vertical, 4)
-                        }
-                    }
-                }
-                .navigationTitle("Settings")
-                .navigationBarTitleDisplayMode(.inline)
-                .navigationDestination(for: SettingsPane.self) { pane in
-                    paneContent(for: pane)
-                        .navigationTitle(pane.rawValue)
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-                .navigationDestination(for: ProviderProfile.self) { profile in
-                    ProviderModelsView(
-                        profile: profile,
-                        authToken: appState.authToken(for: profile.id)
-                    )
-                    .environment(appState)
-                }
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") {
-                            applySettings()
-                            dismiss()
-                        }
-                    }
-                }
-            }
-            .accessibilityIdentifier("settings.root")
-            .sheet(item: $providerEditor) { editor in
-                ProviderEditorSheet(
-                    editing: editor.profile,
-                    initialAuthToken: editor.authToken,
-                    onSave: { profile, token in
-                        appState.saveProviderProfile(profile, authToken: token)
-                        providerEditor = nil
-                    },
-                    onCancel: {
-                        providerEditor = nil
-                    }
-                )
-                .environment(appState)
-            }
-            .sheet(item: $mcpEditor) { server in
-                MCPEditorSheet(server: server) { saved in
-                    appState.saveMCPServer(saved)
-                }
-                .environment(appState)
-            }
-            .onAppear { loadFromAppState() }
-        #endif
+            .environment(appState)
+        }
+        .sheet(item: $selectedProviderForModels) { profile in
+            ProviderModelsView(
+                profile: profile,
+                authToken: appState.authToken(for: profile.id)
+            )
+            .environment(appState)
+        }
+        .onAppear { loadFromAppState() }
+        .onDisappear { applySettings() }
     }
 
     private func paneContent(for pane: SettingsPane) -> some View {
@@ -277,81 +209,43 @@ struct SettingsView: View {
                 .padding(.vertical, 12)
             } else {
                 ForEach(appState.providerService.providerProfiles) { profile in
-                    #if os(macOS)
-                        Button {
-                            selectedProviderForModels = profile
-                        } label: {
-                            ProviderCard(
-                                profile: profile,
-                                hasToken: appState.authToken(for: profile.id) != nil,
-                                authToken: appState.authToken(for: profile.id),
-                                modelCount: appState.modelCount(for: profile.id),
-                                onEdit: { editProvider(profile) },
-                                onDelete: {
-                                    if appState.providerService.providerProfiles.count > 1 {
-                                        _ = appState.deleteProviderProfile(profile.id)
-                                    }
-                                }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .onTapGesture(count: 2) { editProvider(profile) }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if appState.providerService.providerProfiles.count > 1 {
-                                Button(role: .destructive) {
-                                    _ = appState.deleteProviderProfile(profile.id)
-                                } label: { Label("Delete", systemImage: "trash") }
-                            }
-                            Button { editProvider(profile) }
-                                label: { Label("Edit", systemImage: "pencil") }
-                                .tint(.blue)
-                        }
-                        .contextMenu {
-                            Button("Edit") { editProvider(profile) }
-                            if appState.providerService.providerProfiles.count > 1 {
-                                Divider()
-                                Button("Delete", role: .destructive) {
+                    Button {
+                        selectedProviderForModels = profile
+                    } label: {
+                        ProviderCard(
+                            profile: profile,
+                            hasToken: appState.authToken(for: profile.id) != nil,
+                            authToken: appState.authToken(for: profile.id),
+                            modelCount: appState.modelCount(for: profile.id),
+                            onEdit: { editProvider(profile) },
+                            onDelete: {
+                                if appState.providerService.providerProfiles.count > 1 {
                                     _ = appState.deleteProviderProfile(profile.id)
                                 }
                             }
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .onTapGesture(count: 2) { editProvider(profile) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        if appState.providerService.providerProfiles.count > 1 {
+                            Button(role: .destructive) {
+                                _ = appState.deleteProviderProfile(profile.id)
+                            } label: { Label("Delete", systemImage: "trash") }
                         }
-                    #else
-                        NavigationLink(value: profile) {
-                            ProviderCard(
-                                profile: profile,
-                                hasToken: appState.authToken(for: profile.id) != nil,
-                                authToken: appState.authToken(for: profile.id),
-                                modelCount: appState.modelCount(for: profile.id),
-                                onEdit: { editProvider(profile) },
-                                onDelete: {
-                                    if appState.providerService.providerProfiles.count > 1 {
-                                        _ = appState.deleteProviderProfile(profile.id)
-                                    }
-                                }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .onTapGesture(count: 2) { editProvider(profile) }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if appState.providerService.providerProfiles.count > 1 {
-                                Button(role: .destructive) {
-                                    _ = appState.deleteProviderProfile(profile.id)
-                                } label: { Label("Delete", systemImage: "trash") }
-                            }
-                            Button { editProvider(profile) }
-                                label: { Label("Edit", systemImage: "pencil") }
-                                .tint(.blue)
-                        }
-                        .contextMenu {
-                            Button("Edit") { editProvider(profile) }
-                            if appState.providerService.providerProfiles.count > 1 {
-                                Divider()
-                                Button("Delete", role: .destructive) {
-                                    _ = appState.deleteProviderProfile(profile.id)
-                                }
+                        Button { editProvider(profile) }
+                            label: { Label("Edit", systemImage: "pencil") }
+                            .tint(.blue)
+                    }
+                    .contextMenu {
+                        Button("Edit") { editProvider(profile) }
+                        if appState.providerService.providerProfiles.count > 1 {
+                            Divider()
+                            Button("Delete", role: .destructive) {
+                                _ = appState.deleteProviderProfile(profile.id)
                             }
                         }
-                    #endif
+                    }
                 }
                 .onMove { appState.moveProviderProfile(from: $0, to: $1) }
             }
@@ -496,11 +390,7 @@ struct SettingsView: View {
     }
 
     private var settingsBackground: Color {
-        #if os(macOS)
-            Color(nsColor: .windowBackgroundColor)
-        #else
-            Color(uiColor: .systemGroupedBackground)
-        #endif
+        Color(nsColor: .windowBackgroundColor)
     }
 
     private func loadFromAppState() {
