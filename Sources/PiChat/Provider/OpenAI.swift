@@ -301,7 +301,7 @@ public final class OpenAIProvider: Provider {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
-        for (key, value) in self.headers {
+        for (key, value) in headers {
             request.setValue(value, forHTTPHeaderField: key)
         }
 

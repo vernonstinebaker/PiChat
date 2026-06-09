@@ -152,7 +152,7 @@ public actor MCPClient {
             return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
         case let .stdio(command, arguments, environment):
             var lastError: Error?
-            for attempt in 0..<maxReconnectAttempts {
+            for attempt in 0 ..< maxReconnectAttempts {
                 if stdioProcess == nil || isProcessTerminated {
                     if attempt > 0 {
                         try await Task.sleep(nanoseconds: UInt64(reconnectDelay * 1_000_000_000))

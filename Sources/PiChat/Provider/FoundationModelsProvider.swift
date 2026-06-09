@@ -1,6 +1,6 @@
 import Foundation
 #if canImport(FoundationModels)
-import FoundationModels
+    import FoundationModels
 #endif
 
 /// Optional provider that wraps Apple's Foundation Models API (on-device LLM).
@@ -12,12 +12,12 @@ public struct FoundationModelsProvider: Provider {
     /// Runtime availability check.
     public static var isAvailable: Bool {
         #if canImport(FoundationModels)
-        if #available(macOS 26.0, *) {
-            return SystemLanguageModel().isAvailable
-        }
-        return false
+            if #available(macOS 26.0, *) {
+                return SystemLanguageModel().isAvailable
+            }
+            return false
         #else
-        return false
+            return false
         #endif
     }
 
@@ -29,26 +29,26 @@ public struct FoundationModelsProvider: Provider {
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             #if canImport(FoundationModels)
-            guard #available(macOS 26.0, *) else {
-                continuation.finish(throwing: ProviderError.apiError("Foundation Models requires macOS 26"))
-                return
-            }
-            let task = Task {
-                let session = LanguageModelSession()
-                let prompt = messages.map { $0.contentText }.joined(separator: "\n")
-                let stream = session.streamResponse(to: prompt)
-                for try await partial in stream {
-                    let text = partial.content
-                    continuation.yield(.textDelta(text))
+                guard #available(macOS 26.0, *) else {
+                    continuation.finish(throwing: ProviderError.apiError("Foundation Models requires macOS 26"))
+                    return
                 }
-                continuation.yield(.done(finishReason: .stop))
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in
-                task.cancel()
-            }
+                let task = Task {
+                    let session = LanguageModelSession()
+                    let prompt = messages.map(\.contentText).joined(separator: "\n")
+                    let stream = session.streamResponse(to: prompt)
+                    for try await partial in stream {
+                        let text = partial.content
+                        continuation.yield(.textDelta(text))
+                    }
+                    continuation.yield(.done(finishReason: .stop))
+                    continuation.finish()
+                }
+                continuation.onTermination = { _ in
+                    task.cancel()
+                }
             #else
-            continuation.finish(throwing: ProviderError.apiError("Foundation Models not available"))
+                continuation.finish(throwing: ProviderError.apiError("Foundation Models not available"))
             #endif
         }
     }

@@ -33,19 +33,17 @@ public func isVisionUnsupportedError(_ message: String) -> Bool {
         "vision not supported",
         "multimodal not supported",
         "not a multimodal model",
-        "image_url",
+        "image_url"
     ]
-    for pattern in patterns {
-        if lower.contains(pattern) {
-            // "image_url" needs a secondary check
-            if pattern == "image_url" {
-                if lower.contains("not supported") || lower.contains("unsupported") {
-                    return true
-                }
-                continue
+    for pattern in patterns where lower.contains(pattern) {
+        // "image_url" needs a secondary check
+        if pattern == "image_url" {
+            if lower.contains("not supported") || lower.contains("unsupported") {
+                return true
             }
-            return true
+            continue
         }
+        return true
     }
     return false
 }

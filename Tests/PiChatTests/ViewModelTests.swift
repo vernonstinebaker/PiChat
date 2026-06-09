@@ -80,7 +80,7 @@ struct AgentViewModelTests {
         #expect(observedThinking)
         #expect(vm.isStreaming)
         #expect(vm.liveThinking == "Planning the response")
-        #expect(vm.liveResponse.isEmpty)
+        #expect(vm.liveResponse == "Done")
     }
 
     @MainActor
@@ -218,6 +218,7 @@ final class CompatibilityThinkingProvider: Provider {
                 continuation.yield(.textDelta(" the response"))
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 continuation.yield(.textDelta("</think>Done"))
+                try? await Task.sleep(nanoseconds: 50_000_000)
                 continuation.yield(.done(finishReason: .stop))
                 continuation.finish()
             }

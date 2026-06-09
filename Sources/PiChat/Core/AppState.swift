@@ -6,6 +6,12 @@ public enum MCPServerHealthState: Sendable, Equatable {
     case unhealthy
 }
 
+private struct SessionFile {
+    let id: UUID
+    let date: Date
+    let url: URL
+}
+
 @MainActor
 @Observable
 public final class AppState {
@@ -513,24 +519,24 @@ extension AppState {
                 at: sessionPersistenceDir(),
                 includingPropertiesForKeys: [.contentModificationDateKey]
             ) else { return }
-        let sessionFiles = manifests.compactMap { url -> (UUID, Date, URL)? in
+        let sessionFiles = manifests.compactMap { url -> SessionFile? in
             guard url.pathExtension == "json" else { return nil }
             let idString = url.deletingPathExtension().lastPathComponent
             guard let id = UUID(uuidString: idString) else { return nil }
             let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            return (id, attrs?.contentModificationDate ?? Date(), url)
-        }.sorted { $0.1 > $1.1 }
+            return SessionFile(id: id, date: attrs?.contentModificationDate ?? Date(), url: url)
+        }.sorted { $0.date > $1.date }
 
         var loaded: [AgentSession] = []
-        for (id, _, url) in sessionFiles {
+        for file in sessionFiles {
             guard
-                let data = try? Data(contentsOf: url),
+                let data = try? Data(contentsOf: file.url),
                 let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else
             {
-                try? FileManager.default.removeItem(at: url)
+                try? FileManager.default.removeItem(at: file.url)
                 continue
             }
-            let session = AgentSession(id: id, title: sessionData.title)
+            let session = AgentSession(id: file.id, title: sessionData.title)
             session.restore(from: sessionData)
             loaded.append(session)
         }

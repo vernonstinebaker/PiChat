@@ -87,10 +87,4 @@ extension AppState {
         rebuilt.projectPath = existing.projectPath
         sessionService.agentViewModels[session.id] = rebuilt
     }
-
-    func rebuildAgentViewModelsForMCPToolChange() {
-        for session in sessionService.sessions {
-            rebuildAgentViewModel(for: session, ifNotStreaming: true)
-        }
-    }
 }

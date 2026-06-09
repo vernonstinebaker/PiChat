@@ -21,7 +21,7 @@ public struct WorkspaceContextBuilder {
 
     public init(
         projectURL: URL,
-        maxTokens: Int = 2_000,
+        maxTokens: Int = 2000,
         fileExtensions: Set<String> = [".swift", ".md", ".txt", ".yml", ".yaml", ".json", ".toml"]
     ) {
         self.projectURL = projectURL
@@ -96,15 +96,13 @@ public struct WorkspaceContextBuilder {
 
         // Prioritize key files
         let keyFiles = ["README.md", "README.txt", "Package.swift", "project.yml", "AGENTS.md"]
-        let sorted = files.sorted { a, b in
+        return files.sorted { a, b in
             let aName = a.lastPathComponent
             let bName = b.lastPathComponent
             let aPriority = keyFiles.firstIndex(of: aName) ?? Int.max
             let bPriority = keyFiles.firstIndex(of: bName) ?? Int.max
             return aPriority < bPriority
         }
-
-        return sorted
     }
 
     private func isGitignored(_ path: String, patterns: [String]) -> Bool {

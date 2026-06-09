@@ -1,18 +1,12 @@
 import Foundation
 
-struct AccumulatedToolCall: Sendable {
+struct AccumulatedToolCall {
     var id: String
     var name: String
     var argumentsJSON: String
-
-    init(id: String, name: String, argumentsJSON: String) {
-        self.id = id
-        self.name = name
-        self.argumentsJSON = argumentsJSON
-    }
 }
 
-struct ToolCallAccumulator: Sendable {
+struct ToolCallAccumulator {
     private var calls: [String: AccumulatedToolCall] = [:]
     private var orderedIds: [String] = []
 

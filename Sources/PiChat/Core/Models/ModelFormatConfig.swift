@@ -156,7 +156,7 @@ public struct ModelFormatConfig: Sendable {
             )
         }
         // Ling-flash — flash variant, no reasoning_content; non-flash Ling has it
-        if lower.contains("ling") && lower.contains("flash") {
+        if lower.contains("ling"), lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
                 requiresReasoningContent: false,
@@ -224,7 +224,7 @@ public struct ModelFormatConfig: Sendable {
                 while digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd].isNumber {
                     digitsEnd = lowerModelID.index(after: digitsEnd)
                 }
-                let numberStr = String(lowerModelID[index..<digitsEnd])
+                let numberStr = String(lowerModelID[index ..< digitsEnd])
                 if digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd] == "k" {
                     if let value = Int(numberStr) {
                         // Convention: smaller windows (< 100k) use powers of 2,
