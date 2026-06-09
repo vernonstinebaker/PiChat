@@ -12,6 +12,7 @@ public final class AgentSession {
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
     public var messages: [ChatMessage] = []
+    public var maxMessages: Int = 1000
 
     public init(id: UUID = UUID(), title: String = "New Session") {
         self.id = id
@@ -22,11 +23,22 @@ public final class AgentSession {
 
     public func appendUserMessage(_ content: String) {
         messages.append(ChatMessage(role: "user", content: content))
+        trimMessagesIfNeeded()
         updatedAt = Date()
     }
 
     public func appendAssistantMessage(_ content: String) {
         messages.append(ChatMessage(role: "assistant", content: content))
+        trimMessagesIfNeeded()
         updatedAt = Date()
+    }
+
+    private func trimMessagesIfNeeded() {
+        guard messages.count > maxMessages else { return }
+        let preserveCount = min(10, maxMessages / 2)
+        let toRemove = messages.count - maxMessages + preserveCount
+        if toRemove > 0 {
+            messages.removeFirst(toRemove)
+        }
     }
 }
