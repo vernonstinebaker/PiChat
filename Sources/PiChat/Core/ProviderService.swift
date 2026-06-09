@@ -39,8 +39,10 @@ public final class ProviderService {
     }
 
     public func deleteProviderProfile(_ providerID: String) {
-        guard providerProfiles.count > 1,
-              let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else {
+        guard
+            providerProfiles.count > 1,
+            let index = providerProfiles.firstIndex(where: { $0.id == providerID }) else
+        {
             return
         }
         providerProfiles.remove(at: index)
@@ -77,8 +79,10 @@ public final class ProviderService {
     }
 
     public func resolvedProviderProfile(for session: AgentSession?) -> ProviderProfile? {
-        if let providerID = session?.selectedProviderID, !providerID.isEmpty,
-           let profile = providerProfiles.first(where: { $0.id == providerID }) {
+        if
+            let providerID = session?.selectedProviderID, !providerID.isEmpty,
+            let profile = providerProfiles.first(where: { $0.id == providerID })
+        {
             return profile
         }
         return currentProviderProfile()
@@ -90,8 +94,10 @@ public final class ProviderService {
             lastUsedProviderProfileID = only
             return only
         }
-        if let lastUsedProviderProfileID,
-           providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID }) {
+        if
+            let lastUsedProviderProfileID,
+            providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
+        {
             selectedProviderProfileID = lastUsedProviderProfileID
             return lastUsedProviderProfileID
         }
@@ -134,8 +140,10 @@ public final class ProviderService {
         if !providerProfiles.contains(where: { $0.id == selectedProviderProfileID }) {
             selectedProviderProfileID = providerProfiles[0].id
         }
-        if let lastUsedProviderProfileID,
-           !providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID }) {
+        if
+            let lastUsedProviderProfileID,
+            !providerProfiles.contains(where: { $0.id == lastUsedProviderProfileID })
+        {
             self.lastUsedProviderProfileID = selectedProviderProfileID
         } else if lastUsedProviderProfileID == nil {
             lastUsedProviderProfileID = selectedProviderProfileID

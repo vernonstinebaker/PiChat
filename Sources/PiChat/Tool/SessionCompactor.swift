@@ -61,7 +61,7 @@ public struct SessionCompactor: Sendable {
         }
 
         let splitIndex = max(result.count, messages.count - preserveRecentCount)
-        let toCompact = messages[result.count..<splitIndex]
+        let toCompact = messages[result.count ..< splitIndex]
         let toPreserve = messages[splitIndex...]
 
         if !toCompact.isEmpty {

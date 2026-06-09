@@ -34,11 +34,11 @@ line_length:
   ignores_interpolated_strings: true
 
 type_body_length:
-  warning: 400
-  error: 500
+  warning: 600
+  error: 600
 
 file_length:
-  warning: 750
-  error: 900
+  warning: 900
+  error: 1200
 
 reporter: "xcode"

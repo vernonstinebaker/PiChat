@@ -149,9 +149,10 @@ public actor Agent {
                 triggerFraction: config.compactionTriggerFraction,
                 fallbackThreshold: config.compactionTokenThreshold
             )
-            if let compacted = compactor.compactIfNeeded(self.messages) {
+            if let compacted = compactor.compactIfNeeded(messages) {
+                // swiftformat:disable:next redundantSelf
                 agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
-                self.messages = compacted
+                messages = compacted
             }
         }
         var turnIndex = 0
@@ -297,7 +298,7 @@ public actor Agent {
             if let error = streamError {
                 let errorText = error.localizedDescription
                 if isVisionUnsupportedError(errorText) {
-                    let modelID = self.provider.modelID
+                    let modelID = provider.modelID
                     agentLog.info("Vision not supported for \(modelID); disabling and retrying")
                     visionDisabledModels.insert(modelID)
                     stripImagesFromHistory()
@@ -481,9 +482,10 @@ public actor Agent {
         turnIndex: Int,
         didSendSoftHandoff: Bool
     ) -> Bool {
-        guard !didSendSoftHandoff,
-              config.maxToolIterations >= config.softHandoffMinCap
-        else {
+        guard
+            !didSendSoftHandoff,
+            config.maxToolIterations >= config.softHandoffMinCap else
+        {
             return didSendSoftHandoff
         }
         let threshold = Int(Double(config.maxToolIterations) * config.softHandoffThreshold)
@@ -550,10 +552,11 @@ public actor Agent {
                 }
             }
             if hadImage {
+                let omitted = TextContent(text: "[Image attachment omitted: model does not support vision]")
                 if newContent.isEmpty {
-                    newContent.append(.text(TextContent(text: "[Image attachment omitted: model does not support vision]")))
+                    newContent.append(.text(omitted))
                 } else {
-                    newContent.append(.text(TextContent(text: "[Image attachment omitted: model does not support vision]")))
+                    newContent.append(.text(omitted))
                 }
                 messages[i].content = newContent
             }

@@ -77,7 +77,7 @@ private struct FailOncePhantom {}
 
 // MARK: - Retry on network connection lost
 
-@Suite struct ConnectionLostRetryTests {
+@Suite(.serialized) struct ConnectionLostRetryTests {
     @Test func retriesOnceOnConnectionLost() async throws {
         FailOnceURLProtocol.reset()
         FailOnceURLProtocol.failCode = .networkConnectionLost

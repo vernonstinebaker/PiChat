@@ -359,10 +359,10 @@ private extension AgentChatView {
     }
 
     private func formatTokenCount(_ count: Int) -> String {
-        if count >= 1000000 {
-            return "\(count / 1000000)M"
-        } else if count >= 1_000 {
-            return "\(count / 1_000)K"
+        if count >= 1_000_000 {
+            return "\(count / 1_000_000)M"
+        } else if count >= 1000 {
+            return "\(count / 1000)K"
         }
         return "\(count)"
     }
@@ -558,7 +558,11 @@ private extension AgentChatView {
     }
 
     private func syncSelectedSession() {
-        guard let session = appState.sessionService.selectedSession, session.id == currentSessionID, let vm = viewModel else {
+        guard
+            let session = appState.sessionService.selectedSession,
+            session.id == currentSessionID,
+            let vm = viewModel else
+        {
             return
         }
         appState.syncSession(session, from: vm)

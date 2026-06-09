@@ -11,11 +11,11 @@ private struct ToolCallJSON: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let t = try? container.decode(String.self, forKey: .tool) {
-            self.tool = t
+            tool = t
         } else {
-            self.tool = try container.decode(String.self, forKey: .name)
+            tool = try container.decode(String.self, forKey: .name)
         }
-        self.arguments = (try? container.decode([String: String].self, forKey: .arguments)) ?? [:]
+        arguments = (try? container.decode([String: String].self, forKey: .arguments)) ?? [:]
     }
 }
 
@@ -201,8 +201,10 @@ public enum ToolCallParser {
 
     public static func parse(_ input: String) -> ParsedToolCall? {
         // Try JSON first
-        if let data = input.data(using: .utf8),
-           let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data) {
+        if
+            let data = input.data(using: .utf8),
+            let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data)
+        {
             return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
         }
         // Fallback to XML parsing
@@ -218,12 +220,13 @@ public enum ToolCallParser {
         for (open, close) in patterns {
             guard
                 let start = input.range(of: open),
-                let end = input.range(of: close, range: start.upperBound ..< input.endIndex)
-            else { continue }
+                let end = input.range(of: close, range: start.upperBound ..< input.endIndex) else { continue }
             let jsonStr = String(input[start.upperBound ..< end.lowerBound])
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if let data = jsonStr.data(using: .utf8),
-               let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data) {
+            if
+                let data = jsonStr.data(using: .utf8),
+                let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data)
+            {
                 return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
             }
         }

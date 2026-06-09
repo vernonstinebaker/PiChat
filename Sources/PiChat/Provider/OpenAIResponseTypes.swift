@@ -75,11 +75,10 @@ struct OpenAIMessage: Encodable {
             return false
         })
         let visionDisabled = !modelID.isEmpty && visionDisabledModels.contains(modelID)
-        let imageParts: [OpenAIContentPart]
-        if hasImage, visionDisabled {
-            imageParts = []
+        let imageParts: [OpenAIContentPart] = if hasImage, visionDisabled {
+            []
         } else {
-            imageParts = message.content.compactMap { block -> OpenAIContentPart? in
+            message.content.compactMap { block -> OpenAIContentPart? in
                 if case let .image(img) = block {
                     return .imageUrl(url: "data:\(img.mimeType);base64,\(img.data)")
                 }
