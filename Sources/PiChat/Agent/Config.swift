@@ -49,6 +49,10 @@ public struct AgentConfig: Sendable {
     /// Fraction (0…1) of `contextWindow` at which compaction triggers.
     public var compactionTriggerFraction: Double
 
+    /// Minimum duration between `.messageUpdate` emissions during streaming.
+    /// Accumulates tokens over this interval to reduce UI churn.
+    public var streamingBatchInterval: Duration
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -65,7 +69,8 @@ public struct AgentConfig: Sendable {
         compactionEnabled: Bool = false,
         compactionTokenThreshold: Int = 32000,
         contextWindow: Int? = nil,
-        compactionTriggerFraction: Double = 0.8
+        compactionTriggerFraction: Double = 0.8,
+        streamingBatchInterval: Duration = .milliseconds(16)
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -83,6 +88,7 @@ public struct AgentConfig: Sendable {
         self.compactionTokenThreshold = compactionTokenThreshold
         self.contextWindow = contextWindow
         self.compactionTriggerFraction = min(1.0, max(0.0, compactionTriggerFraction))
+        self.streamingBatchInterval = streamingBatchInterval
     }
 }
 
