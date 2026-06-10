@@ -122,6 +122,14 @@ func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
     return localProxyPrefixes.contains { modelID.hasPrefix($0) } ? .local : .remote
 }
 
+func liveModelIDForAPI(_ modelID: String) -> String {
+    let stripPrefixes = ["DeepSeek/", "AtlasCloud/"]
+    for prefix in stripPrefixes where modelID.hasPrefix(prefix) {
+        return String(modelID.dropFirst(prefix.count))
+    }
+    return modelID
+}
+
 func liveTestWorkingDirectory() -> String {
     if let configured = ProcessInfo.processInfo.environment["PICHAT_TEST_WORKING_DIR"]?
         .trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
@@ -145,7 +153,7 @@ func liveOpenAIProvider(
 
     return OpenAIProvider(
         name: name,
-        modelID: modelID,
+        modelID: liveModelIDForAPI(modelID),
         baseURL: endpoint.baseURL,
         authToken: endpoint.authToken,
         timeoutIntervalForRequest: timeoutIntervalForRequest,
@@ -171,7 +179,7 @@ func liveStreamChat(
     var content = ""
     var reasoning = ""
     for try await event in provider.stream(
-        model: modelID,
+        model: liveModelIDForAPI(modelID),
         messages: messages,
         tools: [],
         options: StreamOptions(

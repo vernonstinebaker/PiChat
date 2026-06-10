@@ -92,10 +92,17 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func deepseekV4FlashModelDoesNotRequireReasoningContent() {
-        let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Flash")
-        #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash has no reasoning_content channel")
-        #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash must not receive include_reasoning: true")
+    func deepseekV4FlashViaDirectAPISupportsReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "DeepSeek/deepseek-v4-flash")
+        #expect(format.supportsReasoningContent, "DeepSeek-V4-Flash via direct API returns reasoning_content")
+        #expect(format.requiresReasoningContent, "DeepSeek-V4-Flash via direct API requires include_reasoning: true")
+    }
+
+    @Test @MainActor
+    func deepseekV4FlashViaProxyDoesNotSupportReasoningContent() {
+        let format = ModelFormatConfig.detect(for: "OpenCode-Go/deepseek-v4-flash")
+        #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash via proxy has no reasoning_content channel")
+        #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash via proxy must not receive include_reasoning: true")
     }
 
     @Test @MainActor

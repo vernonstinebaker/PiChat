@@ -91,8 +91,20 @@ private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpe
 // MARK: — Catalog (server-side model list)
 
 private func requestedModelCatalog() async throws -> Set<String> {
-    // All catalog models (both proxy-accessed and local) are served by the local 5801 proxy.
-    let ids = try await liveFetchModelIDs(from: .local)
+    var ids = try await liveFetchModelIDs(from: .local)
+
+    if let deepseekIDs = try? await liveFetchModelIDs(from: .deepseek) {
+        for id in deepseekIDs {
+            ids.append(id)
+            ids.append("DeepSeek/\(id)")
+        }
+    }
+    if let atlascloudIDs = try? await liveFetchModelIDs(from: .atlascloud) {
+        for id in atlascloudIDs {
+            ids.append(id)
+            ids.append("AtlasCloud/\(id)")
+        }
+    }
     return Set(ids)
 }
 

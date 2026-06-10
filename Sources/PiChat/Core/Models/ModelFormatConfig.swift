@@ -68,7 +68,19 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
-        // DeepSeek-flash — no reasoning_content, native tool calls
+        // DeepSeek-flash (direct API) — reasoning_content + native tool calls.
+        // The direct api.deepseek.com endpoint returns reasoning_content for flash models
+        // when include_reasoning: true is sent. Proxy routes (OpenCode Go, OpenRouter, etc.)
+        // may not pass include_reasoning through, so those fall through to the generic
+        // flash check below.
+        if lower.hasPrefix("deepseek/") && lower.contains("flash") {
+            return ModelFormatConfig(
+                supportsReasoningContent: true,
+                requiresReasoningContent: true,
+                contextWindow: contextWindow
+            )
+        }
+        // DeepSeek-flash (proxy routes) — no reasoning_content, native tool calls
         if lower.contains("deepseek") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
