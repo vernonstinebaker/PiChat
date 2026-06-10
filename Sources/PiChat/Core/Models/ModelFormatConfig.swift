@@ -68,17 +68,7 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
-        // DeepSeek-V4-Flash via SiliconFlow — reasoning_content + native tool calls
-        // The flash variant now supports reasoning_content when served via the proxy.
-        // Must be checked BEFORE the main DeepSeek block.
-        if lower.contains("deepseek") && lower.contains("flash") && lower.contains("siliconflow") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // DeepSeek-flash (other routes) — no reasoning_content, but uses native tool calls
+        // DeepSeek-flash — no reasoning_content, native tool calls
         if lower.contains("deepseek") && lower.contains("flash") {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
@@ -122,7 +112,7 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
-        // MiniMax (direct/SiliconFlow/Pro) — reasoning_content + native tool calls
+        // MiniMax (direct/Pro) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,
@@ -152,22 +142,6 @@ public struct ModelFormatConfig: Sendable {
             return ModelFormatConfig(
                 supportsReasoningContent: false,
                 requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // Ling-flash — flash variant, no reasoning_content; non-flash Ling has it
-        if lower.contains("ling"), lower.contains("flash") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // Ling (SiliconFlow/InclusionAI) — reasoning_content + native tool calls
-        if lower.contains("ling") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
                 contextWindow: contextWindow
             )
         }
@@ -251,7 +225,7 @@ public struct ModelFormatConfig: Sendable {
         // Known model families — return 32K default when no explicit window is encoded
         let knownFamilies = [
             "llama", "gpt", "claude", "sonnet", "glm", "phi", "qwen",
-            "deepseek", "minimax", "kimi", "ling", "mimo", "nemotron",
+            "deepseek", "minimax", "kimi", "mimo", "nemotron",
             "gemma", "grok", "mistral", "mixtral", "command"
         ]
         for family in knownFamilies where lowerModelID.contains(family) {

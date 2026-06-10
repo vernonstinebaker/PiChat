@@ -98,13 +98,12 @@ models route through `.local` (vdsmini:5801 — there is no proxy on 127.0.0.1).
 - **Chinese models** (various providers via local proxy)
   - MiniMax-M3 (`OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — reasoning_content + native tool calls
   - MiniMax-m2.5 (`infini-ai/minimax-m2.5`) — reasoning_content + native tool calls
-  - DeepSeek-v4-flash (`SiliconFlow/deepseek-ai/DeepSeek-V4-Flash`) — no reasoning_content, native tool calls
+  - DeepSeek-v4-flash (`DeepSeek/deepseek-v4-flash` via api.deepseek.com) — no reasoning_content, native tool calls
   - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
   - GLM-5.1 (`z.AI/glm-5.1`) — no reasoning_content, native tool calls
-  - GLM-4.x (`z.AI/glm-4.*`, `SiliconFlow/Pro/zai-org/GLM-4.*`) — reasoning_content (inverted) + native tool calls
-  - Ling-flash-2.0 (`SiliconFlow/inclusionAI/Ling-flash-2.0`) — reasoning_content + native tool calls
-  - Kimi-K2.6 (`SiliconFlow/Pro/moonshotai/Kimi-K2.6`) — reasoning_content + native tool calls
-  - MiMo-V2.5-Pro (`OpenCode Go/mimo-v2.5-pro`) — reasoning_content + native tool calls
+  - GLM-4.x (`z.AI/glm-4.*`) — reasoning_content (inverted) + native tool calls
+  - Kimi-K2.6 (`AtlasCloud/moonshotai/kimi-k2.6` via api.atlascloud.ai) — reasoning_content + native tool calls
+  - MiMo-V2.5-Pro (`Xiaomi MiMo/mimo-v2.5-pro`) — reasoning_content + native tool calls
 - **Local models** (MLX / lmstudio-community / prism-ml — all dynamic, fetched from server)
   - GLM-4.x (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — reasoning_content + native tool calls
   - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + native tool calls
@@ -115,7 +114,9 @@ models route through `.local` (vdsmini:5801 — there is no proxy on 127.0.0.1).
 
 ### Running the model regression suite
 ```bash
-ssh vdsmacbookair 'cd ~/Programming/Swift/PiChat && swift test \
-  --filter "RequestedModelMatrixChatTests|RequestedModelMatrixAgentTests|RequestedModelReasoningSemanticsTests|RequestedReferenceCanonicalPromptTests|LiveModelTests"'
+export PICHAT_DEEPSEEK_API_KEY="sk-..."
+export PICHAT_ATLASCLOUD_API_KEY="apikey-..."
+swift test \
+  --filter "RequestedModelMatrixChatTests|RequestedModelMatrixAgentTests|RequestedModelReasoningSemanticsTests|RequestedReferenceCanonicalPromptTests|LiveModelTests"
 ```
 

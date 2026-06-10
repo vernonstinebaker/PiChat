@@ -93,8 +93,6 @@ struct SystemPromptTests {
 
     @Test @MainActor
     func deepseekV4FlashModelDoesNotRequireReasoningContent() {
-        // SiliconFlow DeepSeek-V4-Flash returns zero reasoning_content chunks
-        // even with include_reasoning: true — treat it like a standard model.
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Flash")
         #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash has no reasoning_content channel")
         #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash must not receive include_reasoning: true")
@@ -134,13 +132,6 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func lingFlashModelDoesNotSupportReasoningContent() {
-        let format = ModelFormatConfig.detect(for: "siliconflow/Ling-flash-2.0")
-        #expect(!format.supportsReasoningContent, "Ling-flash does not emit reasoning_content")
-        #expect(!format.requiresReasoningContent, "Ling-flash does not require include_reasoning")
-    }
-
-    @Test @MainActor
     func mimoModelSupportsAndRequiresReasoningContent() {
         let format = ModelFormatConfig.detect(for: "OpenCode-Go/MiMo-V2.5-Pro")
         #expect(format.supportsReasoningContent, "MiMo emits reasoning_content")
@@ -159,7 +150,7 @@ struct SystemPromptTests {
         #expect(ModelFormatConfig.detect(for: "infini-ai/glm-5").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "Nvidia/z-ai/glm5").requiresReasoningContent, "glm5 (no hyphen) variant")
         #expect(ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5-turbo").requiresReasoningContent)
-        #expect(ModelFormatConfig.detect(for: "SiliconFlow/Pro/zai-org/GLM-5").supportsReasoningContent)
+        #expect(ModelFormatConfig.detect(for: "Pro/zai-org/GLM-5").supportsReasoningContent)
         #expect(ModelFormatConfig.detect(for: "OpenCode Go/glm-5").supportsReasoningContent)
     }
 

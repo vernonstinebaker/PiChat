@@ -4,6 +4,8 @@ import PIChat
 enum LiveTestEndpointKind {
     case local
     case remote
+    case deepseek
+    case atlascloud
 }
 
 struct LiveTestEndpoint {
@@ -18,6 +20,10 @@ private enum LiveTestConfiguration {
             return localEndpoint()
         case .remote:
             return remoteEndpoint()
+        case .deepseek:
+            return deepseekEndpoint()
+        case .atlascloud:
+            return atlascloudEndpoint()
         }
     }
 
@@ -52,6 +58,24 @@ private enum LiveTestConfiguration {
         return LiveTestEndpoint(baseURL: url, authToken: token)
     }
 
+    private static func deepseekEndpoint() -> LiveTestEndpoint? {
+        let token = environmentValue("PICHAT_DEEPSEEK_API_KEY")
+        let urlString = environmentValue("PICHAT_DEEPSEEK_TEST_SERVER")
+            ?? "https://api.deepseek.com/v1"
+
+        guard let url = URL(string: urlString) else { return nil }
+        return LiveTestEndpoint(baseURL: url, authToken: token)
+    }
+
+    private static func atlascloudEndpoint() -> LiveTestEndpoint? {
+        let token = environmentValue("PICHAT_ATLASCLOUD_API_KEY")
+        let urlString = environmentValue("PICHAT_ATLASCLOUD_TEST_SERVER")
+            ?? "https://api.atlascloud.ai/v1"
+
+        guard let url = URL(string: urlString) else { return nil }
+        return LiveTestEndpoint(baseURL: url, authToken: token)
+    }
+
     private static func environmentValue(_ key: String) -> String? {
         let value = ProcessInfo.processInfo.environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value, !value.isEmpty else { return nil }
@@ -76,9 +100,23 @@ func liveTestEndpoint(_ kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
 }
 
 func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
+    let deepSeekPrefixes: [String] = [
+        "DeepSeek/",
+    ]
+    if deepSeekPrefixes.contains(where: { modelID.hasPrefix($0) }) {
+        return .deepseek
+    }
+
+    let atlasCloudPrefixes: [String] = [
+        "AtlasCloud/",
+    ]
+    if atlasCloudPrefixes.contains(where: { modelID.hasPrefix($0) }) {
+        return .atlascloud
+    }
+
     let localProxyPrefixes: [String] = [
         "lmstudio-community/", "mlx-community/", "prism-ml/",
-        "Openrouter/", "infini-ai/", "SiliconFlow/", "z.AI/",
+        "Openrouter/", "infini-ai/", "z.AI/",
         "OpenCode Go/", "Nvidia/", "Xiaomi MiMo/",
     ]
     return localProxyPrefixes.contains { modelID.hasPrefix($0) } ? .local : .remote

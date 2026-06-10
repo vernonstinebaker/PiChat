@@ -36,12 +36,11 @@ private let requestedCatalogModelCases: [RequestedModelCase] = [
     .init(modelID: "OpenCode Go/minimax-m3", category: "Chinese"),
     .init(modelID: "Openrouter/minimax/minimax-m3", category: "Chinese"),
     .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
-    .init(modelID: "SiliconFlow/deepseek-ai/DeepSeek-V4-Flash", category: "Chinese"),
+    .init(modelID: "DeepSeek/deepseek-v4-flash", category: "Chinese"),
     .init(modelID: "OpenCode Go/deepseek-v4-pro", category: "Chinese"),
     .init(modelID: "z.AI/glm-5.1", category: "Chinese"),
-    .init(modelID: "SiliconFlow/inclusionAI/Ling-flash-2.0", category: "Chinese"),
-    .init(modelID: "SiliconFlow/Pro/moonshotai/Kimi-K2.6", category: "Chinese"),
-    .init(modelID: "OpenCode Go/mimo-v2.5-pro", category: "Chinese"),
+    .init(modelID: "AtlasCloud/moonshotai/kimi-k2.6", category: "Chinese"),
+    .init(modelID: "Xiaomi MiMo/mimo-v2.5-pro", category: "Chinese"),
     // NVIDIA
     .init(modelID: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b", category: "NVIDIA"),
 ]
