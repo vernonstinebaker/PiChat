@@ -98,7 +98,7 @@ models route through `.local` (vdsmini:5801 — there is no proxy on 127.0.0.1).
 - **Chinese models** (various providers via local proxy)
   - MiniMax-M3 (`OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — reasoning_content + native tool calls
   - MiniMax-m2.5 (`infini-ai/minimax-m2.5`) — reasoning_content + native tool calls
-  - DeepSeek-v4-flash (`DeepSeek/deepseek-v4-flash` via api.deepseek.com) — no reasoning_content, native tool calls
+  - DeepSeek-v4-flash (`DeepSeek/deepseek-v4-flash` via api.deepseek.com) — reasoning_content + native tool calls
   - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
   - GLM-5.1 (`z.AI/glm-5.1`) — no reasoning_content, native tool calls
   - GLM-4.x (`z.AI/glm-4.*`) — reasoning_content (inverted) + native tool calls
