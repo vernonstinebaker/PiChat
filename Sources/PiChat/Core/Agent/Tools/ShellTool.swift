@@ -1,5 +1,29 @@
 import Foundation
 
+private final class CancellableProcess: @unchecked Sendable {
+    private let lock = NSLock()
+    private var process: Process?
+
+    func set(_ process: Process) {
+        lock.lock()
+        self.process = process
+        lock.unlock()
+    }
+
+    func clear() {
+        lock.lock()
+        process = nil
+        lock.unlock()
+    }
+
+    func terminate() {
+        lock.lock()
+        let process = process
+        lock.unlock()
+        process?.terminate()
+    }
+}
+
 public struct ShellTool: Tool {
     let workingDirectory: String?
 
@@ -35,46 +59,57 @@ public struct ShellTool: Tool {
         let workdir = (args["workdir"] as? String) ?? workingDirectory
         let shellPath = Self.detectShell()
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: shellPath)
-        process.arguments = ["-c", command]
-        process.environment = Self.buildEnvironment(
-            existing: ProcessInfo.processInfo.environment,
-            additionalPathEntries: AppSettings.additionalPathEntries
-        )
-
-        if let workdir {
-            process.currentDirectoryURL = URL(fileURLWithPath: workdir)
-        }
-
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
+        let processBox = CancellableProcess()
 
         do {
-            try process.run()
-            process.waitUntilExit()
+            return try await withTaskCancellationHandler {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: shellPath)
+                process.arguments = ["-c", command]
+                process.environment = Self.buildEnvironment(
+                    existing: ProcessInfo.processInfo.environment,
+                    additionalPathEntries: AppSettings.additionalPathEntries
+                )
 
-            let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-            let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                if let workdir {
+                    process.currentDirectoryURL = URL(fileURLWithPath: workdir)
+                }
 
-            let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-            let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+                let stdoutPipe = Pipe()
+                let stderrPipe = Pipe()
+                process.standardOutput = stdoutPipe
+                process.standardError = stderrPipe
+                processBox.set(process)
+                defer { processBox.clear() }
 
-            var result = ""
-            if !stdout.isEmpty {
-                result += stdout
+                try process.run()
+                process.waitUntilExit()
+                try Task.checkCancellation()
+
+                let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+                let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+
+                let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
+                let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+
+                var result = ""
+                if !stdout.isEmpty {
+                    result += stdout
+                }
+                if !stderr.isEmpty {
+                    if !result.isEmpty { result += "\n" }
+                    result += stderr
+                }
+                if result.isEmpty {
+                    result = "(no output)"
+                }
+
+                return result
+            } onCancel: {
+                processBox.terminate()
             }
-            if !stderr.isEmpty {
-                if !result.isEmpty { result += "\n" }
-                result += stderr
-            }
-            if result.isEmpty {
-                result = "(no output)"
-            }
-
-            return result
+        } catch is CancellationError {
+            throw ToolError.executionFailed(ToolAbortError.aborted)
         } catch {
             return "Error executing command: \(error.localizedDescription)"
         }

@@ -6,6 +6,11 @@ private let MAX_AGENT_MESSAGES = 1000
 
 let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 
+private enum ToolBatchEvent {
+    case abort
+    case result(ToolCall, Result<String, Error>)
+}
+
 public actor Agent {
     public let provider: any Provider
     public var tools: ToolRegistry
@@ -365,7 +370,8 @@ public actor Agent {
                 while batchIndex < batch.count {
                     let subBatchEnd = min(batchIndex + maxConcurrent, batch.count)
                     let subBatch = Array(batch[batchIndex ..< subBatchEnd])
-                    await withTaskGroup(of: (ToolCall, Result<String, Error>).self) { group in
+                    await withTaskGroup(of: ToolBatchEvent.self) { group in
+                        var pendingToolResults = 0
                         for call in subBatch {
                             if let abort, abort.isAborted {
                                 abortedDuringTools = true
@@ -405,46 +411,64 @@ public actor Agent {
 
                             group.addTask {
                                 if let abort, abort.isAborted {
-                                    return (call, .failure(ToolError.executionFailed(ToolAbortError.aborted)))
+                                    return .result(
+                                        call,
+                                        .failure(ToolError.executionFailed(ToolAbortError.aborted))
+                                    )
                                 }
                                 do {
                                     let result = try await localTools.execute(toolCall: call)
-                                    return (call, .success(result))
+                                    if Task.isCancelled {
+                                        return .result(
+                                            call,
+                                            .failure(ToolError.executionFailed(ToolAbortError.aborted))
+                                        )
+                                    }
+                                    return .result(call, .success(result))
+                                } catch is CancellationError {
+                                    return .result(
+                                        call,
+                                        .failure(ToolError.executionFailed(ToolAbortError.aborted))
+                                    )
                                 } catch {
-                                    return (call, .failure(error))
+                                    return .result(call, .failure(error))
                                 }
+                            }
+                            pendingToolResults += 1
+                        }
+
+                        if let abort, pendingToolResults > 0 {
+                            group.addTask {
+                                await abort.wait()
+                                return .abort
                             }
                         }
 
                         let truncator = ToolOutputTruncator()
                         let artifactRedactor = ToolOutputArtifactRedactor()
-                        for await (call, result) in group {
-                            continuation.yield(.toolExecutionEnd(
-                                toolCallID: call.id,
-                                toolName: call.name,
-                                result: result
-                            ))
-
-                            var contentText: String = switch result {
-                            case let .success(res):
-                                truncator.truncate(res)
-                            case let .failure(error):
-                                truncator.truncate("Error: \(error.localizedDescription)")
+                        while pendingToolResults > 0 {
+                            if Task.isCancelled {
+                                abortedDuringTools = true
+                                group.cancelAll()
                             }
-                            contentText = await artifactRedactor.redact(
-                                contentText,
-                                toolCallID: call.id,
-                                toolName: call.name,
-                                cache: artifactCache
-                            )
-
-                            messages.append(Message(
-                                role: .tool,
-                                content: [.text(TextContent(text: contentText))],
-                                toolCallID: call.id,
-                                toolName: call.name
-                            ))
+                            guard let event = await group.next() else { break }
+                            switch event {
+                            case .abort:
+                                abortedDuringTools = true
+                                group.cancelAll()
+                                continue
+                            case let .result(call, result):
+                                pendingToolResults -= 1
+                                await handleToolResult(
+                                    call: call,
+                                    result: result,
+                                    truncator: truncator,
+                                    artifactRedactor: artifactRedactor,
+                                    continuation: continuation
+                                )
+                            }
                         }
+                        group.cancelAll()
                     }
                     batchIndex = subBatchEnd
                 }
@@ -475,6 +499,40 @@ public actor Agent {
 
             continuation.yield(.turnEnd(index: turnIndex))
         }
+    }
+
+    private func handleToolResult(
+        call: ToolCall,
+        result: Result<String, Error>,
+        truncator: ToolOutputTruncator,
+        artifactRedactor: ToolOutputArtifactRedactor,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) async {
+        continuation.yield(.toolExecutionEnd(
+            toolCallID: call.id,
+            toolName: call.name,
+            result: result
+        ))
+
+        var contentText: String = switch result {
+        case let .success(res):
+            truncator.truncate(res)
+        case let .failure(error):
+            truncator.truncate("Error: \(error.localizedDescription)")
+        }
+        contentText = await artifactRedactor.redact(
+            contentText,
+            toolCallID: call.id,
+            toolName: call.name,
+            cache: artifactCache
+        )
+
+        messages.append(Message(
+            role: .tool,
+            content: [.text(TextContent(text: contentText))],
+            toolCallID: call.id,
+            toolName: call.name
+        ))
     }
 
     /// Check if we should inject a soft handoff steering message.

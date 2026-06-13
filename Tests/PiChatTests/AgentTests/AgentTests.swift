@@ -80,7 +80,7 @@ struct AgentTests {
     @Test func agentAbortsPendingToolExecution() async throws {
         // Provider emits two tool calls: read (batch 1) and write (batch 2).
         // We abort while batch 1 is still running.
-        // Batch 1 completes normally; batch 2 is skipped with "aborted".
+        // Batch 1 is cancelled; batch 2 is skipped with "aborted".
         let provider = MultipleToolsProvider(toolNames: ["read", "write"])
         let readTool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads"),
@@ -128,12 +128,65 @@ struct AgentTests {
             return nil
         }
 
-        #expect(successResults.contains("read done"),
-                "Read tool should have completed normally")
+        #expect(!successResults.contains("read done"),
+                "Read tool should be cancelled when abort fires during execution")
         #expect(!successResults.contains("write done"),
                 "Write tool should NOT have executed after abort")
-        #expect(failureResults.contains(where: { $0.contains("aborted") }),
-                "Write tool should return 'Tool execution aborted' when agent is aborted between batches")
+        #expect(failureResults.count(where: { $0.contains("aborted") }) == 2,
+                "Running and skipped tools should return 'Tool execution aborted'")
+    }
+
+    @Test func agentCancelsInFlightToolExecutionWhenAborted() async throws {
+        let provider = ToolThenStopProvider()
+        let cancellationObserved = CancellationFlag()
+        let abort = AbortSignal()
+        let readTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in
+                try await withTaskCancellationHandler {
+                    Task { abort.abort() }
+                    try await Task.sleep(for: .seconds(5))
+                    return "read done"
+                } onCancel: {
+                    cancellationObserved.set()
+                }
+            }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool]),
+            config: AgentConfig(maxToolIterations: 1)
+        )
+
+        let task = Task {
+            var events: [AgentEvent] = []
+            for try await event in agent.run(input: "Run tool", abort: abort) {
+                events.append(event)
+            }
+            return events
+        }
+
+        let events = try await task.value
+        let failureResults = events.compactMap { event -> String? in
+            if case let .toolExecutionEnd(_, _, result) = event {
+                if case let .failure(error) = result { return error.localizedDescription }
+            }
+            return nil
+        }
+
+        #expect(cancellationObserved.value, "In-flight tool task should be cancelled")
+        #expect(failureResults.contains(where: { $0.contains("aborted") }))
+
+        var secondRunEvents: [AgentEvent] = []
+        for try await event in agent.run(input: "Continue after stop") {
+            secondRunEvents.append(event)
+        }
+        #expect(!secondRunEvents.contains(where: {
+            if case let .error(error) = $0 {
+                return error == "Agent is already running"
+            }
+            return false
+        }), "Agent should accept a new request after aborting an in-flight tool")
     }
 
     @Test func agentTruncatesOversizedToolOutput() async throws {
@@ -985,6 +1038,36 @@ final class MultipleToolsProvider: Provider {
     }
 }
 
+final class ToolThenStopProvider: Provider {
+    let name = "tool-then-stop"
+    let modelID = "tool-then-stop"
+    private let turns = Locked(0)
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await turns.next()
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.toolCallStart(id: "call_1", name: "read"))
+                    continuation.yield(.toolCallDelta(delta: "{}"))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
+                } else {
+                    continuation.yield(.textDelta("continued"))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
 final class TextToolCallsMarkupProvider: Provider {
     let name = "text-tool-calls"
     let modelID = "glm-text-tool-calls"
@@ -1189,6 +1272,23 @@ actor Locked<Value> {
 
     var value: Value {
         valueStore
+    }
+}
+
+final class CancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isSet = false
+
+    var value: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return isSet
+    }
+
+    func set() {
+        lock.lock()
+        isSet = true
+        lock.unlock()
     }
 }
 
