@@ -29,4 +29,29 @@ struct ShellToolTests {
         )
         #expect(augmented["PATH"] == "/usr/local/bin:/usr/bin:/bin")
     }
+
+    @Test func cancellingShellToolTerminatesRunningProcess() async {
+        let tool = ShellTool()
+        let call = ToolCall(
+            id: "sleep",
+            name: "shell",
+            argumentsJSON: #"{"command":"sleep 5"}"#
+        )
+        let start = Date()
+        let task = Task {
+            try await tool.execute(call)
+        }
+
+        try? await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+
+        do {
+            _ = try await task.value
+            Issue.record("Expected shell tool cancellation to throw")
+        } catch {
+            #expect(error.localizedDescription.contains("aborted"))
+        }
+
+        #expect(Date().timeIntervalSince(start) < 1.0)
+    }
 }
