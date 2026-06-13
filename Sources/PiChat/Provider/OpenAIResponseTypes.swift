@@ -28,7 +28,7 @@ struct OpenAIRequestBody: Encodable {
         stream: Bool = true
     ) {
         self.model = model
-        self.messages = messages.map { message in
+        self.messages = sanitizeMessagesForOpenAI(messages).map { message in
             OpenAIMessage(message: message, modelID: model, visionDisabledModels: visionDisabledModels)
         }
         maxTokens = options.maxTokens
@@ -62,7 +62,7 @@ struct OpenAIMessage: Encodable {
         toolCallID = message.toolCallID
 
         let toolCallBlocks = message.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(tc) = block { return tc }
+            if case let .toolCall(tc) = block, isValidToolCall(tc) { return tc }
             return nil
         }
 
@@ -119,6 +119,45 @@ struct OpenAIMessage: Encodable {
             toolCalls = nil
         }
     }
+}
+
+private func sanitizeMessagesForOpenAI(_ messages: [Message]) -> [Message] {
+    var validToolCallIDs = Set<String>()
+    var sanitized: [Message] = []
+
+    for message in messages {
+        if message.role == .tool {
+            guard
+                let toolCallID = message.toolCallID,
+                validToolCallIDs.contains(toolCallID) else
+            {
+                continue
+            }
+            sanitized.append(message)
+            continue
+        }
+
+        var copy = message
+        copy.content = message.content.compactMap { block in
+            guard case let .toolCall(call) = block else { return block }
+            guard isValidToolCall(call) else { return nil }
+            validToolCallIDs.insert(call.id)
+            return block
+        }
+
+        if copy.role == .assistant, copy.content.isEmpty {
+            continue
+        }
+
+        sanitized.append(copy)
+    }
+
+    return sanitized
+}
+
+private func isValidToolCall(_ call: ToolCallBlock) -> Bool {
+    !call.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && !call.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 }
 
 func encodeArguments(_ args: [String: JSONValue]) -> String {
