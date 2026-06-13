@@ -5,7 +5,7 @@ extension Agent {
         guard !streamCalls.isEmpty else {
             return parseXMLToolCallsFromMessages(assistantMessageID: assistantMessageID)
         }
-        return streamCalls.map { tc in
+        return streamCalls.filter(\.hasValidIdentity).map { tc in
             ToolCall(id: tc.id, name: tc.name, argumentsJSON: tc.argumentsJSON)
         }
     }
@@ -73,7 +73,7 @@ extension Agent {
                 if case let .text(text) = block {
                     let parsed = ToolCallParser.extract(from: text.text)
                     result.append(contentsOf: parsed)
-                } else if case let .toolCall(toolCall) = block {
+                } else if case let .toolCall(toolCall) = block, toolCall.hasValidIdentity {
                     result.append(ToolCall(
                         id: toolCall.id,
                         name: toolCall.name,
@@ -95,6 +95,21 @@ struct StreamToolCall {
     var id: String
     var name: String
     var argumentsJSON: String
+
+    var hasValidIdentity: Bool {
+        isValidToolCallIdentity(id: id, name: name)
+    }
+}
+
+extension ToolCallBlock {
+    var hasValidIdentity: Bool {
+        isValidToolCallIdentity(id: id, name: name)
+    }
+}
+
+func isValidToolCallIdentity(id: String, name: String) -> Bool {
+    !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 }
 
 func parseArgumentsJSON(_ json: String) -> [String: JSONValue] {

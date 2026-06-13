@@ -579,7 +579,7 @@ extension Message {
                 id: $0.id,
                 name: $0.name,
                 arguments: $0.argumentsJSON.asJSONObject
-            )) })
+            )) }.filter(\.hasValidToolCall))
         }
         if let images = chatMessage.images {
             content.append(contentsOf: images.map { .image(ImageContent(
@@ -614,6 +614,7 @@ private extension ChatMessage {
             case let .thinking(content):
                 reasoning = content.thinking
             case let .toolCall(call):
+                guard call.isValidForPersistence else { continue }
                 let data = try? JSONEncoder().encode(call.arguments)
                 let argumentsJSON = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
                 toolCalls.append(ToolCall(id: call.id, name: call.name, argumentsJSON: argumentsJSON))
@@ -635,6 +636,20 @@ private extension ChatMessage {
             toolName: message.toolName,
             images: images.isEmpty ? nil : images
         )
+    }
+}
+
+private extension MessageContent {
+    var hasValidToolCall: Bool {
+        guard case let .toolCall(call) = self else { return true }
+        return call.isValidForPersistence
+    }
+}
+
+private extension ToolCallBlock {
+    var isValidForPersistence: Bool {
+        !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 

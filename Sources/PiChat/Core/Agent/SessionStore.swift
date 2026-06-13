@@ -122,7 +122,8 @@ public struct MessageData: Codable, Sendable {
         role = message.role
         content = message.content
         reasoningContent = message.reasoningContent
-        toolCalls = message.toolCalls?.map(ToolCallData.init)
+        let validToolCalls = message.toolCalls?.filter(\.isValidForPersistence) ?? []
+        toolCalls = validToolCalls.isEmpty ? nil : validToolCalls.map(ToolCallData.init)
         toolCallId = message.toolCallId
         toolName = message.toolName
     }
@@ -132,7 +133,7 @@ public struct MessageData: Codable, Sendable {
             role: role,
             content: content,
             reasoningContent: reasoningContent,
-            toolCalls: toolCalls?.map(\.toToolCall),
+            toolCalls: toolCalls?.compactMap(\.validToolCall),
             toolCallId: toolCallId,
             toolName: toolName
         )
@@ -152,6 +153,23 @@ public struct ToolCallData: Codable, Sendable {
 
     public var toToolCall: ToolCall {
         ToolCall(id: id, name: name, argumentsJSON: argumentsJSON)
+    }
+
+    public var validToolCall: ToolCall? {
+        guard isValidForPersistence else { return nil }
+        return toToolCall
+    }
+
+    private var isValidForPersistence: Bool {
+        !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+private extension ToolCall {
+    var isValidForPersistence: Bool {
+        !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
 

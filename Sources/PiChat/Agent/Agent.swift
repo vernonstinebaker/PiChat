@@ -753,12 +753,13 @@ private func appendThinkingDelta(_ thinking: String, to content: inout [MessageC
 }
 
 private func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [MessageContent]) {
-    guard !calls.isEmpty else { return }
+    let validCalls = calls.filter(\.hasValidIdentity)
+    guard !validCalls.isEmpty else { return }
     content.removeAll { block in
         if case .toolCall = block { return true }
         return false
     }
-    content.append(contentsOf: calls.map { tc in
+    content.append(contentsOf: validCalls.map { tc in
         .toolCall(ToolCallBlock(
             id: tc.id,
             name: tc.name,

@@ -357,6 +357,92 @@ struct OpenAIProviderFinishReasonTests {
         #expect(toolCalls.count == 1)
     }
 
+    @Test
+    func `malformed historical tool calls are dropped from follow up request`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/malformed-tool-history"))
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: """
+        data: {"object":"chat.completion.chunk","id":"test-malformed","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}
+
+        data: [DONE]
+
+        """)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SSEURLProtocol.self]
+
+        let provider = OpenAIProvider(
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config
+        )
+
+        let messages = [
+            Message(role: .user, content: [.text(TextContent(text: "Continue"))]),
+            Message(
+                role: .assistant,
+                content: [
+                    .toolCall(ToolCallBlock(
+                        id: "call_valid",
+                        name: "echo",
+                        arguments: ["text": .string("hello")]
+                    )),
+                    .toolCall(ToolCallBlock(
+                        id: "call_invalid",
+                        name: "",
+                        arguments: ["text": .string("bad")]
+                    ))
+                ]
+            ),
+            Message(
+                role: .tool,
+                content: [.text(TextContent(text: "bad"))],
+                toolCallID: "call_invalid",
+                toolName: nil
+            ),
+            Message(
+                role: .tool,
+                content: [.text(TextContent(text: "hello"))],
+                toolCallID: "call_valid",
+                toolName: "echo"
+            ),
+            Message(
+                role: .assistant,
+                content: [.toolCall(ToolCallBlock(id: "call_empty", name: "", arguments: [:]))]
+            )
+        ]
+
+        for try await _ in provider.stream(
+            model: "test-model",
+            messages: messages,
+            tools: [ToolDefinition(
+                name: "echo",
+                description: "Echo text",
+                inputSchema: [
+                    "type": .string("object"),
+                    "properties": .object([:]),
+                    "required": .array([]),
+                ]
+            )],
+            options: StreamOptions()
+        ) {}
+
+        let requestBody = try #require(SSEURLProtocol.capturedRequestBody(for: url))
+        let jsonObject = try #require(try JSONSerialization.jsonObject(with: Data(requestBody.utf8)) as? [String: Any])
+        let jsonMessages = try #require(jsonObject["messages"] as? [[String: Any]])
+        let assistantMessages = jsonMessages.filter { ($0["role"] as? String) == "assistant" }
+        let toolMessages = jsonMessages.filter { ($0["role"] as? String) == "tool" }
+
+        #expect(assistantMessages.count == 1)
+        let toolCalls = try #require(assistantMessages.first?["tool_calls"] as? [[String: Any]])
+        #expect(toolCalls.count == 1)
+        #expect(toolCalls.first?["id"] as? String == "call_valid")
+        let function = try #require(toolCalls.first?["function"] as? [String: Any])
+        #expect(function["name"] as? String == "echo")
+        #expect(toolMessages.count == 1)
+        #expect(toolMessages.first?["tool_call_id"] as? String == "call_valid")
+    }
+
     @Test func openAIProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
         let baseURL = URL(string: "http://mock-host/openai-empty-tool-schema")!
         let url = baseURL.appendingPathComponent("chat/completions")
@@ -566,4 +652,3 @@ struct OpenAIProviderFinishReasonTests {
         #expect(finishReason == .toolCalls, "Recovered tool-calls finish should stay as toolCalls")
     }
 }
-
