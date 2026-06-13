@@ -592,6 +592,41 @@ struct AgentTests {
         }))
     }
 
+    @Test func cancelledRunReleasesAgentForNextRun() async throws {
+        let provider = FirstRunHangsProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+
+        let firstRun = Task {
+            var events: [AgentEvent] = []
+            for try await event in agent.run(input: "First") {
+                events.append(event)
+            }
+            return events
+        }
+
+        try await Task.sleep(nanoseconds: 10_000_000)
+        firstRun.cancel()
+        _ = await firstRun.result
+
+        var secondRunEvents: [AgentEvent] = []
+        for try await event in agent.run(input: "Second") {
+            secondRunEvents.append(event)
+        }
+
+        #expect(secondRunEvents.contains(where: {
+            if case let .messageStart(message) = $0 {
+                return message.role == .user && message.contentText == "Second"
+            }
+            return false
+        }))
+        #expect(!secondRunEvents.contains(where: {
+            if case let .error(error) = $0 {
+                return error == "Agent is already running"
+            }
+            return false
+        }))
+    }
+
     @Test func agentExecutesCompatibleToolsInParallel() async throws {
         // read tools are parallel-safe, so they should execute concurrently
         let provider = MultipleToolsProvider(toolNames: ["read", "read"])
@@ -1004,6 +1039,37 @@ final class SleepyProvider: Provider {
                 try? await Task.sleep(nanoseconds: 100_000_000) // 0.1s sleep
                 continuation.yield(.done(finishReason: .stop))
                 continuation.finish()
+            }
+        }
+    }
+}
+
+final class FirstRunHangsProvider: Provider {
+    let name = "first-run-hangs"
+    let modelID = "first-run-hangs"
+    private let turns = Locked(0)
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                let turn = await turns.next()
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.textDelta("partial"))
+                    try? await Task.sleep(for: .seconds(60))
+                    return
+                }
+                continuation.yield(.textDelta("recovered"))
+                continuation.yield(.done(finishReason: .stop))
+                continuation.finish()
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
             }
         }
     }

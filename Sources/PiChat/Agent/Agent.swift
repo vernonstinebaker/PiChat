@@ -49,7 +49,7 @@ public actor Agent {
         abort: AbortSignal? = nil
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let task = Task {
                 await self._runWithContinuation(
                     input: input,
                     abort: abort,
@@ -59,6 +59,9 @@ public actor Agent {
                     continuation.finish()
                 }
             }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
+            }
         }
     }
 
@@ -67,7 +70,7 @@ public actor Agent {
         abort: AbortSignal? = nil
     ) -> AsyncThrowingStream<AgentEvent, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let task = Task {
                 await self._runMessagesWithContinuation(
                     messages: messages,
                     abort: abort,
@@ -76,6 +79,9 @@ public actor Agent {
                 if !Task.isCancelled {
                     continuation.finish()
                 }
+            }
+            continuation.onTermination = { @Sendable _ in
+                task.cancel()
             }
         }
     }
