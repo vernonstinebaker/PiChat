@@ -24,6 +24,24 @@ private final class CancellableProcess: @unchecked Sendable {
     }
 }
 
+private final class PipeCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ chunk: Data) {
+        guard !chunk.isEmpty else { return }
+        lock.lock()
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    var stringValue: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+}
+
 public struct ShellTool: Tool {
     let workingDirectory: String?
 
@@ -77,20 +95,31 @@ public struct ShellTool: Tool {
 
                 let stdoutPipe = Pipe()
                 let stderrPipe = Pipe()
+                let stdoutCapture = PipeCapture()
+                let stderrCapture = PipeCapture()
+                stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
+                    stdoutCapture.append(handle.availableData)
+                }
+                stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+                    stderrCapture.append(handle.availableData)
+                }
                 process.standardOutput = stdoutPipe
                 process.standardError = stderrPipe
                 processBox.set(process)
-                defer { processBox.clear() }
+                defer {
+                    stdoutPipe.fileHandleForReading.readabilityHandler = nil
+                    stderrPipe.fileHandleForReading.readabilityHandler = nil
+                    processBox.clear()
+                }
 
                 try process.run()
                 process.waitUntilExit()
                 try Task.checkCancellation()
 
-                let stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
-                let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-
-                let stdout = String(data: stdoutData, encoding: .utf8) ?? ""
-                let stderr = String(data: stderrData, encoding: .utf8) ?? ""
+                stdoutCapture.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
+                stderrCapture.append(stderrPipe.fileHandleForReading.readDataToEndOfFile())
+                let stdout = stdoutCapture.stringValue
+                let stderr = stderrCapture.stringValue
 
                 var result = ""
                 if !stdout.isEmpty {

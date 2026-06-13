@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 struct ShellToolTests {
-    @Test func pathAugmentationPrependsUserEntries() {
+    @Test func `path augmentation prepends user entries`() {
         let existing = ["PATH": "/usr/bin:/bin"]
         let augmented = ShellTool.buildEnvironment(
             existing: existing,
@@ -12,7 +12,7 @@ struct ShellToolTests {
         #expect(augmented["PATH"] == "/opt/homebrew/bin:$HOME/bin:/usr/bin:/bin")
     }
 
-    @Test func pathAugmentationHandlesEmptyAdditionalPaths() {
+    @Test func `path augmentation handles empty additional paths`() {
         let existing = ["PATH": "/usr/bin:/bin"]
         let augmented = ShellTool.buildEnvironment(
             existing: existing,
@@ -21,7 +21,7 @@ struct ShellToolTests {
         #expect(augmented["PATH"] == "/usr/bin:/bin")
     }
 
-    @Test func pathAugmentationHandlesMissingPATH() {
+    @Test func `path augmentation handles missing PATH`() {
         let existing: [String: String] = [:]
         let augmented = ShellTool.buildEnvironment(
             existing: existing,
@@ -30,7 +30,7 @@ struct ShellToolTests {
         #expect(augmented["PATH"] == "/usr/local/bin:/usr/bin:/bin")
     }
 
-    @Test func cancellingShellToolTerminatesRunningProcess() async {
+    @Test func `cancelling shell tool terminates running process`() async {
         let tool = ShellTool()
         let call = ToolCall(
             id: "sleep",
@@ -53,5 +53,21 @@ struct ShellToolTests {
         }
 
         #expect(Date().timeIntervalSince(start) < 1.0)
+    }
+
+    @Test
+    func `shell tool drains large output without blocking`() async throws {
+        let tool = ShellTool()
+        let call = ToolCall(
+            id: "large-output",
+            name: "shell",
+            argumentsJSON: #"{"command":"yes output-line | head -n 20000"}"#
+        )
+        let start = Date()
+
+        let result = try await tool.execute(call)
+
+        #expect(result.contains("output-line"))
+        #expect(Date().timeIntervalSince(start) < 2.0)
     }
 }
