@@ -487,24 +487,33 @@ struct MCPToolInfoParseTests {
                 "counter_file = '\(counterFile.path)'",
                 "counter = File.exist?(counter_file) ? File.read(counter_file).to_i : 0",
                 "File.write(counter_file, (counter + 1).to_s)",
+                "initialized = false",
                 "STDIN.each_line do |line|",
                 "  message = JSON.parse(line)",
                 "  case message['method']",
                 "  when 'initialize'",
+                "    initialized = true",
                 "    res = { 'jsonrpc' => '2.0', 'id' => message['id'] }",
                 "    res['result'] = { 'protocolVersion' => '2024-11-05', 'capabilities' => {} }",
                 "    res['result']['serverInfo'] = { 'name' => 'reconnect', 'version' => '1.0.0' }",
                 "    puts JSON.dump(res)",
                 "  when 'notifications/initialized'",
                 "    next",
-                "  when 'tools/list'",
-                "    if counter == 0",
-                "      exit 1",
-                "    else",
-                "      res = { 'jsonrpc' => '2.0', 'id' => message['id'] }",
-                "      res['result'] = { 'tools' => [{ 'name' => 'pong', 'description' => 'Pong' }] }",
-                "      res['result']['tools'].first['inputSchema'] = { 'type' => 'object' }",
-                "      puts JSON.dump(res)",
+                "  else",
+                "    if !initialized",
+                "      STDERR.puts 'Error: Request received before initialize'",
+                "      exit 2",
+                "    end",
+                "    case message['method']",
+                "    when 'tools/list'",
+                "      if counter == 0",
+                "        exit 1",
+                "      else",
+                "        res = { 'jsonrpc' => '2.0', 'id' => message['id'] }",
+                "        res['result'] = { 'tools' => [{ 'name' => 'pong', 'description' => 'Pong' }] }",
+                "        res['result']['tools'].first['inputSchema'] = { 'type' => 'object' }",
+                "        puts JSON.dump(res)",
+                "      end",
                 "    end",
                 "  end",
                 "end"
@@ -521,6 +530,37 @@ struct MCPToolInfoParseTests {
             let tools = try await client.fetchTools()
             #expect(tools.count == 1)
             #expect(tools.first?.name == "pong")
+        }
+
+        @Test func stdioProcessInheritsAppSettingsPath() async throws {
+            let scriptURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mcp-path-\(UUID().uuidString).sh")
+            let script = [
+                "#!/bin/zsh",
+                "echo \"$PATH\" >&2",
+                "exit 1"
+            ].joined(separator: "\n")
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: scriptURL) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+            let testPath = "/var/tmp/pichat-test-path-\(UUID().uuidString)"
+            AppSettings.additionalPathEntries = [testPath]
+            defer { AppSettings.additionalPathEntries = [] }
+
+            let client = MCPClient(command: scriptURL.path)
+            do {
+                _ = try await client.fetchTools()
+                #expect(Bool(false), "Expected process to exit with error")
+            } catch let error as MCPClientError {
+                if case let .processError(message) = error {
+                    #expect(message.contains(testPath), "Expected PATH to contain \(testPath) but got: \(message)")
+                } else {
+                    #expect(Bool(false), "Unexpected error type: \(error)")
+                }
+            } catch {
+                #expect(Bool(false), "Unexpected error: \(error)")
+            }
         }
     }
 }

@@ -34,9 +34,16 @@ extension MCPClient {
         let expandedCommand = NSString(string: executable).expandingTildeInPath
         process.executableURL = URL(fileURLWithPath: expandedCommand)
         process.arguments = resolvedArguments
+        var env = ProcessInfo.processInfo.environment
         if let environment, !environment.isEmpty {
-            process.environment = ProcessInfo.processInfo.environment.merging(environment) { _, new in new }
+            env.merge(environment) { _, new in new }
         }
+        let additionalPathEntries = AppSettings.additionalPathEntries
+        if !additionalPathEntries.isEmpty {
+            let existingPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PATH"] = (additionalPathEntries + [existingPath]).joined(separator: ":")
+        }
+        process.environment = env
 
         let stdin = Pipe()
         let stdout = Pipe()
