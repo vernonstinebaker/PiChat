@@ -89,6 +89,7 @@ public final class AgentViewModel {
         currentToolName = nil
         abortSignal = AbortSignal()
 
+        agentLog.debug("AgentViewModel.send starting new run")
         streamTask = Task { [weak self] in
             guard let self else { return }
             // Build the fully-rendered system prompt at send time so that
@@ -108,18 +109,23 @@ public final class AgentViewModel {
             await agent.applyConfig(currentConfig)
             do {
                 for try await event in agent.run(input: text, abort: abortSignal) {
-                    if Task.isCancelled { break }
+                    if Task.isCancelled {
+                        agentLog.debug("AgentViewModel stream task cancelled mid-stream")
+                        break
+                    }
                     await MainActor.run { [weak self] in
                         self?.handleEvent(event)
                     }
                 }
             } catch {
+                agentLog.error("AgentViewModel stream error: \(error.localizedDescription)")
                 await MainActor.run { [weak self] in
                     self?.lastError = error.localizedDescription
                 }
             }
             await MainActor.run { [weak self] in
                 guard let self else { return }
+                agentLog.debug("AgentViewModel stream task finishing, isStreaming -> false")
                 isStreaming = false
                 onStreamingComplete?(self)
             }
@@ -127,6 +133,7 @@ public final class AgentViewModel {
     }
 
     public func stop() {
+        agentLog.debug("AgentViewModel.stop called – abortSignal.abort + streamTask.cancel")
         abortSignal.abort()
         streamTask?.cancel()
         streamTask = nil

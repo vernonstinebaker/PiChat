@@ -60,6 +60,7 @@ public actor Agent {
                 }
             }
             continuation.onTermination = { @Sendable _ in
+                agentLog.debug("Agent.run stream continuation terminated – cancelling agent task")
                 task.cancel()
             }
         }
@@ -81,6 +82,7 @@ public actor Agent {
                 }
             }
             continuation.onTermination = { @Sendable _ in
+                agentLog.debug("Agent.runMessages stream continuation terminated – cancelling agent task")
                 task.cancel()
             }
         }
@@ -172,8 +174,14 @@ public actor Agent {
         var didSendSoftHandoff = false
 
         while turnIndex < config.maxToolIterations {
-            if let abort, abort.isAborted { return }
-            if Task.isCancelled { return }
+            if let abort, abort.isAborted {
+                agentLog.debug("Agent.run loop exiting: abort signal set at turn start")
+                return
+            }
+            if Task.isCancelled {
+                agentLog.debug("Agent.run loop exiting: Task.isCancelled at turn start")
+                return
+            }
 
             turnIndex += 1
 
@@ -232,8 +240,14 @@ public actor Agent {
             }
 
             for try await event in stream {
-                if let abort, abort.isAborted { return }
-                if Task.isCancelled { return }
+                if let abort, abort.isAborted {
+                    agentLog.debug("Agent.run stream exiting: abort signal set")
+                    return
+                }
+                if Task.isCancelled {
+                    agentLog.debug("Agent.run stream exiting: Task.isCancelled")
+                    return
+                }
 
                 switch event {
                 case .start:
@@ -373,6 +387,7 @@ public actor Agent {
             var abortedDuringTools = false
             for batch in batches {
                 if let abort, abort.isAborted {
+                    agentLog.debug("Tool batch skipped: abort signal set before batch")
                     abortedDuringTools = true
                     break
                 }
@@ -385,6 +400,7 @@ public actor Agent {
                         var pendingToolResults = 0
                         for call in subBatch {
                             if let abort, abort.isAborted {
+                                agentLog.debug("Tool \(call.name) skipped: abort signal set before launch")
                                 abortedDuringTools = true
                                 break
                             }
@@ -424,26 +440,45 @@ public actor Agent {
 
                             group.addTask {
                                 if let abort, abort.isAborted {
+                                    agentLog.debug("Tool \(call.name) task aborted before execution: abort signal set")
                                     return .result(
                                         call,
                                         .failure(ToolError.executionFailed(ToolAbortError.aborted))
                                     )
                                 }
                                 do {
+                                    agentLog.debug("Tool \(call.name) starting execution")
                                     let result = try await localTools.executeOutput(toolCall: call)
                                     if Task.isCancelled {
+                                        let abortSet = abort?.isAborted ?? false
+                                        agentLog
+                                            .warning(
+                                                "Tool \(call.name) task cancelled after execution (abortSignalSet=\(abortSet))"
+                                            )
                                         return .result(
                                             call,
-                                            .failure(ToolError.executionFailed(ToolAbortError.aborted))
+                                            .failure(ToolError.executionFailed(
+                                                abortSet ? ToolAbortError.aborted : ToolAbortError
+                                                    .unexpectedCancellation
+                                            ))
                                         )
                                     }
+                                    agentLog.debug("Tool \(call.name) finished execution successfully")
                                     return .result(call, .success(result))
                                 } catch is CancellationError {
+                                    let abortSet = abort?.isAborted ?? false
+                                    agentLog
+                                        .warning(
+                                            "Tool \(call.name) caught CancellationError (abortSignalSet=\(abortSet))"
+                                        )
                                     return .result(
                                         call,
-                                        .failure(ToolError.executionFailed(ToolAbortError.aborted))
+                                        .failure(ToolError.executionFailed(
+                                            abortSet ? ToolAbortError.aborted : ToolAbortError.unexpectedCancellation
+                                        ))
                                     )
                                 } catch {
+                                    agentLog.error("Tool \(call.name) execution error: \(error.localizedDescription)")
                                     return .result(call, .failure(error))
                                 }
                             }
@@ -461,12 +496,20 @@ public actor Agent {
                         let artifactRedactor = ToolOutputArtifactRedactor()
                         while pendingToolResults > 0 {
                             if Task.isCancelled {
+                                agentLog.warning("Tool batch runner Task.isCancelled while waiting for results")
                                 abortedDuringTools = true
                                 group.cancelAll()
                             }
-                            guard let event = await group.next() else { break }
+                            guard let event = await group.next() else {
+                                agentLog
+                                    .warning(
+                                        "Tool batch runner group.next() returned nil with \(pendingToolResults) pending results"
+                                    )
+                                break
+                            }
                             switch event {
                             case .abort:
+                                agentLog.debug("Tool batch runner received .abort event")
                                 abortedDuringTools = true
                                 group.cancelAll()
                                 continue
