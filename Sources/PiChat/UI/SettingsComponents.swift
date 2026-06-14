@@ -21,7 +21,10 @@ struct ProviderCard: View {
                     .font(.headline)
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 36, height: 36)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+                    .background {
+                        Color.accentColor.opacity(0.12)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
 
                 Circle()
                     .fill(statusColor)
@@ -55,7 +58,10 @@ struct ProviderCard: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
-                        .background(Color.secondary.opacity(0.08), in: Capsule())
+                        .background {
+                            Color.secondary.opacity(0.08)
+                                .clipShape(Capsule())
+                        }
                         .accessibilityLabel("\(modelCount) models")
                 }
 
@@ -227,7 +233,10 @@ struct MCPServerRow: View {
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(Color.secondary.opacity(0.08), in: Capsule())
+                            .background {
+                                Color.secondary.opacity(0.08)
+                                    .clipShape(Capsule())
+                            }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(tools.count) tools")
@@ -372,7 +381,10 @@ struct SettingsBadge: View {
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(color.opacity(0.12), in: Capsule())
+            .background {
+                color.opacity(0.12)
+                    .clipShape(Capsule())
+            }
     }
 }
 

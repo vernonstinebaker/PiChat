@@ -241,7 +241,11 @@ struct ModelPickerView: View {
                     .font(.caption)
                     .foregroundStyle(isLocal ? .blue : .purple)
                     .frame(width: 28, height: 28)
-                    .background((isLocal ? Color.blue : Color.purple).opacity(0.1), in: .circle)
+                    .background {
+                        (isLocal ? Color.blue : Color.purple)
+                            .opacity(0.1)
+                            .clipShape(.circle)
+                    }
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(shortModelName(model))
@@ -485,7 +489,11 @@ struct ThinkingBubble: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.regularMaterial.opacity(0.5), in: .rect(cornerRadius: 16))
+        .background {
+            Rectangle()
+                .fill(Material.regularMaterial.opacity(0.5))
+                .clipShape(.rect(cornerRadius: 16))
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("chat.thinkingBubble")
     }
