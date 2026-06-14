@@ -76,6 +76,29 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["fallback-model"])
     }
 
+    @Test func fetchCatalogFallsBackToModelsForVersionedBasePath() async throws {
+        let baseURL = URL(string: "http://mock-host/api/coding/paas/v4")!
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+        let combinedURL = baseURL.appendingPathComponent("models")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: "", status: 404)
+        CatalogURLProtocol.enqueueJSON(url: combinedURL, body: #"{"data":[{"id":"glm-5.1"}]}"#)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CatalogURLProtocol.self]
+        let service = ModelCatalogService(session: URLSession(configuration: config))
+
+        let catalog = try await service.fetchCatalog(
+            for: ProviderProfile(name: "z.AI", kind: .openAICompatible, baseURL: baseURL.absoluteString),
+            authToken: nil
+        )
+
+        #expect(catalog.remote == ["glm-5.1"])
+    }
+
     @Test func fetchCatalogAddsAuthorizationHeaderWhenTokenPresent() async throws {
         let baseURL = URL(string: "http://mock-host/catalog-auth")!
         let localURL = baseURL.appendingPathComponent("models/local")

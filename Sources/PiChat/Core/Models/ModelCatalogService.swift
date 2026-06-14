@@ -74,13 +74,25 @@ public struct ModelCatalogService: Sendable {
         return catalog
     }
 
+    public static func decodeCatalog(from data: Data) throws -> ModelCatalog {
+        let decoded = try JSONDecoder().decode(ModelsListResponse.self, from: data)
+        let entries = (decoded.data ?? decoded.models ?? []).map {
+            ModelEntry(id: $0.id, contextLength: $0.contextLength)
+        }
+        return ModelCatalogService().makeCatalog(local: [], remote: entries)
+    }
+
     private func combinedModelsPath(for baseURL: String) -> String {
         guard let url = URL(string: baseURL) else {
             return "/v1/models"
         }
 
         let path = url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if path.hasSuffix("v1") {
+        if path.isEmpty {
+            return "/v1/models"
+        }
+
+        if path.split(separator: "/").last?.range(of: #"^v\d+$"#, options: .regularExpression) != nil {
             return "/models"
         }
 

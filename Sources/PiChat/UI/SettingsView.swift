@@ -75,8 +75,8 @@ struct SettingsView: View {
             ProviderEditorSheet(
                 editing: editor.profile,
                 initialAuthToken: editor.authToken,
-                onSave: { profile, token in
-                    appState.saveProviderProfile(profile, authToken: token)
+                onSave: { profile, token, catalog in
+                    appState.saveProviderProfile(profile, authToken: token, catalog: catalog)
                     providerEditor = nil
                 },
                 onCancel: {
@@ -212,10 +212,11 @@ struct SettingsView: View {
                     Button {
                         selectedProviderForModels = profile
                     } label: {
+                        let authToken = appState.authToken(for: profile.id)
                         ProviderCard(
                             profile: profile,
-                            hasToken: appState.authToken(for: profile.id) != nil,
-                            authToken: appState.authToken(for: profile.id),
+                            hasToken: authToken != nil,
+                            authToken: authToken,
                             modelCount: appState.modelCount(for: profile.id),
                             onEdit: { editProvider(profile) },
                             onDelete: {
