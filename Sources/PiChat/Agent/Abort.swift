@@ -1,5 +1,8 @@
 import Foundation
+import os.log
 import Synchronization
+
+private let abortSignalLog = Logger(subsystem: "plus.agility.PiChat", category: "AbortSignal")
 
 public final class AbortSignal: Sendable {
     private let aborted = LockedValue(false)
@@ -17,16 +20,22 @@ public final class AbortSignal: Sendable {
     }
 
     public func abort() {
+        abortSignalLog.debug("AbortSignal.abort() called")
         if !aborted.exchange(true) {
             continuation.yield(())
         }
     }
 
     public func wait() async {
-        if isAborted { return }
-        for await _ in stream {
+        if isAborted {
+            abortSignalLog.debug("AbortSignal.wait() returning immediately (already aborted)")
             return
         }
+        for await _ in stream {
+            abortSignalLog.debug("AbortSignal.wait() woke from stream yield")
+            return
+        }
+        abortSignalLog.warning("AbortSignal.wait() exited because stream finished (no abort called)")
     }
 }
 

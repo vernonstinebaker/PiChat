@@ -1,4 +1,7 @@
 import Foundation
+import os.log
+
+private let shellToolLog = Logger(subsystem: "plus.agility.PiChat", category: "ShellTool")
 
 private final class CancellableProcess: @unchecked Sendable {
     private let lock = NSLock()
@@ -81,6 +84,7 @@ public struct ShellTool: Tool {
 
         do {
             return try await withTaskCancellationHandler {
+                shellToolLog.debug("ShellTool executing: \(command)")
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: shellPath)
                 process.arguments = ["-c", command]
@@ -135,11 +139,14 @@ public struct ShellTool: Tool {
 
                 return result
             } onCancel: {
+                shellToolLog.warning("ShellTool cancellation handler fired for: \(command)")
                 processBox.terminate()
             }
         } catch is CancellationError {
+            shellToolLog.warning("ShellTool caught CancellationError for: \(command)")
             throw ToolError.executionFailed(ToolAbortError.aborted)
         } catch {
+            shellToolLog.error("ShellTool error for '\(command)': \(error.localizedDescription)")
             return "Error executing command: \(error.localizedDescription)"
         }
     }

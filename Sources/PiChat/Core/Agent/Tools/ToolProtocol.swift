@@ -90,9 +90,13 @@ public enum ToolError: LocalizedError, Sendable {
 
 public enum ToolAbortError: LocalizedError, Sendable {
     case aborted
+    case unexpectedCancellation
 
     public var errorDescription: String? {
-        "Tool execution aborted"
+        switch self {
+        case .aborted: "Tool execution aborted"
+        case .unexpectedCancellation: "Tool task cancelled unexpectedly"
+        }
     }
 }
 
