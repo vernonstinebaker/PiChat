@@ -28,7 +28,8 @@ private let defaultToolEffects: [String: ToolEffects] = [
     "write": [.write],
     "edit": [.write],
     "bash": [.process],
-    "shell": [.process]
+    "shell": [.process],
+    "delegate_to_agent": [.read, .network]
 ]
 
 public struct ToolScheduler: Sendable {
