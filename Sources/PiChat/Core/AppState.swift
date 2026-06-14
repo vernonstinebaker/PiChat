@@ -207,8 +207,11 @@ public final class AppState {
         providerService.setAuthToken(token, for: providerID)
     }
 
-    public func saveProviderProfile(_ profile: ProviderProfile, authToken: String?) {
+    public func saveProviderProfile(_ profile: ProviderProfile, authToken: String?, catalog: ModelCatalog? = nil) {
         providerService.saveProviderProfile(profile, authToken: authToken)
+        if let catalog {
+            cachedModelCatalogs[profile.id] = catalog
+        }
         providerBaseURL = providerService.currentProviderProfile()?.baseURL ?? providerBaseURL
         saveSettings()
     }

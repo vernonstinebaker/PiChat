@@ -3,14 +3,25 @@ import Foundation
 // MARK: - Provider Validation
 
 public extension AppState {
+    struct ProviderValidationResult: Equatable, Sendable {
+        public let catalog: ModelCatalog?
+
+        public init(catalog: ModelCatalog?) {
+            self.catalog = catalog
+        }
+    }
+
     /// Validates that a provider endpoint is reachable and accepts requests.
     /// Skips validation in UI test mode to allow provider creation without a live server.
+    @discardableResult
     func validateProvider(
         _ profile: ProviderProfile,
         authToken: String?,
         session: URLSession = .shared
-    ) async throws {
-        guard ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" else { return }
+    ) async throws -> ProviderValidationResult {
+        guard ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" else {
+            return ProviderValidationResult(catalog: nil)
+        }
         guard let base = URL(string: profile.baseURL) else {
             throw ProviderValidationError.invalidURL
         }
@@ -22,7 +33,7 @@ public extension AppState {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         do {
-            let (_, response) = try await session.data(for: request)
+            let (data, response) = try await session.data(for: request)
             guard
                 let http = response as? HTTPURLResponse,
                 (200 ... 299).contains(http.statusCode) else
@@ -30,10 +41,35 @@ public extension AppState {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 throw ProviderValidationError.badResponse(code)
             }
-        } catch let error as ProviderValidationError {
-            throw error
-        } catch {
+            let catalog = try ModelCatalogService.decodeCatalog(from: data)
+            return ProviderValidationResult(catalog: catalog)
+        } catch is ProviderValidationError {
+            try await validateProviderHealth(base: base, authToken: authToken, session: session)
+            return ProviderValidationResult(catalog: nil)
+        } catch let error as DecodingError {
             throw ProviderValidationError.unreachable(error.localizedDescription)
+        } catch {
+            do {
+                try await validateProviderHealth(base: base, authToken: authToken, session: session)
+                return ProviderValidationResult(catalog: nil)
+            } catch {
+                throw ProviderValidationError.unreachable(error.localizedDescription)
+            }
+        }
+    }
+
+    private func validateProviderHealth(base: URL, authToken: String?, session: URLSession) async throws {
+        let probe = base.appendingPathComponent("health")
+        var request = URLRequest(url: probe)
+        request.timeoutInterval = 8
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let token = authToken, !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (_, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200 ... 299).contains(http.statusCode) else {
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            throw ProviderValidationError.badResponse(code)
         }
     }
 }

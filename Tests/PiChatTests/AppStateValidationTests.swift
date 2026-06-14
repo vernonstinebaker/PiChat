@@ -43,8 +43,8 @@ private func makeSession() -> URLSession {
         )
         let url = try #require(URL(string: "http://127.0.0.1:5801/models"))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
-        try await state.validateProvider(profile, authToken: nil, session: session)
-        // No throw = success
+        let result = try await state.validateProvider(profile, authToken: nil, session: session)
+        #expect(result.catalog?.remote.isEmpty == true)
     }
 
     @MainActor
@@ -63,6 +63,41 @@ private func makeSession() -> URLSession {
         await #expect(throws: (any Error).self) {
             try await state.validateProvider(profile, authToken: nil, session: session)
         }
+    }
+
+    @MainActor
+    @Test func validateProviderFallsBackToHealthWhenModelsUnavailable() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
+        let session = makeSession()
+        let profile = ProviderProfile(
+            id: "p1",
+            name: "Health Provider",
+            kind: .openAICompatible,
+            baseURL: "http://127.0.0.1:5801"
+        )
+        let modelsURL = try #require(URL(string: "http://127.0.0.1:5801/models"))
+        let healthURL = try #require(URL(string: "http://127.0.0.1:5801/health"))
+        ValidationURLProtocol.enqueue(makeHTTP(404, url: modelsURL), Data())
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: healthURL), Data())
+        let result = try await state.validateProvider(profile, authToken: nil, session: session)
+        #expect(result.catalog == nil)
+    }
+
+    @MainActor
+    @Test func saveProviderProfileCachesValidatedCatalog() async throws {
+        let (test, state) = makeState()
+        defer { test.cleanup() }
+        let profile = ProviderProfile(
+            id: "p1",
+            name: "Cached Provider",
+            kind: .openAICompatible,
+            baseURL: "http://127.0.0.1:5801"
+        )
+        let catalog = ModelCatalog(remote: ["glm-5.1", "kimi-k2.6"])
+        state.saveProviderProfile(profile, authToken: nil, catalog: catalog)
+        #expect(state.modelCount(for: profile.id) == 2)
+        #expect(state.cachedModelCatalogs[profile.id] == catalog)
     }
 
     @MainActor
@@ -97,7 +132,7 @@ private func makeSession() -> URLSession {
         let url = try #require(URL(string: "http://127.0.0.1:5801/models"))
         ValidationURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["object": "list", "data": []]))
         // Should not throw — auth header is set but server accepts regardless in mock
-        try await state.validateProvider(profile, authToken: "sk-test-token", session: session)
+        _ = try await state.validateProvider(profile, authToken: "sk-test-token", session: session)
     }
 
     // MARK: - MCP validation

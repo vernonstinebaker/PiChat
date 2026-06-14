@@ -10,6 +10,8 @@ public final class ProviderService {
     public var providerFactory: ((String, AgentSession?) -> any Provider)?
 
     private let credentialStore: ProviderCredentialStore
+    private var cachedAuthTokens: [String: String] = [:]
+    private var missingAuthTokens = Set<String>()
 
     public init(credentialStore: ProviderCredentialStore) {
         self.credentialStore = credentialStore
@@ -18,11 +20,26 @@ public final class ProviderService {
     // MARK: - Auth
 
     public func authToken(for providerID: String) -> String? {
-        credentialStore.authToken(for: providerID)
+        if let token = cachedAuthTokens[providerID] { return token }
+        if missingAuthTokens.contains(providerID) { return nil }
+
+        guard let token = credentialStore.authToken(for: providerID), !token.isEmpty else {
+            missingAuthTokens.insert(providerID)
+            return nil
+        }
+        cachedAuthTokens[providerID] = token
+        return token
     }
 
     public func setAuthToken(_ token: String?, for providerID: String) {
         credentialStore.setAuthToken(token, for: providerID)
+        if let token, !token.isEmpty {
+            cachedAuthTokens[providerID] = token
+            missingAuthTokens.remove(providerID)
+        } else {
+            cachedAuthTokens.removeValue(forKey: providerID)
+            missingAuthTokens.insert(providerID)
+        }
     }
 
     // MARK: - Profile CRUD

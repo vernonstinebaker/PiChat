@@ -34,7 +34,12 @@ struct ProviderServiceTests {
         service.providerProfiles = [profile]
         service.selectedProviderProfileID = "remote"
 
-        let provider = service.makeProvider(for: "test-model", session: nil, providerBaseURL: "http://127.0.0.1:5801", requestTimeout: 60)
+        let provider = service.makeProvider(
+            for: "test-model",
+            session: nil,
+            providerBaseURL: "http://127.0.0.1:5801",
+            requestTimeout: 60
+        )
 
         #expect(provider.name == "Remote Provider")
         #expect(provider.modelID == "test-model")
@@ -45,7 +50,12 @@ struct ProviderServiceTests {
         let service = ProviderService(credentialStore: store)
 
         let p1 = ProviderProfile(id: "local", name: "Local", kind: .openAICompatible, baseURL: "http://127.0.0.1:5801")
-        let p2 = ProviderProfile(id: "remote", name: "Remote", kind: .openAICompatible, baseURL: "https://example.com/v1")
+        let p2 = ProviderProfile(
+            id: "remote",
+            name: "Remote",
+            kind: .openAICompatible,
+            baseURL: "https://example.com/v1"
+        )
         service.providerProfiles = [p1, p2]
         service.selectedProviderProfileID = "local"
         service.lastUsedProviderProfileID = "local"
@@ -68,12 +78,36 @@ struct ProviderServiceTests {
         #expect(service.selectedProviderProfileID == "new")
     }
 
+    @Test func authTokenCachesStoreReads() {
+        let store = CountingCredentialStore(tokens: ["remote": "secret"])
+        let service = ProviderService(credentialStore: store)
+
+        #expect(service.authToken(for: "remote") == "secret")
+        #expect(service.authToken(for: "remote") == "secret")
+        #expect(service.authToken(for: "remote") == "secret")
+        #expect(store.readCount == 1)
+    }
+
+    @Test func authTokenCachesMissingStoreReads() {
+        let store = CountingCredentialStore()
+        let service = ProviderService(credentialStore: store)
+
+        #expect(service.authToken(for: "remote") == nil)
+        #expect(service.authToken(for: "remote") == nil)
+        #expect(store.readCount == 1)
+    }
+
     @Test func deleteProfileRemovesProfileAndClearsToken() {
         let store = InMemoryCredentialStore(tokens: ["remote": "secret-token"])
         let service = ProviderService(credentialStore: store)
 
         let p1 = ProviderProfile(id: "local", name: "Local", kind: .openAICompatible, baseURL: "http://127.0.0.1:5801")
-        let p2 = ProviderProfile(id: "remote", name: "Remote", kind: .openAICompatible, baseURL: "https://example.com/v1")
+        let p2 = ProviderProfile(
+            id: "remote",
+            name: "Remote",
+            kind: .openAICompatible,
+            baseURL: "https://example.com/v1"
+        )
         service.providerProfiles = [p1, p2]
         service.selectedProviderProfileID = "remote"
         service.lastUsedProviderProfileID = "remote"
@@ -138,5 +172,27 @@ struct ProviderServiceTests {
 
         let result = service.defaultProviderIDForNewSession()
         #expect(result == "b")
+    }
+}
+
+private final class CountingCredentialStore: ProviderCredentialStore, @unchecked Sendable {
+    var readCount = 0
+    private var tokens: [String: String]
+
+    init(tokens: [String: String] = [:]) {
+        self.tokens = tokens
+    }
+
+    func authToken(for providerID: String) -> String? {
+        readCount += 1
+        return tokens[providerID]
+    }
+
+    func setAuthToken(_ token: String?, for providerID: String) {
+        if let token, !token.isEmpty {
+            tokens[providerID] = token
+        } else {
+            tokens.removeValue(forKey: providerID)
+        }
     }
 }

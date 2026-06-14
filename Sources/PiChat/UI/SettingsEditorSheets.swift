@@ -7,7 +7,7 @@ struct ProviderEditorSheet: View {
     @Environment(AppState.self) private var appState
 
     let editing: ProviderProfile?
-    let onSave: (ProviderProfile, String?) -> Void
+    let onSave: (ProviderProfile, String?, ModelCatalog?) -> Void
     let onCancel: () -> Void
 
     @State private var name: String
@@ -19,7 +19,7 @@ struct ProviderEditorSheet: View {
     init(
         editing: ProviderProfile?,
         initialAuthToken: String,
-        onSave: @escaping (ProviderProfile, String?) -> Void,
+        onSave: @escaping (ProviderProfile, String?, ModelCatalog?) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.editing = editing
@@ -129,8 +129,11 @@ struct ProviderEditorSheet: View {
             baseURL: trimmedBaseURL
         )
         do {
-            try await appState.validateProvider(profile, authToken: trimmedAuthToken.isEmpty ? nil : trimmedAuthToken)
-            onSave(profile, trimmedAuthToken.isEmpty ? nil : trimmedAuthToken)
+            let result = try await appState.validateProvider(
+                profile,
+                authToken: trimmedAuthToken.isEmpty ? nil : trimmedAuthToken
+            )
+            onSave(profile, trimmedAuthToken.isEmpty ? nil : trimmedAuthToken, result.catalog)
         } catch {
             testError = error.localizedDescription
         }
