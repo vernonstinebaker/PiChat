@@ -12,6 +12,7 @@ extension Agent {
 
     func filteredToolDefinitions(for requestMessages: [Message]) -> [ToolDefinition] {
         let allTools = tools.allTools()
+        agentLog.debug("filteredToolDefinitions: \(allTools.count) total tools registered")
         guard !allTools.isEmpty else { return [] }
 
         let context = ToolMatchContext(messages: requestMessages)
@@ -22,7 +23,7 @@ extension Agent {
         let index = MCPToolKeywordIndex(tools: definitions)
         let keywordMatches = index.matchingToolNames(for: context)
 
-        return allTools.compactMap { tool in
+        let result = allTools.compactMap { tool -> ToolDefinition? in
             let definition = tool.definition
             let name = definition.name.lowercased()
 
@@ -46,6 +47,13 @@ extension Agent {
 
             return nil
         }
+
+        let mcpTools = allTools.filter { $0.definition.name.contains("__") }
+        let exposedMCPNames = result.filter { $0.name.contains("__") }.map(\.name)
+        agentLog.debug(
+            "filteredToolDefinitions: \(mcpTools.count) MCP tools, exposing \(exposedMCPNames.count): \(exposedMCPNames.joined(separator: ", "))"
+        )
+        return result
     }
 
     func parseXMLToolCallsFromMessages(assistantMessageID: UUID) -> [ToolCall] {
