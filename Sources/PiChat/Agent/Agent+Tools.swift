@@ -24,6 +24,11 @@ extension Agent {
             .map(\.contentText)
             .joined(separator: "\n")
             .lowercased()
+        let explicitMCPRequest = latestUserText.contains("mcp")
+        let asksForToolInventory = latestUserText.contains("tools available")
+            || latestUserText.contains("available tools")
+            || latestUserText.contains("what tools")
+            || latestUserText.contains("which tools")
 
         return allTools.compactMap { tool in
             let definition = tool.definition
@@ -36,6 +41,10 @@ extension Agent {
             // MCP tools are filtered per-turn using cheap lexical matching.
             guard !latestUserText.isEmpty else {
                 return nil
+            }
+
+            if explicitMCPRequest || asksForToolInventory {
+                return definition
             }
 
             let normalizedName = definition.name.replacingOccurrences(of: "__", with: " ").lowercased()
