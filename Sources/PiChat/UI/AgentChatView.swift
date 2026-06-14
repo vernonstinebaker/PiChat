@@ -84,7 +84,7 @@ private extension AgentChatView {
                 appState.preferredModelID(for: catalog, currentModelID: currentModelID)
             },
             providerProfiles: appState.providerService.providerProfiles,
-            authTokenProvider: { appState.authToken(for: $0) },
+            authTokenProvider: { appState.cachedAuthToken(for: $0) },
             modelPreferences: appState.modelPreferences,
             currentProviderID: providerID,
             onProviderSwitch: { providerID in
@@ -517,7 +517,7 @@ private extension AgentChatView {
         guard let providerProfile = selectedProviderProfile else { return }
         let catalog = try? await ModelCatalogService().fetchCatalog(
             for: providerProfile,
-            authToken: appState.authToken(for: providerProfile.id)
+            authToken: appState.cachedAuthToken(for: providerProfile.id)
         )
         guard
             let catalog,

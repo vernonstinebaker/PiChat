@@ -88,6 +88,18 @@ struct ProviderServiceTests {
         #expect(store.readCount == 1)
     }
 
+    @Test func cachedAuthTokenDoesNotReadStore() {
+        let store = CountingCredentialStore(tokens: ["remote": "secret"])
+        let service = ProviderService(credentialStore: store)
+
+        #expect(service.cachedAuthToken(for: "remote") == nil)
+        #expect(store.readCount == 0)
+
+        #expect(service.authToken(for: "remote") == "secret")
+        #expect(service.cachedAuthToken(for: "remote") == "secret")
+        #expect(store.readCount == 1)
+    }
+
     @Test func authTokenCachesMissingStoreReads() {
         let store = CountingCredentialStore()
         let service = ProviderService(credentialStore: store)

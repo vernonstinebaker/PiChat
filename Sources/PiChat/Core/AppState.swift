@@ -75,7 +75,7 @@ public final class AppState {
 
     public func refreshModelCatalogs() async {
         for profile in providerService.providerProfiles {
-            let token = providerService.authToken(for: profile.id)
+            let token = providerService.cachedAuthToken(for: profile.id)
             do {
                 let catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: token)
                 cachedModelCatalogs[profile.id] = catalog
@@ -201,6 +201,10 @@ public final class AppState {
 
     public func authToken(for providerID: String) -> String? {
         providerService.authToken(for: providerID)
+    }
+
+    public func cachedAuthToken(for providerID: String) -> String? {
+        providerService.cachedAuthToken(for: providerID)
     }
 
     public func setAuthToken(_ token: String?, for providerID: String) {

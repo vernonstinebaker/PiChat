@@ -94,7 +94,7 @@ struct SettingsView: View {
         .sheet(item: $selectedProviderForModels) { profile in
             ProviderModelsView(
                 profile: profile,
-                authToken: appState.authToken(for: profile.id)
+                authTokenProvider: { appState.authToken(for: profile.id) }
             )
             .environment(appState)
         }
@@ -212,7 +212,7 @@ struct SettingsView: View {
                     Button {
                         selectedProviderForModels = profile
                     } label: {
-                        let authToken = appState.authToken(for: profile.id)
+                        let authToken = appState.cachedAuthToken(for: profile.id)
                         ProviderCard(
                             profile: profile,
                             hasToken: authToken != nil,
