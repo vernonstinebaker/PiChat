@@ -841,6 +841,60 @@ struct AgentTests {
         #expect(toolCalls.first?.arguments["text"] == .string("hello"))
     }
 
+    @Test func agentEmitsToolResultMessagesForUIAndPersistence() async throws {
+        let provider = ToolThenStopProvider()
+        let tool = CustomTool(definition: ToolDefinition(name: "read", description: "reads")) { _ in
+            "file content"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 2)
+        )
+
+        var toolMessages: [Message] = []
+        for try await event in agent.run(input: "Read file") {
+            if case let .messageEnd(message) = event, message.role == .tool {
+                toolMessages.append(message)
+            }
+        }
+
+        #expect(toolMessages.count == 1)
+        #expect(toolMessages.first?.toolCallID == "call_1")
+        #expect(toolMessages.first?.toolName == "read")
+        #expect(toolMessages.first?.contentText == "file content")
+    }
+
+    @Test func filteredMCPToolsStayAvailableWhenServerWasMentionedEarlier() async {
+        let githubTool = CustomTool(
+            definition: ToolDefinition(name: "github__list_issues", description: "List GitHub issues"),
+            handler: { _ in "[]" }
+        )
+        let vikunjaTool = CustomTool(
+            definition: ToolDefinition(name: "vikunja__create_task", description: "Create a Vikunja task"),
+            handler: { _ in "{}" }
+        )
+        let messages = [
+            Message(role: .user, content: [.text(TextContent(text: "Use github and vikunja for this import."))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "I will start."))]),
+            Message(role: .tool, content: [.text(TextContent(text: "step 1"))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Continuing."))]),
+            Message(role: .tool, content: [.text(TextContent(text: "step 2"))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Continuing."))]),
+            Message(role: .tool, content: [.text(TextContent(text: "step 3"))]),
+            Message(role: .user, content: [.text(TextContent(text: "Now create the tasks."))])
+        ]
+        let agent = Agent(
+            provider: NoOpProvider(),
+            tools: ToolRegistry(tools: [githubTool, vikunjaTool])
+        )
+
+        let toolNames = await agent.filteredToolDefinitions(for: messages).map(\.name)
+
+        #expect(toolNames.contains("github__list_issues"))
+        #expect(toolNames.contains("vikunja__create_task"))
+    }
+
     @Test func agentNormalizesStartOnlyThinkBlocksIntoThinkingContent() async throws {
         let provider = StartOnlyThinkProvider()
         let agent = Agent(provider: provider, tools: ToolRegistry(tools: []), config: AgentConfig(maxToolIterations: 1))
@@ -890,6 +944,7 @@ struct AgentTests {
         let executedArguments = await executed.value
         #expect(executedArguments.count == 1)
         #expect(assistantMessages.last?.contentText.contains("stop here instead of repeating") == true)
+        #expect(assistantMessages.last?.contentText.contains("Package name: PIChat") == true)
     }
 
     @Test func agentSendsSoftHandoffAtThreshold() async throws {

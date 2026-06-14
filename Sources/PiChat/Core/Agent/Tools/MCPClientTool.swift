@@ -19,6 +19,10 @@ public struct MCPClientTool: Tool {
     }
 
     public func execute(_ toolCall: ToolCall) async throws -> String {
+        try await executeOutput(toolCall).content
+    }
+
+    public func executeOutput(_ toolCall: ToolCall) async throws -> ToolOutput {
         let arguments: [String: JSONValue] = if toolCall.argumentsJSON.isEmpty || toolCall.argumentsJSON == "{}" {
             [:]
         } else if
@@ -29,6 +33,6 @@ public struct MCPClientTool: Tool {
         } else {
             [:]
         }
-        return try await client.callTool(name: rawName, arguments: arguments)
+        return try await client.callToolOutput(name: rawName, arguments: arguments)
     }
 }

@@ -19,6 +19,11 @@ extension Agent {
             .map(\.contentText)
             .joined(separator: "\n")
             .lowercased()
+        let fullUserContext = requestMessages
+            .filter { $0.role == .user }
+            .map(\.contentText)
+            .joined(separator: "\n")
+            .lowercased()
 
         return allTools.compactMap { tool in
             let definition = tool.definition
@@ -42,11 +47,12 @@ extension Agent {
                 .lowercased() ?? ""
             let nameTokens = normalizedName.split(separator: " ").filter { $0.count > 2 }
             let descriptionTokens = description.split(separator: " ").filter { $0.count > 3 }
+            let serverWasMentioned = !serverPrefix.isEmpty
+                && (latestUserText.contains(serverPrefix)
+                    || recentContext.contains(serverPrefix)
+                    || fullUserContext.contains(serverPrefix))
 
-            if
-                !serverPrefix.isEmpty,
-                latestUserText.contains(serverPrefix) || recentContext.contains(serverPrefix)
-            {
+            if serverWasMentioned {
                 return definition
             }
 

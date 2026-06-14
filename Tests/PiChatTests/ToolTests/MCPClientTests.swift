@@ -165,6 +165,69 @@ struct MCPToolInfoParseTests {
             let result = try await tool.execute(call)
             #expect(result == "ok")
         }
+
+        @Test func executeOutputPreservesMCPErrorFlag() async throws {
+            MockURLProtocol.reset()
+            MockURLProtocol.enqueue(
+                makeHTTP(headers: ["mcp-session-id": "session-123"]),
+                jsonData([
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "result": ["protocolVersion": "2024-11-05", "capabilities": [:] as [String: Any]]
+                ])
+            )
+            MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [] as [Any]]]))
+            MockURLProtocol.enqueue(
+                makeHTTP(),
+                jsonData([
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "result": [
+                        "content": [["type": "text", "text": "MissingParam"]],
+                        "isError": true
+                    ]
+                ])
+            )
+
+            let info = MCPToolInfo(name: "fail", description: "Fails")
+            let client = try MCPClient(url: #require(URL(string: "http://test.mcp")), session: mockSession())
+            let tool = MCPClientTool(info: info, client: client)
+            let output = try await tool.executeOutput(ToolCall(id: "1", name: "fail", argumentsJSON: "{}"))
+
+            #expect(output.content == "MissingParam")
+            #expect(output.isError)
+        }
+
+        @Test func executeReturnsJSONWhenMCPContentHasNoText() async throws {
+            MockURLProtocol.reset()
+            MockURLProtocol.enqueue(
+                makeHTTP(headers: ["mcp-session-id": "session-123"]),
+                jsonData([
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "result": ["protocolVersion": "2024-11-05", "capabilities": [:] as [String: Any]]
+                ])
+            )
+            MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [] as [Any]]]))
+            MockURLProtocol.enqueue(
+                makeHTTP(),
+                jsonData([
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "result": [
+                        "content": [["type": "json", "json": ["bucket": "To-Do"] as [String: Any]]]
+                    ]
+                ])
+            )
+
+            let info = MCPToolInfo(name: "structured", description: "Returns structured content")
+            let client = try MCPClient(url: #require(URL(string: "http://test.mcp")), session: mockSession())
+            let tool = MCPClientTool(info: info, client: client)
+            let result = try await tool.execute(ToolCall(id: "1", name: "structured", argumentsJSON: "{}"))
+
+            #expect(result.contains("bucket"))
+            #expect(result.contains("To-Do"))
+        }
     }
 
     // MARK: - MCPClient.fetchTools

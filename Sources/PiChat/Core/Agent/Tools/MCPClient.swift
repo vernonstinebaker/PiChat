@@ -98,6 +98,11 @@ public actor MCPClient {
 
     /// Calls a named tool with the given arguments and returns the text output.
     public func callTool(name: String, arguments: [String: JSONValue]) async throws -> String {
+        try await callToolOutput(name: name, arguments: arguments).content
+    }
+
+    /// Calls a named tool with the given arguments and returns structured output.
+    public func callToolOutput(name: String, arguments: [String: JSONValue]) async throws -> ToolOutput {
         try await ensureInitialized()
 
         let params: JSONValue = .object([
@@ -105,7 +110,7 @@ public actor MCPClient {
             "arguments": .object(arguments)
         ])
         let result = try await rpc(method: "tools/call", params: params)
-        return textContent(from: result)
+        return toolOutput(from: result)
     }
 
     private func ensureInitialized() async throws {
@@ -172,15 +177,31 @@ public actor MCPClient {
         }
     }
 
-    private func textContent(from value: JSONValue) -> String {
-        guard case let .object(obj) = value else { return jsonString(value) }
-        guard case let .array(content) = obj["content"] else { return "" }
-        return content.compactMap { item -> String? in
+    private func toolOutput(from value: JSONValue) -> ToolOutput {
+        guard case let .object(obj) = value else {
+            return ToolOutput(content: jsonString(value))
+        }
+
+        let isError: Bool = if case let .bool(flag) = obj["isError"] {
+            flag
+        } else {
+            false
+        }
+        let details = obj["details"]
+
+        guard case let .array(content) = obj["content"] else {
+            return ToolOutput(content: jsonString(value), isError: isError, details: details)
+        }
+
+        let text = content.compactMap { item -> String? in
             guard
                 case let .object(o) = item,
                 case let .string(text) = o["text"] else { return nil }
             return text
         }.joined(separator: "\n")
+
+        let output = text.isEmpty ? jsonString(value) : text
+        return ToolOutput(content: output, isError: isError, details: details)
     }
 
     private func jsonString(_ value: JSONValue) -> String {
