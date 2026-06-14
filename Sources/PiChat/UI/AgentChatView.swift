@@ -254,6 +254,12 @@ private extension AgentChatView {
                 } else {
                     viewModel = appState.makeAgentViewModel(for: selectedModelName)
                 }
+            } else if let session = appState.sessionService.selectedSession, viewModel?.isStreaming != true {
+                let latest = appState.agentViewModel(for: session)
+                if latest !== viewModel {
+                    viewModel = latest
+                    currentSessionID = session.id
+                }
             }
             viewModel?.send(text)
             Task {
