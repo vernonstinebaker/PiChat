@@ -73,6 +73,17 @@ struct SchedulerTests {
         let batches = scheduler.planBatches(calls)
         #expect(batches.count == 2)
     }
+
+    @Test func parallelSubAgentsGroupedInSameBatch() {
+        let scheduler = ToolScheduler()
+        let calls = [
+            makeCall(name: "delegate_to_agent", args: #"{"agentName":"reviewer","task":"Review A"}"#),
+            makeCall(name: "delegate_to_agent", args: #"{"agentName":"coder","task":"Code B"}"#)
+        ]
+        let batches = scheduler.planBatches(calls)
+        #expect(batches.count == 1)
+        #expect(batches[0].count == 2)
+    }
 }
 
 // MARK: - Helpers
