@@ -5,7 +5,7 @@ struct ProviderModelsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
     let profile: ProviderProfile
-    let authToken: String?
+    let authTokenProvider: () -> String?
 
     @State private var catalog: ModelCatalog?
     @State private var isLoading = false
@@ -113,7 +113,10 @@ struct ProviderModelsView: View {
         isLoading = true
         loadError = nil
         do {
-            let fetchedCatalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: authToken)
+            let fetchedCatalog = try await ModelCatalogService().fetchCatalog(
+                for: profile,
+                authToken: authTokenProvider()
+            )
             catalog = fetchedCatalog
             appState.cachedModelCatalogs[profile.id] = fetchedCatalog
             // Auto-select local only if local models exist

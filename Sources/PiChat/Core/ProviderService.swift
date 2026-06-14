@@ -31,6 +31,10 @@ public final class ProviderService {
         return token
     }
 
+    public func cachedAuthToken(for providerID: String) -> String? {
+        cachedAuthTokens[providerID]
+    }
+
     public func setAuthToken(_ token: String?, for providerID: String) {
         credentialStore.setAuthToken(token, for: providerID)
         if let token, !token.isEmpty {
