@@ -24,11 +24,12 @@ extension Agent {
             .map(\.contentText)
             .joined(separator: "\n")
             .lowercased()
-        let explicitMCPRequest = latestUserText.contains("mcp")
         let asksForToolInventory = latestUserText.contains("tools available")
             || latestUserText.contains("available tools")
             || latestUserText.contains("what tools")
             || latestUserText.contains("which tools")
+        let latestUserTokens = meaningfulToolFilterTokens(in: latestUserText)
+        let recentTokens = meaningfulToolFilterTokens(in: recentContext)
 
         return allTools.compactMap { tool in
             let definition = tool.definition
@@ -43,7 +44,7 @@ extension Agent {
                 return nil
             }
 
-            if explicitMCPRequest || asksForToolInventory {
+            if asksForToolInventory {
                 return definition
             }
 
@@ -54,8 +55,7 @@ extension Agent {
                 .first?
                 .replacingOccurrences(of: "__", with: "")
                 .lowercased() ?? ""
-            let nameTokens = normalizedName.split(separator: " ").filter { $0.count > 2 }
-            let descriptionTokens = description.split(separator: " ").filter { $0.count > 3 }
+            let toolTokens = meaningfulToolFilterTokens(in: "\(normalizedName) \(description)")
             let serverWasMentioned = !serverPrefix.isEmpty
                 && (latestUserText.contains(serverPrefix)
                     || recentContext.contains(serverPrefix)
@@ -69,11 +69,7 @@ extension Agent {
                 return definition
             }
 
-            if nameTokens.contains(where: { latestUserText.contains($0) || recentContext.contains($0) }) {
-                return definition
-            }
-
-            if descriptionTokens.contains(where: { latestUserText.contains($0) }) {
+            if !latestUserTokens.isDisjoint(with: toolTokens) || !recentTokens.isDisjoint(with: toolTokens) {
                 return definition
             }
 
@@ -99,6 +95,20 @@ extension Agent {
         }
         return result
     }
+}
+
+private let toolFilterStopWords: Set<String> = [
+    "all", "and", "are", "available", "call", "can", "could", "create", "delete", "for", "from", "get", "give",
+    "have", "list", "make", "mcp", "need", "please", "read", "show", "tell", "that", "the", "this", "tool",
+    "tools", "update", "use", "using", "what", "which", "with", "write", "you"
+]
+
+private func meaningfulToolFilterTokens(in text: String) -> Set<String> {
+    Set(text
+        .lowercased()
+        .split { !$0.isLetter && !$0.isNumber }
+        .map(String.init)
+        .filter { $0.count > 2 && !toolFilterStopWords.contains($0) })
 }
 
 private func encodeToolCallArguments(_ args: [String: JSONValue]) -> String {
