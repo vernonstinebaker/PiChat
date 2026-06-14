@@ -60,6 +60,10 @@ struct MCPToolKeywordIndex {
             }
         }
 
+        agentLog
+            .debug(
+                "MCPToolKeywordIndex: context tokens=\(context.tokens.sorted()); matched \(result.sorted().joined(separator: ", "))"
+            )
         return result
     }
 }

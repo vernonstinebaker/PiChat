@@ -6,8 +6,14 @@ let MAX_AGENT_MESSAGES = 1000
 
 let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 
+/// Events produced by the concurrent tool batch runner.
+/// `.abort` means the user explicitly stopped the run and all in-flight tools
+/// must be cancelled. `.signalLost` means the `AbortSignal` was deallocated
+/// before anyone aborted; the tools are allowed to keep running because there
+/// is no longer anyone who can request cancellation.
 private enum ToolBatchEvent {
     case abort
+    case signalLost
     case result(ToolCall, Result<ToolOutput, Error>)
 }
 
@@ -485,10 +491,13 @@ public actor Agent {
                             pendingToolResults += 1
                         }
 
+                        // Add a waiter that cancels the entire batch the moment the
+                        // user explicitly aborts. If the signal is deallocated first
+                        // (e.g. the view model is replaced), the tools keep running.
                         if let abort, pendingToolResults > 0 {
                             group.addTask {
-                                await abort.wait()
-                                return .abort
+                                let wasAborted = await abort.wait()
+                                return wasAborted ? .abort : .signalLost
                             }
                         }
 
@@ -512,6 +521,12 @@ public actor Agent {
                                 agentLog.debug("Tool batch runner received .abort event")
                                 abortedDuringTools = true
                                 group.cancelAll()
+                                continue
+                            case .signalLost:
+                                agentLog
+                                    .debug(
+                                        "Tool batch runner abort signal deallocated without explicit abort; continuing"
+                                    )
                                 continue
                             case let .result(call, result):
                                 pendingToolResults -= 1

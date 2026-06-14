@@ -1,5 +1,8 @@
 import Foundation
 import Observation
+import os.log
+
+private let mcpServiceLog = Logger(subsystem: "plus.agility.PiChat", category: "MCPService")
 
 @MainActor
 @Observable
@@ -19,6 +22,9 @@ public final class MCPService {
 
     /// Connects to every enabled MCP server, fetches its tool list, and stores the result.
     public func refreshMCPTools(session: URLSession = .shared) async {
+        let serverCount = mcpServers.count
+        let enabledCount = mcpServers.filter(\.enabled).count
+        mcpServiceLog.debug("refreshMCPTools started: \(serverCount) servers, \(enabledCount) enabled")
         var tools: [any Tool] = []
         var cache: [String: [MCPToolInfo]] = [:]
         var health: [String: MCPServerHealthState] = [:]
@@ -30,8 +36,11 @@ public final class MCPService {
         }
 
         for server in mcpServers where server.enabled {
+            mcpServiceLog
+                .debug("refreshMCPTools connecting to \(server.name) (\(String(describing: server.transport)))")
             do {
                 guard let client = makeMCPClient(for: server, session: session) else {
+                    mcpServiceLog.error("refreshMCPTools could not create client for \(server.name)")
                     health[server.id] = .unknown
                     publishPartialState()
                     continue
@@ -39,10 +48,16 @@ public final class MCPService {
 
                 let infos = try await client.fetchTools()
                 let prefix = resolvedToolPrefix(for: server)
-                tools += infos.map { MCPClientTool(info: $0, client: client, prefix: prefix) }
+                let serverTools = infos.map { MCPClientTool(info: $0, client: client, prefix: prefix) }
+                tools += serverTools
                 cache[server.id] = infos
                 health[server.id] = .healthy
+                mcpServiceLog
+                    .debug(
+                        "refreshMCPTools \(server.name): loaded \(infos.count) tools with prefix '\(prefix)': \(serverTools.map(\.definition.name).joined(separator: ", "))"
+                    )
             } catch {
+                mcpServiceLog.error("refreshMCPTools \(server.name) failed: \(error.localizedDescription)")
                 health[server.id] = .unhealthy
             }
 
@@ -59,6 +74,8 @@ public final class MCPService {
         publishPartialState()
         mcpToolRevision += 1
         onToolsChanged?()
+        let revision = mcpToolRevision
+        mcpServiceLog.debug("refreshMCPTools finished: \(tools.count) active MCP tools, revision \(revision)")
     }
 
     /// Validates an MCP server by connecting and fetching its tool list.

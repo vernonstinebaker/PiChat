@@ -133,12 +133,17 @@ public final class AppState {
 
     public func makeAgentViewModel(for modelID: String, session: AgentSession) -> AgentViewModel {
         let workdir = projectFolderURL?.path
+        let mcpTools = mcpService.mcpActiveTools
         var tools: [any Tool] = [
             ReadTool(workingDirectory: workdir),
             WriteTool(workingDirectory: workdir),
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
-        ] + mcpService.mcpActiveTools
+        ] + mcpTools
+        agentLog
+            .debug(
+                "makeAgentViewModel for \(modelID): including \(mcpTools.count) MCP tools: \(mcpTools.map(\.definition.name).joined(separator: ", "))"
+            )
 
         if !subAgentDefinitions.isEmpty {
             let fallbackURL = URL(string: "http://127.0.0.1:5801")!
