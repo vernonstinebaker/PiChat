@@ -3,10 +3,12 @@ import Foundation
 public struct ToolOutput: Sendable, Equatable {
     public var content: String
     public var isError: Bool
+    public var details: JSONValue?
 
-    public init(content: String, isError: Bool = false) {
+    public init(content: String, isError: Bool = false, details: JSONValue? = nil) {
         self.content = content
         self.isError = isError
+        self.details = details
     }
 }
 

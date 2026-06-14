@@ -2,13 +2,13 @@ import Foundation
 import os.log
 
 /// Maximum messages retained in agent history to prevent unbounded growth.
-private let MAX_AGENT_MESSAGES = 1000
+let MAX_AGENT_MESSAGES = 1000
 
 let agentLog = Logger(subsystem: "plus.agility.PiChat", category: "Agent")
 
 private enum ToolBatchEvent {
     case abort
-    case result(ToolCall, Result<String, Error>)
+    case result(ToolCall, Result<ToolOutput, Error>)
 }
 
 public actor Agent {
@@ -344,8 +344,13 @@ public actor Agent {
                 "\($0.name)\u{001F}\($0.argumentsJSON)"
             }
             if currentToolCallSignature == previousToolCallSignature {
+                let previousResults = recentToolResults(for: allToolCalls)
+                let resultSummary = previousResults.isEmpty
+                    ? ""
+                    : "\n\nPrevious tool result:\n" + previousResults.joined(separator: "\n\n")
                 let duplicateToolCallText = "I already used that tool and did not get new information back. "
                     + "I will stop here instead of repeating the same tool call."
+                    + resultSummary
                 let duplicateToolCallMessage = Message(
                     role: .assistant,
                     content: [
@@ -397,20 +402,22 @@ public actor Agent {
                                 )
                                 let decision = await handler(request)
                                 if case let .deny(reason) = decision {
-                                    let deniedResult = Result<String, Error>.failure(
-                                        ToolError.executionFailed(ToolApprovalDenialError(reason: reason))
-                                    )
                                     continuation.yield(.toolExecutionEnd(
                                         toolCallID: call.id,
                                         toolName: call.name,
-                                        result: deniedResult
+                                        result: .failure(ToolError.executionFailed(
+                                            ToolApprovalDenialError(reason: reason)
+                                        ))
                                     ))
-                                    messages.append(Message(
+                                    let deniedMessage = Message(
                                         role: .tool,
                                         content: [.text(TextContent(text: "Error: Tool denied: \(reason)"))],
                                         toolCallID: call.id,
                                         toolName: call.name
-                                    ))
+                                    )
+                                    messages.append(deniedMessage)
+                                    continuation.yield(.messageStart(deniedMessage))
+                                    continuation.yield(.messageEnd(deniedMessage))
                                     continue
                                 }
                             }
@@ -423,7 +430,7 @@ public actor Agent {
                                     )
                                 }
                                 do {
-                                    let result = try await localTools.execute(toolCall: call)
+                                    let result = try await localTools.executeOutput(toolCall: call)
                                     if Task.isCancelled {
                                         return .result(
                                             call,
@@ -494,12 +501,15 @@ public actor Agent {
                         toolName: call.name,
                         result: abortResult
                     ))
-                    messages.append(Message(
+                    let abortMessage = Message(
                         role: .tool,
                         content: [.text(TextContent(text: "Error: \(ToolAbortError.aborted.localizedDescription)"))],
                         toolCallID: call.id,
                         toolName: call.name
-                    ))
+                    )
+                    messages.append(abortMessage)
+                    continuation.yield(.messageStart(abortMessage))
+                    continuation.yield(.messageEnd(abortMessage))
                 }
             }
 
@@ -509,20 +519,30 @@ public actor Agent {
 
     private func handleToolResult(
         call: ToolCall,
-        result: Result<String, Error>,
+        result: Result<ToolOutput, Error>,
         truncator: ToolOutputTruncator,
         artifactRedactor: ToolOutputArtifactRedactor,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async {
+        let eventResult: Result<String, Error> = switch result {
+        case let .success(output):
+            if output.isError {
+                .failure(ToolError.executionFailed(ToolStructuredError(message: output.content)))
+            } else {
+                .success(output.content)
+            }
+        case let .failure(error):
+            .failure(error)
+        }
         continuation.yield(.toolExecutionEnd(
             toolCallID: call.id,
             toolName: call.name,
-            result: result
+            result: eventResult
         ))
 
         var contentText: String = switch result {
-        case let .success(res):
-            truncator.truncate(res)
+        case let .success(output):
+            truncator.truncate(output.isError ? errorPrefixed(output.content) : output.content)
         case let .failure(error):
             truncator.truncate("Error: \(error.localizedDescription)")
         }
@@ -533,98 +553,15 @@ public actor Agent {
             cache: artifactCache
         )
 
-        messages.append(Message(
+        let toolMessage = Message(
             role: .tool,
             content: [.text(TextContent(text: contentText))],
             toolCallID: call.id,
             toolName: call.name
-        ))
-    }
-
-    /// Check if we should inject a soft handoff steering message.
-    private func checkSoftHandoff(
-        turnIndex: Int,
-        didSendSoftHandoff: Bool
-    ) -> Bool {
-        guard
-            !didSendSoftHandoff,
-            config.maxToolIterations >= config.softHandoffMinCap else
-        {
-            return didSendSoftHandoff
-        }
-        let threshold = Int(Double(config.maxToolIterations) * config.softHandoffThreshold)
-        guard turnIndex >= threshold, turnIndex < config.maxToolIterations else {
-            return didSendSoftHandoff
-        }
-        let text = "Note: You have used \(turnIndex) of "
-            + "\(config.maxToolIterations) tool call turns.  "
-            + "If you have enough information, please provide "
-            + "your final answer now rather than making additional "
-            + "tool calls."
-        let handoff = Message(
-            role: .user,
-            content: [.text(TextContent(text: text))]
         )
-        queue.pushSteering(handoff)
-        return true
-    }
-
-    /// Prepare request messages with system prompt injection if needed.
-    private func prepareRequestMessages() -> [Message] {
-        let needsSystemPrompt = !messages.contains(where: { $0.role == .system })
-            && config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-        if needsSystemPrompt, let systemPrompt = config.systemPrompt {
-            var msgs = messages
-            msgs.insert(
-                Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
-                at: 0
-            )
-            return msgs
-        }
-        return messages
-    }
-
-    /// Drop oldest non-system messages when history exceeds the bound.
-    private func trimMessagesIfNeeded() {
-        guard messages.count > MAX_AGENT_MESSAGES else { return }
-        let excess = messages.count - MAX_AGENT_MESSAGES
-        var removed = 0
-        var index = 0
-        while removed < excess, index < messages.count {
-            if messages[index].role != .system {
-                messages.remove(at: index)
-                removed += 1
-            } else {
-                index += 1
-            }
-        }
-    }
-
-    /// Replace all `.image` content blocks with a text placeholder when the
-    /// model does not support vision. Called after a vision-unsupported error
-    /// so the retry turn sends text-only content.
-    private func stripImagesFromHistory() {
-        for i in messages.indices {
-            var newContent: [MessageContent] = []
-            var hadImage = false
-            for block in messages[i].content {
-                switch block {
-                case .image:
-                    hadImage = true
-                case .text, .thinking, .toolCall:
-                    newContent.append(block)
-                }
-            }
-            if hadImage {
-                let omitted = TextContent(text: "[Image attachment omitted: model does not support vision]")
-                if newContent.isEmpty {
-                    newContent.append(.text(omitted))
-                } else {
-                    newContent.append(.text(omitted))
-                }
-                messages[i].content = newContent
-            }
-        }
+        messages.append(toolMessage)
+        continuation.yield(.messageStart(toolMessage))
+        continuation.yield(.messageEnd(toolMessage))
     }
 
     private func normalizeTextToolCalls(in content: inout [MessageContent]) {
