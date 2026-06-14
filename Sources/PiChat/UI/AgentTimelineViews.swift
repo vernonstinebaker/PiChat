@@ -45,7 +45,9 @@ struct TimelineRunView: View {
                     if !run.entries.isEmpty {
                         if run.prompt != nil {
                             Divider()
-                                .overlay(.white.opacity(0.12))
+                                .overlay {
+                                    Color.white.opacity(0.12)
+                                }
                         }
 
                         VStack(alignment: .leading, spacing: 0) {
@@ -130,7 +132,9 @@ private struct TimelinePromptView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.accentColor.opacity(0.06))
+        .background {
+            Color.accentColor.opacity(0.06)
+        }
     }
 
     private var promptText: String {

@@ -92,7 +92,10 @@ struct ProviderEditorSheet: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background {
+                            Color.red.opacity(0.08)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
                     }
                 }
                 .padding(24)
@@ -437,7 +440,10 @@ struct MCPEditorSheet: View {
                         }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                        .background {
+                            Color.red.opacity(0.08)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
                     }
                 }
                 .onChange(of: name) { _, _ in resetTest() }
