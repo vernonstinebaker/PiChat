@@ -3,7 +3,7 @@ import Testing
 
 @Suite
 struct MCPToolFilterTests {
-    @Test func exposesMCPToolsWhenUserExplicitlyMentionsMCP() async {
+    @Test func exposesVikunjaToolsWhenUserMentionsVikunjaMCP() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vk__create_task", description: "Create a Vikunja task"),
             handler: { _ in "{}" }
@@ -23,7 +23,53 @@ struct MCPToolFilterTests {
         let toolNames = await agent.filteredToolDefinitions(for: messages).map(\.name)
 
         #expect(toolNames.contains("vk__create_task"))
+        #expect(!toolNames.contains("files__read_file"))
+    }
+
+    @Test func exposesWebDAVToolsWhenUserMentionsWebDAVMCP() async {
+        let vikunjaTool = CustomTool(
+            definition: ToolDefinition(name: "vk__create_task", description: "Create a Vikunja task"),
+            handler: { _ in "{}" }
+        )
+        let webdavTool = CustomTool(
+            definition: ToolDefinition(name: "files__read_file", description: "Read a WebDAV file"),
+            handler: { _ in "{}" }
+        )
+        let messages = [
+            Message(role: .user, content: [.text(TextContent(text: "Use webdav mcp to read notes.md."))])
+        ]
+        let agent = Agent(
+            provider: MCPFilterNoOpProvider(),
+            tools: ToolRegistry(tools: [vikunjaTool, webdavTool])
+        )
+
+        let toolNames = await agent.filteredToolDefinitions(for: messages).map(\.name)
+
+        #expect(!toolNames.contains("vk__create_task"))
         #expect(toolNames.contains("files__read_file"))
+    }
+
+    @Test func exposesSearchToolsWhenUserMentionsSearchMCP() async {
+        let searchTool = CustomTool(
+            definition: ToolDefinition(name: "docs__search", description: "Search indexed documents"),
+            handler: { _ in "[]" }
+        )
+        let writeTool = CustomTool(
+            definition: ToolDefinition(name: "docs__write_file", description: "Write a WebDAV file"),
+            handler: { _ in "{}" }
+        )
+        let messages = [
+            Message(role: .user, content: [.text(TextContent(text: "Use search mcp for the design note."))])
+        ]
+        let agent = Agent(
+            provider: MCPFilterNoOpProvider(),
+            tools: ToolRegistry(tools: [searchTool, writeTool])
+        )
+
+        let toolNames = await agent.filteredToolDefinitions(for: messages).map(\.name)
+
+        #expect(toolNames.contains("docs__search"))
+        #expect(!toolNames.contains("docs__write_file"))
     }
 
     @Test func exposesMCPToolsWhenUserAsksWhatToolsAreAvailable() async {
