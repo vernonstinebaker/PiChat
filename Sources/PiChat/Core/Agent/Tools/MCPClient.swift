@@ -150,6 +150,17 @@ public actor MCPClient {
         return idCounter
     }
 
+    private func initializeProcess() throws {
+        let initParams: JSONValue = .object([
+            "protocolVersion": .string("2024-11-05"),
+            "capabilities": .object([:]),
+            "clientInfo": .object(["name": .string("PiChat"), "version": .string("1.0")])
+        ])
+        let id = nextID()
+        _ = try sendStdioRPC(method: "initialize", params: initParams, id: id)
+        try sendStdioNotification(method: "notifications/initialized")
+    }
+
     private func rpc(method: String, params: JSONValue) async throws -> JSONValue {
         let id = nextID()
         switch transport {
@@ -163,6 +174,9 @@ public actor MCPClient {
                         try await Task.sleep(nanoseconds: UInt64(reconnectDelay * 1_000_000_000))
                     }
                     try restartStdioProcess(command: command, arguments: arguments, environment: environment)
+                    if method != "initialize" {
+                        try initializeProcess()
+                    }
                 }
                 do {
                     return try sendStdioRPC(method: method, params: params, id: id)
