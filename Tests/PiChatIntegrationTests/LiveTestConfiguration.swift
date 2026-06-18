@@ -206,6 +206,9 @@ func liveFetchModelIDs(from kind: LiveTestEndpointKind) async throws -> [String]
     }
 
     var lastError: Error?
+    var fetchedIDs: [String] = []
+    var seenIDs = Set<String>()
+    var sawSuccessfulResponse = false
     for url in liveModelURLCandidates(for: endpoint.baseURL) {
         do {
             let (data, response) = try await URLSession.shared.data(for: liveAuthorizedRequest(
@@ -218,12 +221,18 @@ func liveFetchModelIDs(from kind: LiveTestEndpointKind) async throws -> [String]
             {
                 continue
             }
-            return try decodeModelIDs(from: data)
+            sawSuccessfulResponse = true
+            for id in try decodeModelIDs(from: data) where seenIDs.insert(id).inserted {
+                fetchedIDs.append(id)
+            }
         } catch {
             lastError = error
         }
     }
 
+    if sawSuccessfulResponse {
+        return fetchedIDs
+    }
     throw lastError ?? URLError(.badServerResponse)
 }
 

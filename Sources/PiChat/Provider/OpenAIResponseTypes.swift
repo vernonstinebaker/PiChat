@@ -34,7 +34,14 @@ struct OpenAIRequestBody: Encodable {
         maxTokens = options.maxTokens
         temperature = options.temperature
         self.stream = stream
-        thinkingEnabled = options.thinkingEnabled ? true : nil
+        let format = ModelFormatConfig.detect(for: model)
+        let shouldIncludeReasoning = format.requiresReasoningContent
+            || (options.thinkingEnabled && format.supportsReasoningContent)
+        thinkingEnabled = if shouldIncludeReasoning {
+            true
+        } else {
+            nil
+        }
         if !tools.isEmpty {
             self.tools = tools.map(OpenAITool.init)
             toolChoice = options.toolChoice?.rawValue ?? "auto"

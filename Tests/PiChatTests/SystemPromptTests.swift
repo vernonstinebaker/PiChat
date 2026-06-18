@@ -84,6 +84,13 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
+    func `kimi via open router does not require reasoning content`() {
+        let format = ModelFormatConfig.detect(for: "Openrouter/moonshotai/kimi-k2.6")
+        #expect(!format.supportsReasoningContent, "Kimi via OpenRouter has no reasoning_content channel")
+        #expect(!format.requiresReasoningContent, "Kimi via OpenRouter must not receive include_reasoning")
+    }
+
+    @Test @MainActor
     func `deepseek R 1 model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-R1")
         #expect(format.supportsReasoningContent, "DeepSeek-R1 emits reasoning_content when include_reasoning is set")
@@ -125,6 +132,13 @@ struct SystemPromptTests {
     func `minimax model detects multiple versions`() {
         #expect(ModelFormatConfig.detect(for: "MiniMax-m2.7").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "minimax-m2.5").requiresReasoningContent)
+    }
+
+    @Test @MainActor
+    func `minimax provider route does not require reasoning content`() {
+        let format = ModelFormatConfig.detect(for: "Nvidia/minimaxai/minimax-m3")
+        #expect(!format.supportsReasoningContent, "MiniMax provider route rejects include_reasoning")
+        #expect(!format.requiresReasoningContent, "MiniMax provider route must not receive include_reasoning")
     }
 
     @Test @MainActor
@@ -207,6 +221,20 @@ struct SystemPromptTests {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/NVIDIA-Nemotron-3-Nano-30B-A3B-MLX-4bit")
         #expect(format.supportsReasoningContent, "Local Nemotron emits reasoning_content via .thinking blocks")
         #expect(format.requiresReasoningContent, "Local Nemotron requires include_reasoning: true")
+    }
+
+    @Test @MainActor
+    func `local gemma 4 model does not use reasoning content`() {
+        let format = ModelFormatConfig.detect(for: "mlx-community/gemma-4-12B-it-8bit")
+        #expect(!format.supportsReasoningContent, "Local Gemma-4 routes stream plain content")
+        #expect(!format.requiresReasoningContent, "Local Gemma-4 routes must not receive include_reasoning")
+    }
+
+    @Test @MainActor
+    func `remote gemma 4 model supports and requires reasoning content`() {
+        let format = ModelFormatConfig.detect(for: "Openrouter/google/gemma-4-31b-it")
+        #expect(format.supportsReasoningContent, "Remote Gemma-4 thinking routes emit reasoning_content")
+        #expect(format.requiresReasoningContent, "Remote Gemma-4 thinking routes require include_reasoning")
     }
 
     @Test @MainActor
