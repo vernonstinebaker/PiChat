@@ -1,6 +1,6 @@
-project: PIChat.xcodeproj
+project: PiChat.xcodeproj
 schemes:
-  - PIChat
+  - PiChat
 
 retain_public: true
 retain_codable_properties: true

@@ -1,4 +1,4 @@
-@testable import PIChat
+@testable import PiChat
 
 final class InMemoryCredentialStore: ProviderCredentialStore, @unchecked Sendable {
     private var tokens: [String: String]

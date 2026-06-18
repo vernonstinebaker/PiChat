@@ -1,19 +1,19 @@
-import PIChat
+import PiChat
 import Testing
 import Textual
 
 @Suite("MarkdownView integration")
 @MainActor
 struct MarkdownViewTests {
-    @Test("textual parser handles plain text")
-    func plainText() throws {
+    @Test
+    func `textual parser handles plain text`() throws {
         let parser = AttributedStringMarkdownParser(baseURL: nil)
         let result = try parser.attributedString(for: "Hello, world!")
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles markdown table")
-    func markdownTable() throws {
+    @Test
+    func `textual parser handles markdown table`() throws {
         let input = """
         | Name | Score |
         | ---- | ----- |
@@ -25,16 +25,16 @@ struct MarkdownViewTests {
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles inline formatting")
-    func inlineFormatting() throws {
+    @Test
+    func `textual parser handles inline formatting`() throws {
         let input = "**bold** *italic* `code` [link](https://example.com)"
         let parser = AttributedStringMarkdownParser(baseURL: nil)
         let result = try parser.attributedString(for: input)
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles fenced code block")
-    func fencedCodeBlock() throws {
+    @Test
+    func `textual parser handles fenced code block`() throws {
         let input = """
         ```swift
         let x = 42
@@ -45,8 +45,8 @@ struct MarkdownViewTests {
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles headings and lists")
-    func headingsAndLists() throws {
+    @Test
+    func `textual parser handles headings and lists`() throws {
         let input = """
         # Heading
 
@@ -59,23 +59,23 @@ struct MarkdownViewTests {
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles empty input")
-    func emptyInput() throws {
+    @Test
+    func `textual parser handles empty input`() throws {
         let parser = AttributedStringMarkdownParser(baseURL: nil)
         let result = try parser.attributedString(for: "")
         #expect(result.characters.isEmpty)
     }
 
-    @Test("textual parser handles streaming-unsafe partial table")
-    func partialTable() throws {
+    @Test
+    func `textual parser handles streaming-unsafe partial table`() throws {
         let input = "| Name | Score |\n| Alice"
         let parser = AttributedStringMarkdownParser(baseURL: nil)
         let result = try parser.attributedString(for: input)
         #expect(result.characters.count > 0)
     }
 
-    @Test("textual parser handles mixed content")
-    func mixedContent() throws {
+    @Test
+    func `textual parser handles mixed content`() throws {
         let input = """
         Here's a table:
 

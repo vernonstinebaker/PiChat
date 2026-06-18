@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct NewAgentE2ETests {
-    @Test func agentFullPipelineWithMockProvider() async throws {
+    @Test func `agent full pipeline with mock provider`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(
                 text: "",
@@ -32,7 +32,7 @@ struct NewAgentE2ETests {
         #expect(lastAssistant?.contentText.contains("hello") == true)
     }
 
-    @Test func agentToolExecutionLoop() async throws {
+    @Test func `agent tool execution loop`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(
                 text: "",
@@ -69,7 +69,7 @@ struct NewAgentE2ETests {
         #expect(finalContent.contains("hello"))
     }
 
-    @Test func agentEmitsSingleFinalAssistantAfterToolTurn() async throws {
+    @Test func `agent emits single final assistant after tool turn`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(
                 text: "",
@@ -97,7 +97,7 @@ struct NewAgentE2ETests {
         #expect(assistantMessages.count(where: { $0 == "The task has been completed successfully." }) == 1)
     }
 
-    @Test func agentStreamsLifecycleEvents() async throws {
+    @Test func `agent streams lifecycle events`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(text: "Hello", toolCalls: [], finishReason: "stop")
         ])
@@ -119,7 +119,7 @@ struct NewAgentE2ETests {
         #expect(sawEnd)
     }
 
-    @Test func agentHandlesToolError() async throws {
+    @Test func `agent handles tool error`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(
                 text: "",
@@ -145,7 +145,7 @@ struct NewAgentE2ETests {
         #expect(toolErrors == 1)
     }
 
-    @Test func agentAbortCancelsStream() async throws {
+    @Test func `agent abort cancels stream`() async throws {
         let provider = MockE2EProvider(responses: [
             MockStreamResponse(text: "Starting...", toolCalls: [], finishReason: "stop")
         ])
@@ -328,7 +328,7 @@ struct CanonicalPromptE2ETests {
         return Agent(provider: provider, tools: registry, config: config)
     }
 
-    @Test func canonicalPromptGLM47Flash() async throws {
+    @Test func `canonical prompt GLM 47 flash`() async throws {
         try await withLiveServerLock {
             let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let (tools, content) = try await runCanonical(modelID: modelID)
@@ -338,7 +338,7 @@ struct CanonicalPromptE2ETests {
         }
     }
 
-    @Test func canonicalPromptGLM47FlashPreservesTimelineThinkingAcrossToolTurn() async throws {
+    @Test func `canonical prompt GLM 47 flash preserves timeline thinking across tool turn`() async throws {
         try await withLiveServerLock {
             let modelID = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let agent = try makeCanonicalAgent(modelID: modelID)
@@ -404,7 +404,7 @@ struct CanonicalPromptE2ETests {
         }
     }
 
-    @Test func canonicalPromptQwen36Local() async throws {
+    @Test func `canonical prompt qwen 36 local`() async throws {
         try await withLiveServerLock {
             let modelID = "mlx-community/Qwen3.6-27B-8bit"
             let (tools, content) = try await runCanonical(modelID: modelID)
@@ -414,7 +414,7 @@ struct CanonicalPromptE2ETests {
         }
     }
 
-    @Test func canonicalPromptGLM51() async throws {
+    @Test func `canonical prompt GLM 51`() async throws {
         try await withLiveServerLock {
             let modelID = "z-ai/glm-5.1"
             let (tools, content) = try await runCanonical(modelID: modelID)
@@ -424,7 +424,7 @@ struct CanonicalPromptE2ETests {
         }
     }
 
-    @Test func canonicalPromptKimiK26() async throws {
+    @Test func `canonical prompt kimi K 26`() async throws {
         try await withLiveServerLock {
             let modelID = "moonshotai/kimi-k2.6"
             let (tools, content) = try await runCanonical(modelID: modelID)
@@ -434,7 +434,7 @@ struct CanonicalPromptE2ETests {
         }
     }
 
-    @Test func canonicalPromptMiniMaxM25() async throws {
+    @Test func `canonical prompt mini max M 25`() async throws {
         try await withLiveServerLock {
             let modelID = "minimax/minimax-m2.5"
             let (tools, content) = try await runCanonical(modelID: modelID)

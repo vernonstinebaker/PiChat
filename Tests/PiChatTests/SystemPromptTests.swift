@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct SystemPromptTests {
@@ -15,7 +15,7 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func thinkInstructionInjectedForNonReasoningModels() {
+    func `think instruction injected for non reasoning models`() {
         let prompt = renderedPrompt(modelID: "meta-llama/Llama-3-8B-Instruct")
         #expect(
             prompt.contains("<think>"),
@@ -24,7 +24,7 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func thinkInstructionNotInjectedForQwen3() {
+    func `think instruction not injected for qwen 3`() {
         let prompt = renderedPrompt(modelID: "mlx-community/Qwen3.6-27B-8bit")
         #expect(
             !prompt.contains("<think>"),
@@ -33,7 +33,7 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func thinkInstructionNotInjectedForPhi() {
+    func `think instruction not injected for phi`() {
         let prompt = renderedPrompt(modelID: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         #expect(
             !prompt.contains("<think>"),
@@ -42,118 +42,127 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func phiModelUsesNativeReasoningContent() {
+    func `phi model uses native reasoning content`() {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         #expect(format.supportsReasoningContent, "Phi should use native reasoning_content")
     }
 
     @Test @MainActor
-    func glmModelSupportsReasoningContent() {
+    func `glm model supports reasoning content`() {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/GLM-4.7-Flash-MLX-6bit")
         #expect(format.supportsReasoningContent, "GLM supports reasoning_content (verified: 115 chars)")
     }
 
     @Test @MainActor
-    func glm51ModelSupportsAndRequiresReasoningContent() {
+    func `glm 51 model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "Nvidia/z-ai/glm-5.1")
         #expect(format.supportsReasoningContent, "GLM-5.1 now emits reasoning_content when include_reasoning=true")
-        #expect(format.requiresReasoningContent, "GLM-5.1 requires include_reasoning=true to separate thinking from answer")
+        #expect(
+            format.requiresReasoningContent,
+            "GLM-5.1 requires include_reasoning=true to separate thinking from answer"
+        )
     }
 
     @Test @MainActor
-    func qwenModelSupportsAndRequiresReasoningContent() {
+    func `qwen model supports and requires reasoning content`() {
         // Confirmed via live curl: Qwen3.x emits reasoning_content chunks followed by
         // content chunks when include_reasoning: true is sent.  Both flags must be true
         // so the thinking bubble is populated and the system prompt hint is suppressed.
         let format = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
         #expect(format.supportsReasoningContent, "Qwen3.x emits reasoning_content when include_reasoning is set")
-        #expect(format.requiresReasoningContent, "Qwen3.x always requests include_reasoning: true for the thinking bubble")
+        #expect(
+            format.requiresReasoningContent,
+            "Qwen3.x always requests include_reasoning: true for the thinking bubble"
+        )
     }
 
     @Test @MainActor
-    func kimiModelSupportsAndRequiresReasoningContent() {
+    func `kimi model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "moonshotai/Kimi-K2-Instruct")
         #expect(format.supportsReasoningContent, "Kimi routes thinking via reasoning_content channel")
         #expect(format.requiresReasoningContent, "Kimi requires include_reasoning: true to split thinking from answer")
     }
 
     @Test @MainActor
-    func deepseekR1ModelSupportsAndRequiresReasoningContent() {
+    func `deepseek R 1 model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-R1")
         #expect(format.supportsReasoningContent, "DeepSeek-R1 emits reasoning_content when include_reasoning is set")
         #expect(format.requiresReasoningContent, "DeepSeek-R1 requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func deepseekV4ModelSupportsAndRequiresReasoningContent() {
+    func `deepseek V 4 model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V4-Pro")
         #expect(format.supportsReasoningContent, "DeepSeek-V4 emits reasoning_content when include_reasoning is set")
         #expect(format.requiresReasoningContent, "DeepSeek-V4 requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func deepseekV4FlashViaDirectAPISupportsReasoningContent() {
+    func `deepseek V 4 flash via direct API supports reasoning content`() {
         let format = ModelFormatConfig.detect(for: "DeepSeek/deepseek-v4-flash")
         #expect(format.supportsReasoningContent, "DeepSeek-V4-Flash via direct API returns reasoning_content")
         #expect(format.requiresReasoningContent, "DeepSeek-V4-Flash via direct API requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func deepseekV4FlashViaProxyDoesNotSupportReasoningContent() {
+    func `deepseek V 4 flash via proxy does not support reasoning content`() {
         let format = ModelFormatConfig.detect(for: "OpenCode-Go/deepseek-v4-flash")
         #expect(!format.supportsReasoningContent, "DeepSeek-V4-Flash via proxy has no reasoning_content channel")
-        #expect(!format.requiresReasoningContent, "DeepSeek-V4-Flash via proxy must not receive include_reasoning: true")
+        #expect(
+            !format.requiresReasoningContent,
+            "DeepSeek-V4-Flash via proxy must not receive include_reasoning: true"
+        )
     }
 
     @Test @MainActor
-    func minimaxModelSupportsAndRequiresReasoningContent() {
+    func `minimax model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "minimax-m2.5")
         #expect(format.supportsReasoningContent, "MiniMax emits reasoning_content")
         #expect(format.requiresReasoningContent, "MiniMax requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func minimaxModelDetectsMultipleVersions() {
+    func `minimax model detects multiple versions`() {
         #expect(ModelFormatConfig.detect(for: "MiniMax-m2.7").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "minimax-m2.5").requiresReasoningContent)
     }
 
     @Test @MainActor
-    func grokModelSupportsAndRequiresReasoningContent() {
+    func `grok model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "x-ai/grok-3.4")
         #expect(format.supportsReasoningContent, "Grok emits reasoning_content")
         #expect(format.requiresReasoningContent, "Grok requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func claudeModelUsesNativeToolCallsWithoutReasoning() {
+    func `claude model uses native tool calls without reasoning`() {
         let format = ModelFormatConfig.detect(for: "anthropic/claude-sonnet-4.6")
         #expect(!format.supportsReasoningContent, "Claude via OpenRouter has no reasoning_content")
         #expect(!format.requiresReasoningContent, "Claude should not receive include_reasoning")
     }
 
     @Test @MainActor
-    func sonnetModelDetectedAsClaude() {
+    func `sonnet model detected as claude`() {
         let format = ModelFormatConfig.detect(for: "openrouter/sonnet-4.6")
         #expect(!format.supportsReasoningContent)
     }
 
     @Test @MainActor
-    func mimoModelSupportsAndRequiresReasoningContent() {
+    func `mimo model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "OpenCode-Go/MiMo-V2.5-Pro")
         #expect(format.supportsReasoningContent, "MiMo emits reasoning_content")
         #expect(format.requiresReasoningContent, "MiMo requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func glm5Non51ModelSupportsReasoningContent() {
+    func `glm 5 non 51 model supports reasoning content`() {
         let format = ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5")
         #expect(format.supportsReasoningContent, "GLM-5 (non-5.1) uses reasoning_content like GLM-4")
         #expect(format.requiresReasoningContent, "GLM-5 requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func glm5DetectsMultipleVariants() {
+    func `glm 5 detects multiple variants`() {
         #expect(ModelFormatConfig.detect(for: "infini-ai/glm-5").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "Nvidia/z-ai/glm5").requiresReasoningContent, "glm5 (no hyphen) variant")
         #expect(ModelFormatConfig.detect(for: "Openrouter/z-ai/glm-5-turbo").requiresReasoningContent)
@@ -162,14 +171,14 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func deepseekV3ModelSupportsAndRequiresReasoningContent() {
+    func `deepseek V 3 model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3")
         #expect(format.supportsReasoningContent, "DeepSeek-V3 emits reasoning_content")
         #expect(format.requiresReasoningContent, "DeepSeek-V3 requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func deepseekV3DetectsMultipleVariants() {
+    func `deepseek V 3 detects multiple variants`() {
         #expect(ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3.1-Terminus").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "deepseek-ai/DeepSeek-V3.2").requiresReasoningContent)
         #expect(ModelFormatConfig.detect(for: "Openrouter/deepseek/deepseek-chat-v3-0324").requiresReasoningContent)
@@ -178,14 +187,14 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func nemotronModelSupportsAndRequiresReasoningContent() {
+    func `nemotron model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/NVIDIA-Nemotron-3-Nano-30B-A3B-MLX-4bit")
         #expect(format.supportsReasoningContent, "Nemotron emits reasoning_content")
         #expect(format.requiresReasoningContent, "Nemotron requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func nemotronRemoteViaOpenRouterDoesNotRequireReasoningContent() {
+    func `nemotron remote via open router does not require reasoning content`() {
         // OpenRouter does not pass include_reasoning to upstream, so Nemotron
         // via OpenRouter returns no reasoning_content — treat as standard model.
         let format = ModelFormatConfig.detect(for: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b")
@@ -194,14 +203,14 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
-    func nemotronLocalModelSupportsAndRequiresReasoningContent() {
+    func `nemotron local model supports and requires reasoning content`() {
         let format = ModelFormatConfig.detect(for: "lmstudio-community/NVIDIA-Nemotron-3-Nano-30B-A3B-MLX-4bit")
         #expect(format.supportsReasoningContent, "Local Nemotron emits reasoning_content via .thinking blocks")
         #expect(format.requiresReasoningContent, "Local Nemotron requires include_reasoning: true")
     }
 
     @Test @MainActor
-    func unknownModelDefaultsToNoReasoningContent() {
+    func `unknown model defaults to no reasoning content`() {
         let format = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
         #expect(!format.supportsReasoningContent, "Unknown model should default to no reasoning_content support")
         #expect(!format.requiresReasoningContent, "Unknown model should not require include_reasoning")

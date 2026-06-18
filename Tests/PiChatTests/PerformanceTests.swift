@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct LatencyTests {
-    @Test func latencyDefaultValues() {
+    @Test func `latency default values`() {
         let latency = TurnLatency()
         #expect(latency.totalMS == 0)
         #expect(latency.providerStreamingMS == 0)
@@ -11,7 +11,7 @@ struct LatencyTests {
         #expect(latency.persistenceMS == 0)
     }
 
-    @Test func latencyCustomValues() {
+    @Test func `latency custom values`() {
         let latency = TurnLatency(
             totalMS: 1000,
             providerStreamingMS: 500,
@@ -22,7 +22,7 @@ struct LatencyTests {
         #expect(latency.providerStreamingMS == 500)
     }
 
-    @Test func trackerRecordsAndReports() {
+    @Test func `tracker records and reports`() {
         var tracker = LatencyTracker()
         tracker.record(component: "provider", durationMS: 100)
         tracker.record(component: "provider", durationMS: 200)
@@ -32,12 +32,12 @@ struct LatencyTests {
         #expect(tracker.p50(component: "tool") == 50)
     }
 
-    @Test func trackerEmptyComponent() {
+    @Test func `tracker empty component`() {
         let tracker = LatencyTracker()
         #expect(tracker.p50(component: "nonexistent") == 0)
     }
 
-    @Test func latencyEquality() {
+    @Test func `latency equality`() {
         let a = TurnLatency(totalMS: 100, providerStreamingMS: 50, toolExecutionMS: 30, persistenceMS: 20)
         let b = TurnLatency(totalMS: 100, providerStreamingMS: 50, toolExecutionMS: 30, persistenceMS: 20)
         let c = TurnLatency(totalMS: 200, providerStreamingMS: 50, toolExecutionMS: 30, persistenceMS: 20)
@@ -45,7 +45,7 @@ struct LatencyTests {
         #expect(a != c)
     }
 
-    @Test func latencyCodable() throws {
+    @Test func `latency codable`() throws {
         let original = TurnLatency(totalMS: 500, providerStreamingMS: 200, toolExecutionMS: 200, persistenceMS: 100)
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(TurnLatency.self, from: data)
@@ -54,31 +54,31 @@ struct LatencyTests {
 }
 
 struct MemoryPressureTests {
-    @Test func memoryPressureNormal() {
+    @Test func `memory pressure normal`() {
         var manager = MemoryPressureManager()
         manager.adjust(for: 500_000_000, totalBytes: 8_000_000_000)
         #expect(manager.level == .normal)
     }
 
-    @Test func memoryPressurePressure() {
+    @Test func `memory pressure pressure`() {
         var manager = MemoryPressureManager()
         manager.adjust(for: 6_000_000_000, totalBytes: 8_000_000_000)
         #expect(manager.level == .pressure)
     }
 
-    @Test func memoryPressureCritical() {
+    @Test func `memory pressure critical`() {
         var manager = MemoryPressureManager()
         manager.adjust(for: 7_500_000_000, totalBytes: 8_000_000_000)
         #expect(manager.level == .critical)
     }
 
-    @Test func memoryPressureComparison() {
+    @Test func `memory pressure comparison`() {
         #expect(MemoryPressureLevel.normal < .pressure)
         #expect(MemoryPressureLevel.pressure < .critical)
         #expect(MemoryPressureLevel.normal < .critical)
     }
 
-    @Test func memoryPressureZeroTotal() {
+    @Test func `memory pressure zero total`() {
         var manager = MemoryPressureManager()
         manager.adjust(for: 100, totalBytes: 0)
         #expect(manager.level == .normal)

@@ -1,12 +1,12 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - Connection-lost error reporting (PiChatError)
 
-@Suite struct ConnectionLostErrorTests {
-    @Test func connectionLostErrorIncludesBaseURL() {
-        let baseURL = URL(string: "http://a Mac:5801")!
+struct ConnectionLostErrorTests {
+    @Test func `connection lost error includes base URL`() throws {
+        let baseURL = try #require(URL(string: "http://a Mac:5801"))
         let error = URLError(.networkConnectionLost)
         let wrapped = PiChatError.wrapProviderError(error, providerName: "XiaoMi MiMo", baseURL: baseURL)
         let description = wrapped.errorDescription ?? ""
@@ -14,15 +14,15 @@ import Testing
         #expect(description.contains("a Mac:5801"))
     }
 
-    @Test func connectionLostErrorWithoutBaseURLWorks() {
+    @Test func `connection lost error without base URL works`() {
         let error = URLError(.networkConnectionLost)
         let wrapped = PiChatError.wrapProviderError(error, providerName: "openai")
         let description = wrapped.errorDescription ?? ""
         #expect(description.contains("openai"))
     }
 
-    @Test func nonConnectionErrorStillIncludesBaseURL() {
-        let baseURL = URL(string: "http://example.com")!
+    @Test func `non connection error still includes base URL`() throws {
+        let baseURL = try #require(URL(string: "http://example.com"))
         let error = URLError(.notConnectedToInternet)
         let wrapped = PiChatError.wrapProviderError(error, providerName: "openai", baseURL: baseURL)
         let description = wrapped.errorDescription ?? ""
@@ -47,8 +47,13 @@ private final class FailOnceURLProtocol: URLProtocol, @unchecked Sendable {
         }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
 
     override func startLoading() {
         let attempt: Int = Self.lock.withLock {
@@ -78,13 +83,13 @@ private struct FailOncePhantom {}
 // MARK: - Retry on network connection lost
 
 @Suite(.serialized) struct ConnectionLostRetryTests {
-    @Test func retriesOnceOnConnectionLost() async throws {
+    @Test func `retries once on connection lost`() async throws {
         FailOnceURLProtocol.reset()
         FailOnceURLProtocol.failCode = .networkConnectionLost
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FailOnceURLProtocol.self]
-        let baseURL = URL(string: "http://test.local")!
+        let baseURL = try #require(URL(string: "http://test.local"))
         let provider = OpenAIProvider(
             name: "test-provider",
             modelID: "test-model",
@@ -103,13 +108,13 @@ private struct FailOncePhantom {}
         #expect(receivedText == "recovered", "Should have received the second response")
     }
 
-    @Test func doesNotRetryOnTimeoutError() async throws {
+    @Test func `does not retry on timeout error`() async throws {
         FailOnceURLProtocol.reset()
         FailOnceURLProtocol.failCode = .timedOut
 
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [FailOnceURLProtocol.self]
-        let baseURL = URL(string: "http://test.local")!
+        let baseURL = try #require(URL(string: "http://test.local"))
         let provider = OpenAIProvider(
             name: "test-provider",
             modelID: "test-model",
@@ -118,7 +123,8 @@ private struct FailOncePhantom {}
         )
 
         do {
-            for try await _ in provider.stream(model: "test-model", messages: [], tools: [], options: StreamOptions()) {}
+            for try await _ in provider
+                .stream(model: "test-model", messages: [], tools: [], options: StreamOptions()) {}
             Issue.record("Expected error to be thrown")
         } catch {
             // expected

@@ -1,16 +1,16 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ExtensionTests {
-    @Test func extensionProvidesTools() {
+    @Test func `extension provides tools`() {
         let ext = MockExtension(id: "test-ext", name: "Test")
         #expect(ext.id == "test-ext")
         #expect(ext.name == "Test")
         #expect(ext.tools.isEmpty)
     }
 
-    @Test func managerRegisterProvidesEvents() async throws {
+    @Test func `manager register provides events`() async throws {
         let manager = ExtensionManager()
         let ext = MockExtension(id: "e1", name: "Ext1")
         await manager.register(ext)
@@ -18,7 +18,7 @@ struct ExtensionTests {
         #expect(result != nil)
     }
 
-    @Test func managerDispatchToAllExtensions() async throws {
+    @Test func `manager dispatch to all extensions`() async throws {
         let manager = ExtensionManager()
         let ext1 = MockExtension(id: "e1", name: "Ext1")
         let ext2 = MockExtension(id: "e2", name: "Ext2")
@@ -28,7 +28,7 @@ struct ExtensionTests {
         #expect(result != nil)
     }
 
-    @Test func managerDispatchContextEvent() async throws {
+    @Test func `manager dispatch context event`() async throws {
         let manager = ExtensionManager()
         let ext = MockExtension(id: "ctx", name: "Context")
         await manager.register(ext)
@@ -37,7 +37,7 @@ struct ExtensionTests {
         #expect(result != nil)
     }
 
-    @Test func extensionEventEnumCases() {
+    @Test func `extension event enum cases`() {
         let events: [ExtensionEvent] = [
             .agentStart(sessionID: "s1"),
             .agentEnd,

@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - AppStateValidation mock
@@ -31,7 +31,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateProviderSucceedsOn200() async throws {
+    @Test func `validate provider succeeds on 200`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = makeSession()
@@ -48,7 +48,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateProviderThrowsOnNon2xx() async throws {
+    @Test func `validate provider throws on non 2 xx`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = makeSession()
@@ -66,7 +66,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateProviderFallsBackToHealthWhenModelsUnavailable() async throws {
+    @Test func `validate provider falls back to health when models unavailable`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = makeSession()
@@ -85,7 +85,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func saveProviderProfileCachesValidatedCatalog() async throws {
+    @Test func `save provider profile caches validated catalog`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let profile = ProviderProfile(
@@ -101,7 +101,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateProviderThrowsOnNetworkError() async {
+    @Test func `validate provider throws on network error`() async {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = makeSession()
@@ -119,7 +119,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateProviderSendsAuthHeader() async throws {
+    @Test func `validate provider sends auth header`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = makeSession()
@@ -138,7 +138,7 @@ private func makeSession() -> URLSession {
     // MARK: - MCP validation
 
     @MainActor
-    @Test func validateMCPServerSucceedsAndReturnsTools() async throws {
+    @Test func `validate MCP server succeeds and returns tools`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
@@ -164,7 +164,7 @@ private func makeSession() -> URLSession {
         #expect(tools[0].name == "search")
     }
 
-    @Test func mcpServerTransportDecodesStreamableHTTP() throws {
+    @Test func `mcp server transport decodes streamable HTTP`() throws {
         let data = jsonData([
             "id": "s1",
             "name": "Mattermost",
@@ -178,7 +178,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateMCPServerThrowsOnError() async {
+    @Test func `validate MCP server throws on error`() async {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
@@ -192,7 +192,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func validateMCPServerStdioThrowsWhenCommandIsInvalid() async throws {
+    @Test func `validate MCP server stdio throws when command is invalid`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let server = MCPServer(
@@ -210,7 +210,7 @@ private func makeSession() -> URLSession {
     // MARK: - Tool cache
 
     @MainActor
-    @Test func refreshMCPToolsPopulatesCache() async throws {
+    @Test func `refresh MCP tools populates cache`() async throws {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
@@ -238,7 +238,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func refreshMCPToolsSkipsDisabledServers() async {
+    @Test func `refresh MCP tools skips disabled servers`() async {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
@@ -250,7 +250,7 @@ private func makeSession() -> URLSession {
     }
 
     @MainActor
-    @Test func refreshMCPToolsSkipsInvalidStdioServers() async {
+    @Test func `refresh MCP tools skips invalid stdio servers`() async {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [

@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AgentTests {
-    @Test func agentInitializesWithDefaults() async {
+    @Test func `agent initializes with defaults`() async {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -11,7 +11,7 @@ struct AgentTests {
         #expect(config.maxToolIterations == 50)
     }
 
-    @Test func agentRunAppendsUserMessage() async throws {
+    @Test func `agent run appends user message`() async throws {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -22,7 +22,7 @@ struct AgentTests {
         #expect(!events.isEmpty)
     }
 
-    @Test func agentRunEmitsAgentStartAndEnd() async throws {
+    @Test func `agent run emits agent start and end`() async throws {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -42,7 +42,7 @@ struct AgentTests {
         #expect(endCount == 1)
     }
 
-    @Test func agentRunStreamsAssistantResponse() async throws {
+    @Test func `agent run streams assistant response`() async throws {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -57,7 +57,7 @@ struct AgentTests {
         #expect(!messageEnds.isEmpty)
     }
 
-    @Test func agentRunCancellation() async throws {
+    @Test func `agent run cancellation`() async throws {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -77,7 +77,7 @@ struct AgentTests {
         #expect(!events.isEmpty)
     }
 
-    @Test func agentAbortsPendingToolExecution() async throws {
+    @Test func `agent aborts pending tool execution`() async throws {
         // Provider emits two tool calls: read (batch 1) and write (batch 2).
         // We abort while batch 1 is still running.
         // Batch 1 is cancelled; batch 2 is skipped with "aborted".
@@ -128,15 +128,21 @@ struct AgentTests {
             return nil
         }
 
-        #expect(!successResults.contains("read done"),
-                "Read tool should be cancelled when abort fires during execution")
-        #expect(!successResults.contains("write done"),
-                "Write tool should NOT have executed after abort")
-        #expect(failureResults.count(where: { $0.contains("aborted") }) == 2,
-                "Running and skipped tools should return 'Tool execution aborted'")
+        #expect(
+            !successResults.contains("read done"),
+            "Read tool should be cancelled when abort fires during execution"
+        )
+        #expect(
+            !successResults.contains("write done"),
+            "Write tool should NOT have executed after abort"
+        )
+        #expect(
+            failureResults.count(where: { $0.contains("aborted") }) == 2,
+            "Running and skipped tools should return 'Tool execution aborted'"
+        )
     }
 
-    @Test func agentCancelsInFlightToolExecutionWhenAborted() async throws {
+    @Test func `agent cancels in flight tool execution when aborted`() async throws {
         let provider = ToolThenStopProvider()
         let cancellationObserved = CancellationFlag()
         let abort = AbortSignal()
@@ -189,13 +195,13 @@ struct AgentTests {
         }), "Agent should accept a new request after aborting an in-flight tool")
     }
 
-    @Test func agentTruncatesOversizedToolOutput() async throws {
+    @Test func `agent truncates oversized tool output`() async throws {
         // Use 900KB output — above truncation threshold (1MB) is not hit,
         // but artifact threshold (64KB) IS hit, so it gets redacted.
         // Test the truncation path separately with a smaller output that
         // stays below artifact threshold but above line limit.
         let provider = MultipleToolsProvider(toolNames: ["echo"])
-        let manyLines = (0 ..< 3_000).map { "line\($0)" }.joined(separator: "\n")
+        let manyLines = (0 ..< 3000).map { "line\($0)" }.joined(separator: "\n")
         let echoTool = CustomTool(
             definition: ToolDefinition(name: "echo", description: "echoes"),
             handler: { _ in manyLines }
@@ -215,7 +221,7 @@ struct AgentTests {
         #expect(text.contains("truncated"), "Truncated output should include '(truncated)' marker")
     }
 
-    @Test func agentDeniesToolWhenApprovalHandlerRejects() async throws {
+    @Test func `agent denies tool when approval handler rejects`() async throws {
         let provider = MultipleToolsProvider(toolNames: ["bash"])
         let bashTool = CustomTool(
             definition: ToolDefinition(name: "bash", description: "runs shell"),
@@ -239,27 +245,27 @@ struct AgentTests {
         #expect(text.contains("User declined"), "Tool result should include denial reason")
     }
 
-    @Test func localProviderGetsLongerTimeout() {
-        let local = URL(string: "http://127.0.0.1:11434/v1/chat/completions")!
-        let remote = URL(string: "https://api.openai.com/v1/chat/completions")!
+    @Test func `local provider gets longer timeout`() throws {
+        let local = try #require(URL(string: "http://127.0.0.1:11434/v1/chat/completions"))
+        let remote = try #require(URL(string: "https://api.openai.com/v1/chat/completions"))
 
         #expect(resolveProviderRequestTimeout(baseURL: local) == 600)
         #expect(resolveProviderRequestTimeout(baseURL: remote) == 60)
     }
 
-    @Test func providerErrorIncludesProviderName() {
+    @Test func `provider error includes provider name`() {
         let err = PiChatError.provider(name: "openai", message: "Rate limited")
         #expect(err.localizedDescription.contains("openai") == true)
         #expect(err.localizedDescription.contains("Rate limited") == true)
     }
 
-    @Test func toolErrorIncludesToolName() {
+    @Test func `tool error includes tool name`() {
         let err = PiChatError.tool(name: "bash", message: "Command failed")
         #expect(err.localizedDescription.contains("bash") == true)
         #expect(err.localizedDescription.contains("Command failed") == true)
     }
 
-    @Test func agentPreservesPartialMessageOnUnexpectedStreamEnd() async throws {
+    @Test func `agent preserves partial message on unexpected stream end`() async throws {
         // Provider emits text but never sends .done — simulates a dropped connection.
         let provider = TruncatedStreamProvider()
         let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
@@ -277,7 +283,7 @@ struct AgentTests {
         #expect(assistantText.contains("Partial"), "Partial assistant content should be preserved")
     }
 
-    @Test func agentRedactsLargeToolOutputToArtifact() async throws {
+    @Test func `agent redacts large tool output to artifact`() async throws {
         let provider = MultipleToolsProvider(toolNames: ["echo"])
         let largeOutput = String(repeating: "x", count: 100_001)
         let echoTool = CustomTool(
@@ -307,7 +313,7 @@ struct AgentTests {
         #expect(!keys.isEmpty, "Artifact should be stored in cache")
     }
 
-    @Test func agentAvoidsUnnecessaryMessageCopy() async throws {
+    @Test func `agent avoids unnecessary message copy`() async throws {
         // When no system prompt is configured, requestMessages should be the
         // same array instance (Swift COW) — no clone occurs.
         let provider = CapturingProvider(modelID: "mock")
@@ -325,7 +331,7 @@ struct AgentTests {
         #expect(!captured.contains(where: { $0.role == .system }))
     }
 
-    @Test func agentCompactsMessagesWhenThresholdExceeded() async throws {
+    @Test func `agent compacts messages when threshold exceeded`() async throws {
         // Create many large messages to exceed the 32K token threshold.
         let provider = NoOpProvider()
         let agent = Agent(
@@ -334,7 +340,7 @@ struct AgentTests {
             config: AgentConfig(
                 maxToolIterations: 1,
                 compactionEnabled: true,
-                compactionTokenThreshold: 1_000
+                compactionTokenThreshold: 1000
             )
         )
 
@@ -353,11 +359,11 @@ struct AgentTests {
         // Should have compacted the early messages into a summary,
         // keeping the most recent ones intact.
         #expect(finalMessages.count < seed.count + 2, "Messages should be compacted")
-        let summaryCount = finalMessages.filter { $0.contentText.contains("Earlier conversation summary") }.count
+        let summaryCount = finalMessages.count(where: { $0.contentText.contains("Earlier conversation summary") })
         #expect(summaryCount == 1, "Should contain exactly one summary message")
     }
 
-    @Test func agentRunWithMessages() async throws {
+    @Test func `agent run with messages`() async throws {
         let provider = MockProvider(name: "mock", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -369,27 +375,29 @@ struct AgentTests {
         #expect(!events.isEmpty)
     }
 
-    @Test func agentEnforcesMessageHistoryBounds() async throws {
+    @Test func `agent enforces message history bounds`() async throws {
         let provider = NoOpProvider()
         let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
 
         // Create 10_001 user messages to exceed the 10_000 bound.
-        let manyMessages = (0 ..< 10_001).map { i in
+        let manyMessages = (0 ..< 10001).map { i in
             Message(role: .user, content: [.text(TextContent(text: "Message \(i)"))])
         }
 
         for try await _ in agent.run(messages: manyMessages) {}
 
         let finalMessages = await agent.messages
-        #expect(finalMessages.count <= 10_000,
-                "Agent message history should be bounded to 10,000 messages")
+        #expect(
+            finalMessages.count <= 10000,
+            "Agent message history should be bounded to 10,000 messages"
+        )
         // The system prompt should be preserved if present, and the most recent
         // messages should be retained.
         let userMessages = finalMessages.filter { $0.role == .user }
-        #expect(userMessages.count <= 10_000)
+        #expect(userMessages.count <= 10000)
     }
 
-    @Test func agentRunPropagatesProviderError() async throws {
+    @Test func `agent run propagates provider error`() async throws {
         let provider = ErrorMockProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -406,7 +414,7 @@ struct AgentTests {
         }
     }
 
-    @Test func agentIncludesSystemPromptAndReasoningOption() async throws {
+    @Test func `agent includes system prompt and reasoning option`() async throws {
         let provider = CapturingProvider(modelID: "lmstudio-community/GLM-4.7-Flash-MLX-6bit")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(
@@ -425,7 +433,7 @@ struct AgentTests {
         #expect(capturedOptions?.thinkingEnabled == true)
     }
 
-    @Test func agentPreservesStructuredReasoningBlocks() async throws {
+    @Test func `agent preserves structured reasoning blocks`() async throws {
         let provider = InvertedStructuredAgentProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -451,7 +459,7 @@ struct AgentTests {
             "The user wants to know how many projects exist. I should inspect the folder contents first.")
     }
 
-    @Test func agentEmitsUsageUpdates() async throws {
+    @Test func `agent emits usage updates`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -467,7 +475,7 @@ struct AgentTests {
         #expect(usageReceived?.totalTokens == 30)
     }
 
-    @Test func agentFiltersMCPToolsPerTurn() async throws {
+    @Test func `agent filters MCP tools per turn`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let registry = ToolRegistry(tools: [
             ReadTool(),
@@ -490,7 +498,7 @@ struct AgentTests {
         #expect(!capturedTools.contains(where: { $0.name == "calendar__list_events" }))
     }
 
-    @Test func agentIncludesAllServerToolsWhenServerPrefixIsExplicitlyMentioned() async throws {
+    @Test func `agent includes all server tools when server prefix is explicitly mentioned`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let registry = ToolRegistry(tools: [
             ReadTool(),
@@ -519,7 +527,7 @@ struct AgentTests {
         #expect(!capturedTools.contains(where: { $0.name == "mattermost__search_posts" }))
     }
 
-    @Test func agentIncludesAllServerToolsWhenRecentContextMentionsServerPrefix() async throws {
+    @Test func `agent includes all server tools when recent context mentions server prefix`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let registry = ToolRegistry(tools: [
             CustomTool(definition: ToolDefinition(
@@ -551,7 +559,7 @@ struct AgentTests {
         #expect(!capturedTools.contains(where: { $0.name == "mattermost__search_posts" }))
     }
 
-    @Test func agentRejectsConcurrentRuns() async throws {
+    @Test func `agent rejects concurrent runs`() async throws {
         // Given an agent with a provider that sleeps (or we can just run it twice)
         // Since we need to trigger it concurrently, we'll use a provider that suspends slightly
         let provider = SleepyProvider()
@@ -592,7 +600,7 @@ struct AgentTests {
         }))
     }
 
-    @Test func cancelledRunReleasesAgentForNextRun() async throws {
+    @Test func `cancelled run releases agent for next run`() async throws {
         let provider = FirstRunHangsProvider()
         let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
 
@@ -627,7 +635,7 @@ struct AgentTests {
         }))
     }
 
-    @Test func agentExecutesCompatibleToolsInParallel() async throws {
+    @Test func `agent executes compatible tools in parallel`() async throws {
         // read tools are parallel-safe, so they should execute concurrently
         let provider = MultipleToolsProvider(toolNames: ["read", "read"])
         let sleepyTool1 = CustomTool(
@@ -656,7 +664,7 @@ struct AgentTests {
         #expect(duration < 0.18)
     }
 
-    @Test func agentRespectsMaxConcurrentTools() async throws {
+    @Test func `agent respects max concurrent tools`() async throws {
         // Four read tools in one batch, but maxConcurrentTools=2.
         // Should take ~0.2s (two waves of 0.1s each), not ~0.1s (all four parallel).
         let provider = MultipleToolsProvider(toolNames: ["read", "read", "read", "read"])
@@ -687,7 +695,7 @@ struct AgentTests {
         #expect(maxConcurrent <= 2, "Never more than 2 tools concurrent")
     }
 
-    @Test func agentSerializesIncompatibleTools() async throws {
+    @Test func `agent serializes incompatible tools`() async throws {
         // write tools are not parallel-safe, so they must execute sequentially
         let provider = MultipleToolsProvider(toolNames: ["write", "write"])
         let writeTool1 = CustomTool(
@@ -716,7 +724,7 @@ struct AgentTests {
         #expect(duration >= 0.08, "Write tools should execute sequentially, not in parallel")
     }
 
-    @Test func agentParsesToolCallsMarkupWithoutShowingRawResponse() async throws {
+    @Test func `agent parses tool calls markup without showing raw response`() async throws {
         let provider = TextToolCallsMarkupProvider()
         let executed = Locked<[String]>([])
         let zshTool = CustomTool(
@@ -759,7 +767,7 @@ struct AgentTests {
         #expect(toolCallBlock.name == "zsh")
     }
 
-    @Test func agentDoesNotReplayOldToolCallsOnFollowUpTurn() async throws {
+    @Test func `agent does not replay old tool calls on follow up turn`() async throws {
         let provider = ReplayLoopProvider()
         let executed = Locked<[String]>([])
         let zshTool = CustomTool(
@@ -780,7 +788,7 @@ struct AgentTests {
         #expect(executedArguments.count == 1)
     }
 
-    @Test func agentDropsMalformedRawToolMarkupFromAssistantOutput() async throws {
+    @Test func `agent drops malformed raw tool markup from assistant output`() async throws {
         let provider = MalformedToolMarkupProvider()
         let agent = Agent(
             provider: provider,
@@ -798,7 +806,7 @@ struct AgentTests {
         #expect(assistantMessages.isEmpty)
     }
 
-    @Test func agentPreservesCompatibilityThinkingOnNativeToolCallTurn() async throws {
+    @Test func `agent preserves compatibility thinking on native tool call turn`() async throws {
         let provider = CompatibilityThinkingToolCallProvider()
         let tool = CustomTool(
             definition: ToolDefinition(name: "echo", description: "echoes text")
@@ -818,9 +826,10 @@ struct AgentTests {
             }
         }
 
-        #expect(assistantMessages.count == 2)
+        #expect(assistantMessages.count == 3)
+        #expect(assistantMessages[0].contentText == "Calling tool now.")
 
-        let toolTurnAssistant = try #require(assistantMessages.first)
+        let toolTurnAssistant = assistantMessages[1]
         let toolTurnThinking = toolTurnAssistant.content.compactMap { block -> String? in
             if case let .thinking(content) = block { return content.thinking }
             return nil
@@ -841,7 +850,49 @@ struct AgentTests {
         #expect(toolCalls.first?.arguments["text"] == .string("hello"))
     }
 
-    @Test func agentEmitsToolResultMessagesForUIAndPersistence() async throws {
+    @Test
+    func `agent preserves native tool-call preamble as activity-only message`() async throws {
+        let provider = NativeToolCallPreambleProvider()
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads")
+        ) { _ in
+            "file content"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 2)
+        )
+
+        var assistantMessages: [Message] = []
+        for try await event in agent.run(input: "Read file") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                assistantMessages.append(message)
+            }
+        }
+
+        #expect(assistantMessages.count == 3)
+        #expect(assistantMessages[0].contentText == "I'll inspect the file first.")
+
+        let toolTurnText = assistantMessages[1].content.compactMap { block -> String? in
+            if case let .text(content) = block { return content.text }
+            return nil
+        }.joined(separator: "")
+        let toolCalls = assistantMessages[1].content.compactMap { block -> ToolCallBlock? in
+            if case let .toolCall(call) = block { return call }
+            return nil
+        }
+        #expect(toolTurnText.isEmpty)
+        #expect(toolCalls.count == 1)
+
+        let secondTurnMessages = await provider.capturedMessagesForTurn(2)
+        let leakedPreamble = secondTurnMessages.contains { message in
+            message.contentText.contains("I'll inspect the file first.")
+        }
+        #expect(!leakedPreamble)
+    }
+
+    @Test func `agent emits tool result messages for UI and persistence`() async throws {
         let provider = ToolThenStopProvider()
         let tool = CustomTool(definition: ToolDefinition(name: "read", description: "reads")) { _ in
             "file content"
@@ -865,7 +916,7 @@ struct AgentTests {
         #expect(toolMessages.first?.contentText == "file content")
     }
 
-    @Test func filteredMCPToolsStayAvailableWhenServerWasMentionedEarlier() async {
+    @Test func `filtered MCP tools stay available when server was mentioned earlier`() async {
         let githubTool = CustomTool(
             definition: ToolDefinition(name: "github__list_issues", description: "List GitHub issues"),
             handler: { _ in "[]" }
@@ -895,7 +946,7 @@ struct AgentTests {
         #expect(toolNames.contains("vikunja__create_task"))
     }
 
-    @Test func agentNormalizesStartOnlyThinkBlocksIntoThinkingContent() async throws {
+    @Test func `agent normalizes start only think blocks into thinking content`() async throws {
         let provider = StartOnlyThinkProvider()
         let agent = Agent(provider: provider, tools: ToolRegistry(tools: []), config: AgentConfig(maxToolIterations: 1))
 
@@ -919,14 +970,14 @@ struct AgentTests {
         #expect(response.isEmpty)
     }
 
-    @Test func agentStopsWhenModelRepeatsIdenticalToolCallBatch() async throws {
+    @Test func `agent stops when model repeats identical tool call batch`() async throws {
         let provider = DuplicateToolLoopProvider()
         let executed = Locked<[String]>([])
         let readTool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads files")
         ) { call in
             await executed.withLock { $0.append(call.argumentsJSON) }
-            return "Package name: PIChat"
+            return "Package name: PiChat"
         }
         let agent = Agent(
             provider: provider,
@@ -944,10 +995,10 @@ struct AgentTests {
         let executedArguments = await executed.value
         #expect(executedArguments.count == 1)
         #expect(assistantMessages.last?.contentText.contains("stop here instead of repeating") == true)
-        #expect(assistantMessages.last?.contentText.contains("Package name: PIChat") == true)
+        #expect(assistantMessages.last?.contentText.contains("Package name: PiChat") == true)
     }
 
-    @Test func agentSendsSoftHandoffAtThreshold() async throws {
+    @Test func `agent sends soft handoff at threshold`() async throws {
         let provider = MultiTurnToolProvider(maxTurns: 10)
         let tool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads a file"),
@@ -967,7 +1018,7 @@ struct AgentTests {
         #expect(matched[0].contentText.contains("8 of 10"))
     }
 
-    @Test func softHandoffDoesNotFireBelowMinCap() async throws {
+    @Test func `soft handoff does not fire below min cap`() async throws {
         let provider = MultiTurnToolProvider(maxTurns: 3)
         let tool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads a file"),
@@ -983,7 +1034,7 @@ struct AgentTests {
         #expect(!messages.contains(where: { $0.contentText.contains("tool call turns") }))
     }
 
-    @Test func softHandoffDisabledAtUnitThreshold() async throws {
+    @Test func `soft handoff disabled at unit threshold`() async throws {
         let provider = MultiTurnToolProvider(maxTurns: 6)
         let tool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads a file"),
@@ -1136,7 +1187,7 @@ final class MultipleToolsProvider: Provider {
     private let toolNames: [String]
 
     init(toolNames: [String] = ["sleep1", "sleep2"]) {
-        self.modelID = "multi"
+        modelID = "multi"
         self.toolNames = toolNames
     }
 
@@ -1282,6 +1333,43 @@ final class CompatibilityThinkingToolCallProvider: Provider {
                     continuation.yield(.textDelta("<think>Need to call echo first</think>Calling tool now."))
                     continuation.yield(.toolCallStart(id: "call_1", name: "echo"))
                     continuation.yield(.toolCallDelta(delta: #"{"text":"hello"}"#))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
+                } else {
+                    continuation.yield(.textDelta("Done."))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
+final class NativeToolCallPreambleProvider: Provider, @unchecked Sendable {
+    let name = "native-tool-call-preamble"
+    let modelID = "native-tool-call-preamble"
+    private let turns = Locked(0)
+    private let captured = Locked<[Int: [Message]]>([:])
+
+    func capturedMessagesForTurn(_ turn: Int) async -> [Message] {
+        await captured.value[turn] ?? []
+    }
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await turns.next()
+                await captured.withLock { $0[turn] = messages }
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.textDelta("I'll inspect the file first."))
+                    continuation.yield(.toolCallStart(id: "call_1", name: "read"))
+                    continuation.yield(.toolCallDelta(delta: "{}"))
                     continuation.yield(.toolCallEnd)
                     continuation.yield(.done(finishReason: .toolCalls))
                 } else {

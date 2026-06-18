@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 /// A test provider that yields a configurable number of text deltas with
@@ -49,7 +49,7 @@ private final class DelayedTestProvider: Provider, @unchecked Sendable {
 @Suite("Multi-session concurrent streaming")
 @MainActor
 struct MultiSessionConcurrentStreamingTests {
-    @Test func sessionContinuesStreamingAfterSwitchingAway() async throws {
+    @Test func `session continues streaming after switching away`() async throws {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -79,7 +79,7 @@ struct MultiSessionConcurrentStreamingTests {
 
         // Switch to a new session — A must continue
         test.state.newSession()
-        let sessionB = test.state.sessionService.sessions.last!
+        let sessionB = try #require(test.state.sessionService.sessions.last)
         test.trackSession(sessionB)
 
         #expect(test.state.sessionService.agentViewModels[sessionA.id] === vmA)
@@ -100,7 +100,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(loaded?.messages.count ?? 0 >= 2, "A should have user + assistant messages")
     }
 
-    @Test func startingNewSessionDoesNotCancelBackgroundStream() async throws {
+    @Test func `starting new session does not cancel background stream`() async throws {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -145,7 +145,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(loaded != nil)
     }
 
-    @Test func rapidSwitchesBackAndForthDoNotCancelStream() async throws {
+    @Test func `rapid switches back and forth do not cancel stream`() async throws {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -174,7 +174,7 @@ struct MultiSessionConcurrentStreamingTests {
         // loadSelectedSession flow the UI uses (agentViewModel + syncSession).
         for i in 0 ..< 5 {
             test.state.newSession()
-            let newSession = test.state.sessionService.sessions.last!
+            let newSession = try #require(test.state.sessionService.sessions.last)
             test.trackSession(newSession)
             // Simulate loadSelectedSession for the new session
             let vmNew = test.state.agentViewModel(for: newSession)
@@ -204,7 +204,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(loaded?.messages.count ?? 0 >= 2)
     }
 
-    @Test func streamEndingMidFlightPreservesPartialText() async throws {
+    @Test func `stream ending mid flight preserves partial text`() async throws {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -241,7 +241,10 @@ struct MultiSessionConcurrentStreamingTests {
             }.joined()
         }.joined()
         #expect(combined.contains("partial-1"), "Partial text should be preserved")
-        #expect(vm.lastError == nil || !(vm.lastError?.isEmpty ?? false), "No fatal error expected for graceful truncation")
+        #expect(
+            vm.lastError == nil || !(vm.lastError?.isEmpty ?? false),
+            "No fatal error expected for graceful truncation"
+        )
     }
 }
 

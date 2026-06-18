@@ -1,10 +1,10 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 struct ThinkingContentExtractorTests {
     @Test
-    func extractsStandardThinkTags() {
+    func `extracts standard think tags`() {
         let text = "<think>I need to reason about this\nstep by step</think>\nThe answer is 42."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(result.hasThinking)
@@ -13,7 +13,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func fallbackClosingTagOnly() {
+    func `fallback closing tag only`() {
         let text = "Raw thinking that missed the opening tag</think>\nFinal response."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(result.hasThinking)
@@ -22,7 +22,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func noTagsReturnsAllContent() {
+    func `no tags returns all content`() {
         let text = "Plain response with no thinking."
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(!result.hasThinking)
@@ -31,7 +31,7 @@ struct ThinkingContentExtractorTests {
     }
 
     @Test
-    func onlyOpeningTagNoClosingTag() {
+    func `only opening tag no closing tag`() {
         let text = "<think>thinking started but never closed"
         let result = ThinkingContentExtractor.extract(from: text)
         #expect(result.hasThinking)

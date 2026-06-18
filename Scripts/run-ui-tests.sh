@@ -13,10 +13,10 @@ echo "=== PiChat UI Tests — $(date) ===" | tee "$LOG_FILE"
 xcodegen generate
 
 xcodebuild test \
-    -project PIChat.xcodeproj \
-    -scheme PIChat \
+    -project PiChat.xcodeproj \
+    -scheme PiChatApp \
     -destination 'platform=macOS' \
-    -only-testing PIChatUITests \
+    -only-testing PiChatUITests \
     -derivedDataPath /tmp/PiChatDerived \
     2>&1 | tee -a "$LOG_FILE"
 

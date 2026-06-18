@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 @MainActor
 struct SessionServiceTests {
-    @Test func managesSessionsIndependently() {
+    @Test func `manages sessions independently`() {
         let service = SessionService()
         let session = AgentSession(title: "Test")
 
@@ -16,7 +16,7 @@ struct SessionServiceTests {
         #expect(service.sessions.first?.title == "Test")
     }
 
-    @Test func selectSessionUpdatesSelection() {
+    @Test func `select session updates selection`() {
         let service = SessionService()
         let s1 = AgentSession(title: "S1")
         let s2 = AgentSession(title: "S2")
@@ -29,7 +29,7 @@ struct SessionServiceTests {
         #expect(service.selectedSession?.id == s1.id)
     }
 
-    @Test func deleteSessionRemovesFromArrayAndFallsBack() {
+    @Test func `delete session removes from array and falls back`() {
         let service = SessionService()
         let s1 = AgentSession(title: "S1")
         let s2 = AgentSession(title: "S2")
@@ -43,7 +43,7 @@ struct SessionServiceTests {
         #expect(service.selectedSession?.id == s2.id)
     }
 
-    @Test func deleteSessionClearsAgentViewModel() {
+    @Test func `delete session clears agent view model`() {
         let service = SessionService()
         let s1 = AgentSession(title: "S1")
         service.sessions = [s1]
@@ -54,7 +54,7 @@ struct SessionServiceTests {
         #expect(service.agentViewModels[s1.id] == nil)
     }
 
-    @Test func evictFinishedViewModelRemovesNonSelectedSession() {
+    @Test func `evict finished view model removes non selected session`() {
         let service = SessionService()
         let s1 = AgentSession(title: "S1")
         let s2 = AgentSession(title: "S2")
@@ -69,7 +69,7 @@ struct SessionServiceTests {
         #expect(service.agentViewModels[s1.id] != nil)
     }
 
-    @Test func agentViewModelCreatesAndCachesViaFactory() {
+    @Test func `agent view model creates and caches via factory`() {
         let service = SessionService()
         let session = AgentSession(title: "Test")
         session.selectedModel = "test-model"

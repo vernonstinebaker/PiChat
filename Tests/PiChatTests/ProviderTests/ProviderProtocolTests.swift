@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ProviderProtocolTests {
-    @Test func streamOptionsDefaultValues() {
+    @Test func `stream options default values`() {
         let options = StreamOptions()
         #expect(options.temperature == nil)
         #expect(options.maxTokens == nil)
@@ -12,7 +12,7 @@ struct ProviderProtocolTests {
         #expect(options.visionDisabledModels.isEmpty)
     }
 
-    @Test func streamOptionsCustomValues() {
+    @Test func `stream options custom values`() {
         let options = StreamOptions(
             temperature: 0.7,
             maxTokens: 4096,
@@ -26,20 +26,20 @@ struct ProviderProtocolTests {
         #expect(options.visionDisabledModels.isEmpty)
     }
 
-    @Test func toolChoiceRawValues() {
+    @Test func `tool choice raw values`() {
         #expect(ToolChoice.auto.rawValue == "auto")
         #expect(ToolChoice.required.rawValue == "required")
         #expect(ToolChoice.none.rawValue == "none")
     }
 
-    @Test func messageRoleRawValues() {
+    @Test func `message role raw values`() {
         #expect(MessageRole.system.rawValue == "system")
         #expect(MessageRole.user.rawValue == "user")
         #expect(MessageRole.assistant.rawValue == "assistant")
         #expect(MessageRole.tool.rawValue == "tool")
     }
 
-    @Test func messageCreationAndProperties() {
+    @Test func `message creation and properties`() {
         let content: [MessageContent] = [.text(TextContent(text: "Hello"))]
         let message = Message(
             role: .user,
@@ -51,7 +51,7 @@ struct ProviderProtocolTests {
         #expect(message.toolName == nil)
     }
 
-    @Test func messageWithToolCall() {
+    @Test func `message with tool call`() {
         let message = Message(
             role: .assistant,
             content: [.text(TextContent(text: ""))],
@@ -61,7 +61,7 @@ struct ProviderProtocolTests {
         #expect(message.role == .assistant)
     }
 
-    @Test func messageCodableRoundTrip() throws {
+    @Test func `message codable round trip`() throws {
         let original = Message(
             role: .user,
             content: [.text(TextContent(text: "Test message"))]
@@ -73,7 +73,7 @@ struct ProviderProtocolTests {
         #expect(original.content == decoded.content)
     }
 
-    @Test func providerInfo() {
+    @Test func `provider info`() {
         let provider = MockProvider(
             name: "mock",
             modelID: "mock-model"
@@ -82,7 +82,7 @@ struct ProviderProtocolTests {
         #expect(provider.modelID == "mock-model")
     }
 
-    @Test func providerStreamEmitsEvents() async throws {
+    @Test func `provider stream emits events`() async throws {
         let provider = MockProvider(
             name: "mock",
             modelID: "mock-model"
@@ -103,7 +103,7 @@ struct ProviderProtocolTests {
         }
     }
 
-    @Test func providerWithMessages() async throws {
+    @Test func `provider with messages`() async throws {
         let provider = MockProvider(
             name: "mock",
             modelID: "mock-model"
@@ -122,13 +122,12 @@ struct ProviderProtocolTests {
         }
         #expect(!events.isEmpty)
     }
-
 }
 
 // MARK: - Vision support tests
 
-@Suite struct VisionSupportTests {
-    @Test func isVisionUnsupportedErrorDetectsApiPhrasing() {
+struct VisionSupportTests {
+    @Test func `is vision unsupported error detects api phrasing`() {
         #expect(isVisionUnsupportedError("This model does not support image input"))
         #expect(isVisionUnsupportedError("this model doesn't support image input"))
         #expect(isVisionUnsupportedError("image input not supported"))
@@ -138,22 +137,22 @@ struct ProviderProtocolTests {
         #expect(isVisionUnsupportedError("not a multimodal model"))
     }
 
-    @Test func isVisionUnsupportedErrorDetectsImageUrlPhrasing() {
+    @Test func `is vision unsupported error detects image url phrasing`() {
         #expect(isVisionUnsupportedError("message type 'image_url' is not supported for model 'glm-5'"))
         #expect(isVisionUnsupportedError("image_url content type is unsupported"))
     }
 
-    @Test func isVisionUnsupportedErrorDoesNotMatchUnrelated() {
+    @Test func `is vision unsupported error does not match unrelated`() {
         #expect(!isVisionUnsupportedError("rate limit exceeded"))
         #expect(!isVisionUnsupportedError("authentication failed"))
         #expect(!isVisionUnsupportedError("model not found"))
         #expect(!isVisionUnsupportedError(""))
     }
 
-    @Test func openAIMessageStripsImagesWhenVisionDisabled() {
+    @Test func `open AI message strips images when vision disabled`() {
         let content: [MessageContent] = [
             .text(TextContent(text: "What's in this image?")),
-            .image(ImageContent(data: "fakebase64", mimeType: "image/png")),
+            .image(ImageContent(data: "fakebase64", mimeType: "image/png"))
         ]
         let message = Message(role: .user, content: content)
         let openAIMsg = OpenAIMessage(
@@ -169,10 +168,10 @@ struct ProviderProtocolTests {
         #expect(text.contains("What's in this image?"))
     }
 
-    @Test func openAIMessageIncludesImagesWhenVisionEnabled() {
+    @Test func `open AI message includes images when vision enabled`() {
         let content: [MessageContent] = [
             .text(TextContent(text: "What's in this image?")),
-            .image(ImageContent(data: "fakebase64", mimeType: "image/png")),
+            .image(ImageContent(data: "fakebase64", mimeType: "image/png"))
         ]
         let message = Message(role: .user, content: content)
         let openAIMsg = OpenAIMessage(
@@ -187,10 +186,10 @@ struct ProviderProtocolTests {
         #expect(parts.count == 2)
     }
 
-    @Test func openAIMessageStripsImagesWithEmptyModelID() {
+    @Test func `open AI message strips images with empty model ID`() {
         // When modelID is empty, vision is treated as enabled (no match)
         let content: [MessageContent] = [
-            .image(ImageContent(data: "b64", mimeType: "image/jpeg")),
+            .image(ImageContent(data: "b64", mimeType: "image/jpeg"))
         ]
         let message = Message(role: .user, content: content)
         let openAIMsg = OpenAIMessage(
@@ -267,8 +266,8 @@ struct OpenAIProviderFinishReasonTests {
     {"id":"chatcmpl-test4","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_4","type":"function","function":{"name":"read","arguments":"{\\"filePath\\":\\"/tmp/Package.swift\\"}"}}]}}]}
     """
 
-    @Test func openAIProviderAppliesCustomHeadersToRequest() async throws {
-        let baseURL = URL(string: "http://mock-host/custom-headers")!
+    @Test func `open AI provider applies custom headers to request`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/custom-headers"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: """
@@ -299,8 +298,8 @@ struct OpenAIProviderFinishReasonTests {
         #expect(capturedHeaders["X-Another"] == "123")
     }
 
-    @Test func assistantToolOnlyMessagesEncodeNullContentInFollowUpRequest() async throws {
-        let baseURL = URL(string: "http://mock-host/request-body")!
+    @Test func `assistant tool only messages encode null content in follow up request`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/request-body"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: """
@@ -421,7 +420,7 @@ struct OpenAIProviderFinishReasonTests {
                 inputSchema: [
                     "type": .string("object"),
                     "properties": .object([:]),
-                    "required": .array([]),
+                    "required": .array([])
                 ]
             )],
             options: StreamOptions()
@@ -443,8 +442,8 @@ struct OpenAIProviderFinishReasonTests {
         #expect(toolMessages.first?["tool_call_id"] as? String == "call_valid")
     }
 
-    @Test func openAIProviderNormalizesEmptyToolSchemaToObjectParameters() async throws {
-        let baseURL = URL(string: "http://mock-host/openai-empty-tool-schema")!
+    @Test func `open AI provider normalizes empty tool schema to object parameters`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/openai-empty-tool-schema"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: """
@@ -481,8 +480,8 @@ struct OpenAIProviderFinishReasonTests {
         #expect((parameters["required"] as? [Any])?.isEmpty == true)
     }
 
-    @Test func toolCallsNotDroppedByTrailingStopChunk() async throws {
-        let baseURL = URL(string: "http://mock-host/trailing-stop")!
+    @Test func `tool calls not dropped by trailing stop chunk`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/trailing-stop"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: Self.sseBody)
@@ -522,8 +521,8 @@ struct OpenAIProviderFinishReasonTests {
         #expect(finishReason == .toolCalls, "Finish reason should be toolCalls, not overwritten by trailing stop")
     }
 
-    @Test func fallsBackToNonStreamingToolCallsWhenStreamingEndsEmpty() async throws {
-        let baseURL = URL(string: "http://mock-host/pattern-a-empty")!
+    @Test func `falls back to non streaming tool calls when streaming ends empty`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/pattern-a-empty"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: Self.patternAStreamingBodyWithoutFinishReason)
@@ -564,8 +563,9 @@ struct OpenAIProviderFinishReasonTests {
         #expect(finishReason == .toolCalls, "Fallback should convert the empty stream into toolCalls completion")
     }
 
-    @Test func fallsBackToNonStreamingToolCallsWhenToolDeltaIsPartialAndNoFinishReasonArrives() async throws {
-        let baseURL = URL(string: "http://mock-host/pattern-a-partial")!
+    @Test func `falls back to non streaming tool calls when tool delta is partial and no finish reason arrives`(
+    ) async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/pattern-a-partial"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: Self.partialToolDeltaWithoutFinishReasonBody)
@@ -606,12 +606,19 @@ struct OpenAIProviderFinishReasonTests {
 
         #expect(toolCallStarted, "Partial streamed tool delta should still trigger fallback tool emission")
         #expect(toolCallStartCount == 1, "Fallback should emit exactly one resolved tool call")
-        #expect(toolCallArgs == #"{"text":"hello"}"#, "Fallback should replace partial streamed args with complete non-streaming args")
-        #expect(finishReason == .toolCalls, "Missing finish_reason after partial tool delta should still end as toolCalls")
+        #expect(
+            toolCallArgs == #"{"text":"hello"}"#,
+            "Fallback should replace partial streamed args with complete non-streaming args"
+        )
+        #expect(
+            finishReason == .toolCalls,
+            "Missing finish_reason after partial tool delta should still end as toolCalls"
+        )
     }
 
-    @Test func fallsBackToNonStreamingToolCallsWhenFinishReasonIsToolCallsButNoCallsWereStreamed() async throws {
-        let baseURL = URL(string: "http://mock-host/tool-calls-no-deltas")!
+    @Test func `falls back to non streaming tool calls when finish reason is tool calls but no calls were streamed`(
+    ) async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/tool-calls-no-deltas"))
         let url = baseURL.appendingPathComponent("chat/completions")
         SSEURLProtocol.reset()
         SSEURLProtocol.enqueueSSE(url: url, body: Self.toolCallsFinishWithoutStreamedCallsBody)
@@ -647,8 +654,14 @@ struct OpenAIProviderFinishReasonTests {
             }
         }
 
-        #expect(toolCallStarted, "tool_calls finish without streamed deltas should still fallback to non-streaming tool calls")
-        #expect(toolCallArgs.contains("/tmp/Package.swift"), "Fallback should recover tool arguments from non-streaming response")
+        #expect(
+            toolCallStarted,
+            "tool_calls finish without streamed deltas should still fallback to non-streaming tool calls"
+        )
+        #expect(
+            toolCallArgs.contains("/tmp/Package.swift"),
+            "Fallback should recover tool arguments from non-streaming response"
+        )
         #expect(finishReason == .toolCalls, "Recovered tool-calls finish should stay as toolCalls")
     }
 }

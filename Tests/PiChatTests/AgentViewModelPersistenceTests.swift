@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AgentViewModelPersistenceTests {
@@ -21,7 +21,7 @@ struct AgentViewModelPersistenceTests {
     }
 
     @MainActor
-    @Test func intermediateSaveTriggeredAfterFiveToolCalls() {
+    @Test func `intermediate save triggered after five tool calls`() {
         let vm = makeViewModel()
         var saveCount = 0
         vm.onIntermediateSave = { _ in saveCount += 1 }
@@ -39,7 +39,7 @@ struct AgentViewModelPersistenceTests {
     }
 
     @MainActor
-    @Test func intermediateSaveTriggeredImmediatelyForWriteTool() {
+    @Test func `intermediate save triggered immediately for write tool`() {
         let vm = makeViewModel()
         var saveCount = 0
         vm.onIntermediateSave = { _ in saveCount += 1 }
@@ -55,7 +55,7 @@ struct AgentViewModelPersistenceTests {
     }
 
     @MainActor
-    @Test func intermediateSaveTriggeredImmediatelyForEditTool() {
+    @Test func `intermediate save triggered immediately for edit tool`() {
         let vm = makeViewModel()
         var saveCount = 0
         vm.onIntermediateSave = { _ in saveCount += 1 }
@@ -71,7 +71,7 @@ struct AgentViewModelPersistenceTests {
     }
 
     @MainActor
-    @Test func intermediateSaveTriggeredImmediatelyForShellTool() {
+    @Test func `intermediate save triggered immediately for shell tool`() {
         let vm = makeViewModel()
         var saveCount = 0
         vm.onIntermediateSave = { _ in saveCount += 1 }
@@ -87,7 +87,7 @@ struct AgentViewModelPersistenceTests {
     }
 
     @MainActor
-    @Test func intermediateSaveNotTriggeredForNonCriticalToolsBeforeThreshold() {
+    @Test func `intermediate save not triggered for non critical tools before threshold`() {
         let vm = makeViewModel()
         var saveCount = 0
         vm.onIntermediateSave = { _ in saveCount += 1 }

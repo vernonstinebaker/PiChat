@@ -1,6 +1,6 @@
 import Foundation
+@testable import PiChat
 import XCTest
-@testable import PIChat
 
 // MARK: - Workspace Context Tests
 
@@ -20,7 +20,11 @@ final class WorkspaceContextTests: XCTestCase {
 
     func testContextBuilderIncludesKeyFiles() throws {
         // Create a mock project structure
-        try "# My Project\n\nA test project.".write(to: tempDir.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        try "# My Project\n\nA test project.".write(
+            to: tempDir.appendingPathComponent("README.md"),
+            atomically: true,
+            encoding: .utf8
+        )
         try "let x = 42".write(to: tempDir.appendingPathComponent("main.swift"), atomically: true, encoding: .utf8)
         try "node_modules".write(to: tempDir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
 
@@ -35,7 +39,11 @@ final class WorkspaceContextTests: XCTestCase {
         // Create .gitignore and a file that should be ignored
         try "ignored.txt".write(to: tempDir.appendingPathComponent(".gitignore"), atomically: true, encoding: .utf8)
         try "visible.txt".write(to: tempDir.appendingPathComponent("visible.txt"), atomically: true, encoding: .utf8)
-        try "should be ignored".write(to: tempDir.appendingPathComponent("ignored.txt"), atomically: true, encoding: .utf8)
+        try "should be ignored".write(
+            to: tempDir.appendingPathComponent("ignored.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
 
         let builder = WorkspaceContextBuilder(projectURL: tempDir)
         let context = try builder.build()
@@ -46,7 +54,7 @@ final class WorkspaceContextTests: XCTestCase {
 
     func testContextBuilderRespectsTokenBudget() throws {
         // Create a very large file
-        let largeContent = String(repeating: "x", count: 10_000)
+        let largeContent = String(repeating: "x", count: 10000)
         try largeContent.write(to: tempDir.appendingPathComponent("huge.txt"), atomically: true, encoding: .utf8)
 
         let builder = WorkspaceContextBuilder(projectURL: tempDir, maxTokens: 100)

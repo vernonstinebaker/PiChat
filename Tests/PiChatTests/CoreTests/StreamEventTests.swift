@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct StreamEventTests {
-    @Test func finishReasonAllCasesRawValues() {
+    @Test func `finish reason all cases raw values`() {
         #expect(FinishReason.stop.rawValue == "stop")
         #expect(FinishReason.length.rawValue == "length")
         #expect(FinishReason.toolCalls.rawValue == "tool_calls")
@@ -12,7 +12,7 @@ struct StreamEventTests {
         #expect(FinishReason.aborted.rawValue == "aborted")
     }
 
-    @Test func finishReasonCodableRoundTrip() throws {
+    @Test func `finish reason codable round trip`() throws {
         let cases: [FinishReason] = [.stop, .length, .toolCalls, .contentFilter, .error, .aborted]
         for reason in cases {
             let data = try JSONEncoder().encode(reason)
@@ -21,54 +21,54 @@ struct StreamEventTests {
         }
     }
 
-    @Test func streamEventStart() {
+    @Test func `stream event start`() {
         let event = StreamEvent.start
         #expect(event.description == "start")
     }
 
-    @Test func streamEventTextDelta() {
+    @Test func `stream event text delta`() {
         let event = StreamEvent.textDelta("hello")
         #expect(event.description == "textDelta(\"hello\")")
     }
 
-    @Test func streamEventThinkingDelta() {
+    @Test func `stream event thinking delta`() {
         let event = StreamEvent.thinkingDelta("thinking")
         #expect(event.description == "thinkingDelta")
     }
 
-    @Test func streamEventToolCallStart() {
+    @Test func `stream event tool call start`() {
         let event = StreamEvent.toolCallStart(id: "c1", name: "read")
         #expect(event.description == "toolCallStart(read #c1)")
     }
 
-    @Test func streamEventToolCallDelta() {
+    @Test func `stream event tool call delta`() {
         let event = StreamEvent.toolCallDelta(delta: "{\"key\"")
         #expect(event.description == "toolCallDelta")
     }
 
-    @Test func streamEventToolCallEnd() {
+    @Test func `stream event tool call end`() {
         let event = StreamEvent.toolCallEnd
         #expect(event.description == "toolCallEnd")
     }
 
-    @Test func streamEventUsage() {
+    @Test func `stream event usage`() {
         let usage = ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30)
         let event = StreamEvent.usage(usage)
         #expect(event.description == "usage(30 tokens)")
     }
 
-    @Test func streamEventDone() {
+    @Test func `stream event done`() {
         let event = StreamEvent.done(finishReason: .stop)
         #expect(event.description == "done(stop)")
     }
 
-    @Test func streamEventError() {
+    @Test func `stream event error`() {
         let event = StreamEvent.error(ProviderError.invalidURL)
         #expect(event.description.hasPrefix("error("))
         #expect(event.description.hasSuffix(")"))
     }
 
-    @Test func chatUsageEquality() {
+    @Test func `chat usage equality`() {
         let a = ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30)
         let b = ChatUsage(promptTokens: 10, completionTokens: 20, totalTokens: 30)
         let c = ChatUsage(promptTokens: 1, completionTokens: 2, totalTokens: 3)
@@ -76,7 +76,7 @@ struct StreamEventTests {
         #expect(a != c)
     }
 
-    @Test func chatUsageRoundTrip() throws {
+    @Test func `chat usage round trip`() throws {
         let original = ChatUsage(promptTokens: 100, completionTokens: 50, totalTokens: 150)
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(ChatUsage.self, from: data)

@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct MultiSessionTests {
     @MainActor
-    @Test func cacheHitReturnsSameInstance() {
+    @Test func `cache hit returns same instance`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -17,7 +17,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func differentSessionsGetDifferentViewModels() {
+    @Test func `different sessions get different view models`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -31,7 +31,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func deleteSessionClearsViewModelCache() {
+    @Test func `delete session clears view model cache`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -47,7 +47,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func evictFinishedViewModelRetainsSelectedSession() {
+    @Test func `evict finished view model retains selected session`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -62,7 +62,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func evictFinishedViewModelRemovesNonSelectedSession() {
+    @Test func `evict finished view model removes non selected session`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -81,7 +81,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func onStreamingCompleteSyncsSessionAndEvicts() async {
+    @Test func `on streaming complete syncs session and evicts`() async {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -110,7 +110,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func cachedViewModelSurvivesSessionSwitch() {
+    @Test func `cached view model survives session switch`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -133,7 +133,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func syncingSelectedSessionDoesNotOverwriteOtherSessionMessages() {
+    @Test func `syncing selected session does not overwrite other session messages`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -170,7 +170,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func appStateNewSessionPreservesOtherViewModels() {
+    @Test func `app state new session preserves other view models`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -197,7 +197,7 @@ struct MultiSessionTests {
     }
 
     @MainActor
-    @Test func differentSessionsCanRetainDifferentProviderSelections() {
+    @Test func `different sessions can retain different provider selections`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [

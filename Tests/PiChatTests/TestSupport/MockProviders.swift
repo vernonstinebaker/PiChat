@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 
 /// Simple mock provider that emits a single start + done(.stop) stream.
 final class MockProvider: Provider {

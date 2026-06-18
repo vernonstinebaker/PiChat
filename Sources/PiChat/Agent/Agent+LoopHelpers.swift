@@ -29,17 +29,18 @@ extension Agent {
     }
 
     func prepareRequestMessages() -> [Message] {
+        let providerMessages = messages.compactMap(\.removingActivityOnlyText)
         let needsSystemPrompt = !messages.contains(where: { $0.role == .system })
             && config.systemPrompt?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
         if needsSystemPrompt, let systemPrompt = config.systemPrompt {
-            var msgs = messages
+            var msgs = providerMessages
             msgs.insert(
                 Message(role: .system, content: [.text(TextContent(text: systemPrompt))]),
                 at: 0
             )
             return msgs
         }
-        return messages
+        return providerMessages
     }
 
     func trimMessagesIfNeeded() {
@@ -75,5 +76,25 @@ extension Agent {
                 messages[index].content = newContent
             }
         }
+    }
+}
+
+private extension Message {
+    var removingActivityOnlyText: Message? {
+        var copy = self
+        copy.content = content.compactMap { block in
+            switch block {
+            case let .text(text) where text.textSignature == activityStreamOnlyTextSignature:
+                nil
+            default:
+                block
+            }
+        }
+
+        if copy.role == .assistant, copy.content.isEmpty {
+            return nil
+        }
+
+        return copy
     }
 }

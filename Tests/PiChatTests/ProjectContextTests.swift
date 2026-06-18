@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ProjectContextTests {
-    @Test func buildSystemPromptIncludesWorkspaceContext() throws {
+    @Test func `build system prompt includes workspace context`() throws {
         let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -18,14 +18,14 @@ struct ProjectContextTests {
         #expect(prompt.contains("This is the README"))
     }
 
-    @Test func buildSystemPromptOmitsContextForMissingDirectory() {
+    @Test func `build system prompt omits context for missing directory`() {
         let prompt = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: "/nonexistent/path")
 
         #expect(prompt.contains("Project folder: /nonexistent/path"))
         #expect(!prompt.contains("README.md"))
     }
 
-    @Test func buildSystemPromptReturnsBaseWhenNoProjectPath() {
+    @Test func `build system prompt returns base when no project path`() {
         let prompt = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: nil)
 
         #expect(prompt == "You are helpful.")

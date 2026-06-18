@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 private let localModels = [
@@ -10,7 +10,7 @@ private let localModels = [
 
 struct PiChatE2ETests {
     @Test
-    func allModelsProduceNonEmptyResponse() async throws {
+    func `all models produce non empty response`() async throws {
         try await withLiveServerLock {
             for model in localModels {
                 let result = try await streamChat(model: model, prompt: "Say hi in one word")
@@ -21,7 +21,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func glmReasoningDetected() async throws {
+    func `glm reasoning detected`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let result = try await streamChat(model: model, prompt: "Think step by step: what is 15*7?")
@@ -37,7 +37,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func agentServiceExecutesShellTool() async throws {
+    func `agent service executes shell tool`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -84,7 +84,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func glmToolCallViaXmlFormat() async throws {
+    func `glm tool call via xml format`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -116,7 +116,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func qwenNativeToolCalling() async throws {
+    func `qwen native tool calling`() async throws {
         try await withLiveServerLock {
             let model = "mlx-community/Qwen3.6-27B-8bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -153,7 +153,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func phiReasoningThenContent() async throws {
+    func `phi reasoning then content`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit"
             let result = try await streamChat(model: model, prompt: "What is 10*5?")
@@ -163,7 +163,7 @@ struct PiChatE2ETests {
     }
 
     @Test
-    func readToolIntegrationWithProjectContext() async throws {
+    func `read tool integration with project context`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -225,7 +225,7 @@ private func streamChat(model: String, prompt: String) async throws -> StreamRes
 
 struct PiChatAgentRetryE2ETests {
     @Test
-    func fullGlmToolCallingWithRetry() async throws {
+    func `full glm tool calling with retry`() async throws {
         try await withLiveServerLock {
             let model = "z.AI/glm-4.7"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)

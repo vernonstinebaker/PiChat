@@ -1,5 +1,7 @@
 import Foundation
 
+let activityStreamOnlyTextSignature = "pichat.activity_stream_only"
+
 public struct TextContent: Codable, Sendable, Equatable {
     public var text: String
     public var textSignature: String?

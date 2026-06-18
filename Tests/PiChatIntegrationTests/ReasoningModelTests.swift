@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 private func streamModel(
@@ -22,7 +22,7 @@ private func isTimeout(_ error: Error) -> Bool {
 
 struct ReasoningModelTests {
     @Test
-    func phiReturnsReasoningInReasoningChannel() async throws {
+    func `phi returns reasoning in reasoning channel`() async throws {
         let model = "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit"
         let (content, reasoning) = try await streamModel(model, prompt: "What is 10*5?")
         print("Phi-4: reasoning=\(reasoning.count) content=\(content.count)")
@@ -34,7 +34,7 @@ struct ReasoningModelTests {
     }
 
     @Test
-    func glmReturnsReasoningInPlainText() async throws {
+    func `glm returns reasoning in plain text`() async throws {
         let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
         let (content, reasoning) = try await streamModel(model, prompt: "What is the capital of France?")
         print("GLM: reasoning=\(reasoning.count) content=\(content.count)")
@@ -45,7 +45,7 @@ struct ReasoningModelTests {
     }
 
     @Test
-    func qwenReturnsReasoningInPlainText() async throws {
+    func `qwen returns reasoning in plain text`() async throws {
         let model = "mlx-community/Qwen3.6-27B-8bit"
         let (content, reasoning) = try await streamModel(model, prompt: "What is 2+2?")
         print("Qwen: reasoning=\(reasoning.count) content=\(content.count)")
@@ -53,7 +53,7 @@ struct ReasoningModelTests {
     }
 
     @Test
-    func allLocalModelsProduceNonEmptyResponse() async throws {
+    func `all local models produce non empty response`() async throws {
         let localModels = [
             "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
             "lmstudio-community/GLM-4.7-Flash-MLX-6bit",

@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 private func streamModel(
@@ -15,7 +15,7 @@ private func streamModel(
 
 struct StreamValidationE2ETests {
     @Test
-    func phiProducesReasoningAndContent() async throws {
+    func `phi produces reasoning and content`() async throws {
         let (content, reasoning) = try await streamModel(
             "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
             prompt: "What is 10*5? Think step by step."
@@ -27,7 +27,7 @@ struct StreamValidationE2ETests {
     }
 
     @Test
-    func glmProducesAllThreeStreams() async throws {
+    func `glm produces all three streams`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -70,7 +70,7 @@ struct StreamValidationE2ETests {
     }
 
     @Test
-    func qwenProducesContentResponse() async throws {
+    func `qwen produces content response`() async throws {
         let (content, reasoning) = try await streamModel(
             "mlx-community/Qwen3.6-27B-8bit",
             prompt: "Say hello in one short sentence."
@@ -80,7 +80,7 @@ struct StreamValidationE2ETests {
     }
 
     @Test
-    func allModelsProduceNonEmptyOutput() async throws {
+    func `all models produce non empty output`() async throws {
         let models = [
             "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
             "lmstudio-community/GLM-4.7-Flash-MLX-6bit",

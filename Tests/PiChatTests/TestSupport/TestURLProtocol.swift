@@ -11,7 +11,7 @@ private final class URLProtocolState {
     let lock = NSLock()
 }
 
-private final class StateStorage {
+private enum StateStorage {
     nonisolated(unsafe) static var states: [ObjectIdentifier: URLProtocolState] = [:]
     nonisolated(unsafe) static var stateLock = NSLock()
 
@@ -35,7 +35,9 @@ private final class StateStorage {
 /// This gives each file its own isolated static state (via `StateStorage`),
 /// preventing cross-suite state leakage.
 final class TestURLProtocol<T>: URLProtocol, @unchecked Sendable {
-    private static var state: URLProtocolState { StateStorage.for(T.self) }
+    private static var state: URLProtocolState {
+        StateStorage.for(T.self)
+    }
 
     /// Enqueue a response to be consumed by a request to `response.url`.
     static func enqueue(_ response: HTTPURLResponse, _ data: Data) {
@@ -102,8 +104,13 @@ final class TestURLProtocol<T>: URLProtocol, @unchecked Sendable {
 
     // MARK: - URLProtocol
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
 
     override func startLoading() {
         let key = request.url?.absoluteString ?? "*"

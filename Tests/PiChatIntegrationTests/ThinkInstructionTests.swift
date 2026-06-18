@@ -1,10 +1,10 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 struct ThinkInstructionTests {
     @Test
-    func glmThinkInstructionOutput() async throws {
+    func `glm think instruction output`() async throws {
         try await withLiveServerLock {
             let model = "lmstudio-community/GLM-4.7-Flash-MLX-6bit"
             let result = try await liveStreamChat(

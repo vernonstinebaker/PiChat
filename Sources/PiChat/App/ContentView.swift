@@ -1,4 +1,4 @@
-import PIChat
+import PiChat
 import SwiftUI
 
 struct ContentView: View {

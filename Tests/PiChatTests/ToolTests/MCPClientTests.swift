@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - Helpers
@@ -38,7 +38,7 @@ func enqueueFetchTools(tools: [[String: Any]], url: URL = URL(string: "http://te
 // MARK: - MCPToolInfo parsing
 
 struct MCPToolInfoParseTests {
-    @Test func parsesFullToolJSON() {
+    @Test func `parses full tool JSON`() {
         let json: JSONValue = .object([
             "name": .string("search"),
             "description": .string("Search files"),
@@ -53,19 +53,19 @@ struct MCPToolInfoParseTests {
         #expect(info?.inputSchema["type"] == .string("object"))
     }
 
-    @Test func parsesToolWithMissingDescription() {
+    @Test func `parses tool with missing description`() {
         let json: JSONValue = .object(["name": .string("ping")])
         let info = MCPToolInfo(json: json)
         #expect(info?.name == "ping")
         #expect(info?.description == "")
     }
 
-    @Test func returnsNilForMissingName() {
+    @Test func `returns nil for missing name`() {
         let json: JSONValue = .object(["description": .string("no name")])
         #expect(MCPToolInfo(json: json) == nil)
     }
 
-    @Test func returnsNilForNonObject() {
+    @Test func `returns nil for non object`() {
         #expect(MCPToolInfo(json: .string("bad")) == nil)
     }
 }
@@ -74,7 +74,7 @@ struct MCPToolInfoParseTests {
 
 @Suite(.serialized) struct MCPClientMockTests {
     struct MCPClientToolTests {
-        @Test func definitionMapsCorrectly() throws {
+        @Test func `definition maps correctly`() throws {
             let info = MCPToolInfo(
                 name: "read_file",
                 description: "Reads a file",
@@ -87,14 +87,14 @@ struct MCPToolInfoParseTests {
             #expect(tool.definition.inputSchema["type"] == .string("object"))
         }
 
-        @Test func definitionUsesNameWhenDescriptionIsEmpty() throws {
+        @Test func `definition uses name when description is empty`() throws {
             let info = MCPToolInfo(name: "ping", description: "")
             let client = try MCPClient(url: #require(URL(string: "http://test.mcp")))
             let tool = MCPClientTool(info: info, client: client)
             #expect(tool.definition.description == "ping")
         }
 
-        @Test func executeReturnsToolTextResult() async throws {
+        @Test func `execute returns tool text result`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["mcp-session-id": "session-123"]),
@@ -132,7 +132,7 @@ struct MCPToolInfoParseTests {
             #expect(result == "hello world")
         }
 
-        @Test func executeHandlesEmptyArguments() async throws {
+        @Test func `execute handles empty arguments`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["mcp-session-id": "session-123"]),
@@ -166,7 +166,7 @@ struct MCPToolInfoParseTests {
             #expect(result == "ok")
         }
 
-        @Test func executeOutputPreservesMCPErrorFlag() async throws {
+        @Test func `execute output preserves MCP error flag`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["mcp-session-id": "session-123"]),
@@ -198,7 +198,7 @@ struct MCPToolInfoParseTests {
             #expect(output.isError)
         }
 
-        @Test func executeReturnsJSONWhenMCPContentHasNoText() async throws {
+        @Test func `execute returns JSON when MCP content has no text`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["mcp-session-id": "session-123"]),
@@ -233,7 +233,7 @@ struct MCPToolInfoParseTests {
     // MARK: - MCPClient.fetchTools
 
     struct MCPClientFetchToolsTests {
-        @Test func fetchToolsReturnsParsedTools() async throws {
+        @Test func `fetch tools returns parsed tools`() async throws {
             MockURLProtocol.reset()
             enqueueFetchTools(tools: [
                 ["name": "read_file", "description": "Read a file", "inputSchema": ["type": "object"] as [String: Any]],
@@ -250,7 +250,7 @@ struct MCPToolInfoParseTests {
             #expect(tools[1].name == "write_file")
         }
 
-        @Test func fetchToolsReturnsEmptyForEmptyList() async throws {
+        @Test func `fetch tools returns empty for empty list`() async throws {
             MockURLProtocol.reset()
             enqueueFetchTools(tools: [])
             let client = try MCPClient(url: #require(URL(string: "http://test.mcp")), session: mockSession())
@@ -258,7 +258,7 @@ struct MCPToolInfoParseTests {
             #expect(tools.isEmpty)
         }
 
-        @Test func fetchToolsThrowsOnHTTPError() async throws {
+        @Test func `fetch tools throws on HTTP error`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(makeHTTP(500), Data())
             let client = try MCPClient(url: #require(URL(string: "http://test.mcp")), session: mockSession())
@@ -274,7 +274,7 @@ struct MCPToolInfoParseTests {
             }
         }
 
-        @Test func fetchToolsThrowsOnRPCError() async throws {
+        @Test func `fetch tools throws on RPC error`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(),
@@ -294,7 +294,7 @@ struct MCPToolInfoParseTests {
             }
         }
 
-        @Test func fetchToolsSendsConfiguredHTTPHeaders() async throws {
+        @Test func `fetch tools sends configured HTTP headers`() async throws {
             MockURLProtocol.reset()
             enqueueFetchTools(tools: [["name": "search", "description": "Search files"]])
 
@@ -312,7 +312,7 @@ struct MCPToolInfoParseTests {
             #expect(MockURLProtocol.requests.allSatisfy { $0.value(forHTTPHeaderField: "X-Custom") == "value" })
         }
 
-        @Test func fetchToolsReusesMCPSessionHeaderBetweenHTTPRequests() async throws {
+        @Test func `fetch tools reuses MCP session header between HTTP requests`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["mcp-session-id": "session-123"]),
@@ -349,7 +349,7 @@ struct MCPToolInfoParseTests {
             #expect(MockURLProtocol.requests[1].value(forHTTPHeaderField: "mcp-session-id") == "session-123")
         }
 
-        @Test func fetchToolsParsesSSEPayloadWithoutTrailingBlankLine() async throws {
+        @Test func `fetch tools parses SSE payload without trailing blank line`() async throws {
             MockURLProtocol.reset()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["Content-Type": "text/event-stream", "mcp-session-id": "session-123"]),
@@ -386,7 +386,7 @@ struct MCPToolInfoParseTests {
     // MARK: - MCPClient stdio
 
     struct MCPClientStdioTests {
-        @Test func fetchToolsSurfacesStdioProcessErrorOutput() async throws {
+        @Test func `fetch tools surfaces stdio process error output`() async throws {
             let scriptURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-stderr-\(UUID().uuidString).sh")
             let script = [
@@ -412,7 +412,7 @@ struct MCPToolInfoParseTests {
             }
         }
 
-        @Test func fetchToolsSupportsLegacyCommandStringWithArguments() async throws {
+        @Test func `fetch tools supports legacy command string with arguments`() async throws {
             let scriptURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-legacy-\(UUID().uuidString).rb")
             let script = [
@@ -443,7 +443,7 @@ struct MCPToolInfoParseTests {
             #expect(tools.first?.name == "ping")
         }
 
-        @Test func isProcessTerminatedDetectsDeadProcess() async throws {
+        @Test func `is process terminated detects dead process`() async throws {
             let scriptURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-resilient-\(UUID().uuidString).rb")
             let script = [
@@ -475,7 +475,7 @@ struct MCPToolInfoParseTests {
             #expect(await client.isProcessTerminated == true)
         }
 
-        @Test func autoReconnectRestartsTerminatedProcess() async throws {
+        @Test func `auto reconnect restarts terminated process`() async throws {
             let counterFile = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-counter-\(UUID().uuidString).txt")
             let scriptURL = FileManager.default.temporaryDirectory
@@ -532,7 +532,7 @@ struct MCPToolInfoParseTests {
             #expect(tools.first?.name == "pong")
         }
 
-        @Test func stdioProcessInheritsAppSettingsPath() async throws {
+        @Test func `stdio process inherits app settings path`() async throws {
             let scriptURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-path-\(UUID().uuidString).sh")
             let script = [
@@ -568,7 +568,7 @@ struct MCPToolInfoParseTests {
 // MARK: - MCPClientError descriptions
 
 struct MCPClientErrorTests {
-    @Test func errorDescriptions() {
+    @Test func `error descriptions`() {
         #expect(MCPClientError.invalidResponse.errorDescription == "Invalid MCP server response")
         #expect(MCPClientError.httpError(404).errorDescription == "MCP HTTP error 404")
         #expect(MCPClientError.rpcError(-1, "oops").errorDescription == "MCP error -1: oops")

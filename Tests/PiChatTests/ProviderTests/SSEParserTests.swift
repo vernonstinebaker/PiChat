@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct SSEParserTests {
-    @Test func parseSimpleSSE() async throws {
+    @Test func `parse simple SSE`() async throws {
         let input = "data: Hello\n\ndata: World\n\n"
         let stream = try SSESession.stream(from: #require(input.data(using: .utf8)))
         var events: [SSEEvent] = []
@@ -17,7 +17,7 @@ struct SSEParserTests {
         }
     }
 
-    @Test func parseSSEWithDoneSentinel() async throws {
+    @Test func `parse SSE with done sentinel`() async throws {
         let input = "data: Hello\n\ndata: [DONE]\n\n"
         let stream = try SSESession.stream(from: #require(input.data(using: .utf8)))
         var events: [SSEEvent] = []
@@ -31,7 +31,7 @@ struct SSEParserTests {
         }
     }
 
-    @Test func parseSSEMultipleLines() async throws {
+    @Test func `parse SSE multiple lines`() async throws {
         let input = "data: {\"key\": \"value\"}\n\n"
         let stream = try SSESession.stream(from: #require(input.data(using: .utf8)))
         var events: [SSEEvent] = []
@@ -44,7 +44,7 @@ struct SSEParserTests {
         }
     }
 
-    @Test func parseSSEEventField() async throws {
+    @Test func `parse SSE event field`() async throws {
         let input = "event: done\ndata: {\"status\": \"ok\"}\n\n"
         let stream = try SSESession.stream(from: #require(input.data(using: .utf8)))
         var events: [SSEEvent] = []

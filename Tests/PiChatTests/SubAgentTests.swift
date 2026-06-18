@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - Test Provider
@@ -33,7 +33,7 @@ final class TextResponseProvider: Provider {
 struct SubAgentTests {
     // MARK: - Concurrency Limiter
 
-    @Test func limiterAcquireAndRelease() async {
+    @Test func `limiter acquire and release`() async {
         let limiter = SubAgentConcurrencyLimiter(max: 2)
         await limiter.acquire()
         await limiter.acquire()
@@ -42,7 +42,7 @@ struct SubAgentTests {
         // No assertion — should not deadlock
     }
 
-    @Test func limiterBlocksAtCapacity() async {
+    @Test func `limiter blocks at capacity`() async {
         let limiter = SubAgentConcurrencyLimiter(max: 1)
         await limiter.acquire()
         let acquired = Locked(false)
@@ -61,7 +61,7 @@ struct SubAgentTests {
 
     // MARK: - SubAgentTool
 
-    @Test func toolDefinitionContainsExpectedSchema() {
+    @Test func `tool definition contains expected schema`() {
         let defs = [
             SubAgentDefinition(name: "reviewer", description: "Reviews code", tools: ["read"])
         ]
@@ -77,7 +77,7 @@ struct SubAgentTests {
         #expect(tool.definition.description.contains("Available agents:"))
     }
 
-    @Test func executeWithValidAgentReturnsResponse() async throws {
+    @Test func `execute with valid agent returns response`() async throws {
         let defs = [
             SubAgentDefinition(
                 name: "reviewer",
@@ -102,7 +102,7 @@ struct SubAgentTests {
         #expect(result.contains("Code looks good!"))
     }
 
-    @Test func executeWithInvalidArgumentsThrows() async {
+    @Test func `execute with invalid arguments throws`() async {
         let tool = SubAgentTool(
             definitions: [],
             providerFactory: { TextResponseProvider() },
@@ -120,7 +120,7 @@ struct SubAgentTests {
         }
     }
 
-    @Test func executeWithUnknownAgentThrows() async {
+    @Test func `execute with unknown agent throws`() async {
         let defs = [
             SubAgentDefinition(name: "reviewer", description: "Reviews code", tools: [])
         ]
@@ -141,7 +141,7 @@ struct SubAgentTests {
         }
     }
 
-    @Test func executeWithoutToolsFiltersCorrectly() async throws {
+    @Test func `execute without tools filters correctly`() async throws {
         let readTool = CustomTool(
             definition: ToolDefinition(name: "read", description: "reads"),
             handler: { _ in "file content" }
@@ -173,7 +173,7 @@ struct SubAgentTests {
         #expect(result.contains("read result"))
     }
 
-    @Test func parallelSubAgentsRunConcurrently() async throws {
+    @Test func `parallel sub agents run concurrently`() async throws {
         let limiter = SubAgentConcurrencyLimiter(max: 5)
         let defs = [
             SubAgentDefinition(name: "agent-a", description: "First agent", tools: []),

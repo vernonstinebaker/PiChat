@@ -1,78 +1,78 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - ModelFormatConfig.contextWindow detection
 
-@Suite struct ModelFormatConfigContextWindowTests {
-    @Test func detectsContextWindowFromGPT4_32k() {
+struct ModelFormatConfigContextWindowTests {
+    @Test func `detects context window from GPT 4 32 k`() {
         let config = ModelFormatConfig.detect(for: "openai/gpt-4-32k")
-        #expect(config.contextWindow == 32_768)
+        #expect(config.contextWindow == 32768)
     }
 
-    @Test func detectsContextWindowFromClaude200k() {
+    @Test func `detects context window from claude 200 k`() {
         let config = ModelFormatConfig.detect(for: "anthropic/claude-3-200k")
         #expect(config.contextWindow == 200_000)
     }
 
-    @Test func detectsContextWindowFromLocalPhi4_8k() {
+    @Test func `detects context window from local phi 4 8 k`() {
         let config = ModelFormatConfig.detect(for: "lmstudio-community/Phi-4-8k-Instruct")
-        #expect(config.contextWindow == 8_192)
+        #expect(config.contextWindow == 8192)
     }
 
-    @Test func unknownModelReturnsNilContextWindow() {
+    @Test func `unknown model returns nil context window`() {
         let config = ModelFormatConfig.detect(for: "some-unknown-model-xyz")
         #expect(config.contextWindow == nil)
     }
 
-    @Test func fallbackContextWindowIs32k() {
+    @Test func `fallback context window is 32 k`() {
         let config = ModelFormatConfig.detect(for: "meta-llama/Llama-3-8B-Instruct")
-        #expect(config.contextWindow == 32_768)
+        #expect(config.contextWindow == 32768)
     }
 }
 
 // MARK: - SessionCompactor context-window-aware triggering
 
-@Suite struct SessionCompactorContextWindowTests {
+struct SessionCompactorContextWindowTests {
     private func makeMessages(tokenCount: Int, role: MessageRole = .user) -> [Message] {
         // ~4 chars per token heuristic; produce messages that sum to tokenCount tokens
         let text = String(repeating: "x", count: tokenCount * 4)
         return [Message(role: role, content: [.text(TextContent(text: text))])]
     }
 
-    @Test func compactorTriggersAboveContextWindowFraction() {
+    @Test func `compactor triggers above context window fraction`() {
         // 40_001 tokens > 0.8 * 50_000 = 40_000
-        let messages = makeMessages(tokenCount: 40_001)
-        let compactor = SessionCompactor(contextWindow: 50_000, triggerFraction: 0.8)
+        let messages = makeMessages(tokenCount: 40001)
+        let compactor = SessionCompactor(contextWindow: 50000, triggerFraction: 0.8)
         let result = compactor.compactIfNeeded(messages)
         #expect(result != nil, "Should compact when over 80% of 50K context window")
     }
 
-    @Test func compactorSkipsWhenUnderContextWindowFraction() {
+    @Test func `compactor skips when under context window fraction`() {
         // 30_000 tokens < 0.8 * 50_000 = 40_000
-        let messages = makeMessages(tokenCount: 30_000)
-        let compactor = SessionCompactor(contextWindow: 50_000, triggerFraction: 0.8)
+        let messages = makeMessages(tokenCount: 30000)
+        let compactor = SessionCompactor(contextWindow: 50000, triggerFraction: 0.8)
         let result = compactor.compactIfNeeded(messages)
         #expect(result == nil, "Should not compact when under 80% of 50K context window")
     }
 
-    @Test func compactorFallsBackToThresholdWhenWindowUnknown() {
+    @Test func `compactor falls back to threshold when window unknown`() {
         // 33_000 tokens > default threshold 32_000
-        let messages = makeMessages(tokenCount: 33_000)
-        let compactor = SessionCompactor(contextWindow: nil, fallbackThreshold: 32_000)
+        let messages = makeMessages(tokenCount: 33000)
+        let compactor = SessionCompactor(contextWindow: nil, fallbackThreshold: 32000)
         let result = compactor.compactIfNeeded(messages)
         #expect(result != nil, "Should compact using fallback threshold when window is nil")
     }
 
-    @Test func compactorSkipsUnderFallbackThreshold() {
+    @Test func `compactor skips under fallback threshold`() {
         // 30_000 tokens < 32_000 fallback
-        let messages = makeMessages(tokenCount: 30_000)
-        let compactor = SessionCompactor(contextWindow: nil, fallbackThreshold: 32_000)
+        let messages = makeMessages(tokenCount: 30000)
+        let compactor = SessionCompactor(contextWindow: nil, fallbackThreshold: 32000)
         let result = compactor.compactIfNeeded(messages)
         #expect(result == nil)
     }
 
-    @Test func compactorRespectsSmallContextWindow() {
+    @Test func `compactor respects small context window`() {
         // 7000 tokens > 0.8 * 8192 = 6553
         let messages = makeMessages(tokenCount: 7000)
         let compactor = SessionCompactor(contextWindow: 8192, triggerFraction: 0.8)
@@ -83,19 +83,19 @@ import Testing
 
 // MARK: - AgentConfig.contextWindow threading
 
-@Suite struct AgentConfigContextWindowTests {
-    @Test func agentConfigContextWindowDefaultsToNil() {
+struct AgentConfigContextWindowTests {
+    @Test func `agent config context window defaults to nil`() {
         let config = AgentConfig()
         #expect(config.contextWindow == nil)
     }
 
-    @Test func agentConfigContextWindowCanBeSet() {
+    @Test func `agent config context window can be set`() {
         let config = AgentConfig(contextWindow: 128_000, compactionTriggerFraction: 0.9)
         #expect(config.contextWindow == 128_000)
         #expect(config.compactionTriggerFraction == 0.9)
     }
 
-    @Test func agentConfigContextWindowFractionClampedToValidRange() {
+    @Test func `agent config context window fraction clamped to valid range`() {
         let config = AgentConfig(contextWindow: 128_000, compactionTriggerFraction: 1.5)
         #expect(config.compactionTriggerFraction == 1.0)
     }
@@ -103,7 +103,7 @@ import Testing
 
 // MARK: - AppState.resolvedContextWindow
 
-@Suite struct AppStateContextWindowTests {
+struct AppStateContextWindowTests {
     @MainActor
     private func makeState() -> (AppState, String) {
         let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
@@ -117,7 +117,7 @@ import Testing
     }
 
     @MainActor
-    @Test func resolvedContextWindowPrefersCatalogEntryOverHeuristic() {
+    @Test func `resolved context window prefers catalog entry over heuristic`() {
         let (state, suite) = makeState()
         defer { cleanup(suite) }
         let profileID = "openrouter"
@@ -131,24 +131,24 @@ import Testing
     }
 
     @MainActor
-    @Test func resolvedContextWindowFallsBackToHeuristicWhenCatalogMissing() {
+    @Test func `resolved context window falls back to heuristic when catalog missing`() {
         let (state, suite) = makeState()
         defer { cleanup(suite) }
 
         // gpt-4-32k → "32k" pattern → 32_768
-        #expect(state.resolvedContextWindow(for: "gpt-4-32k", profileID: "any") == 32_768)
+        #expect(state.resolvedContextWindow(for: "gpt-4-32k", profileID: "any") == 32768)
     }
 
     @MainActor
-    @Test func resolvedContextWindowFallsBackTo32kWhenBothMissing() {
+    @Test func `resolved context window falls back to 32 k when both missing`() {
         let (state, suite) = makeState()
         defer { cleanup(suite) }
 
-        #expect(state.resolvedContextWindow(for: "totally-unknown-xyz", profileID: "any") == 32_768)
+        #expect(state.resolvedContextWindow(for: "totally-unknown-xyz", profileID: "any") == 32768)
     }
 
     @MainActor
-    @Test func resolvedContextWindowFindsEntryAcrossProfileCatalogs() {
+    @Test func `resolved context window finds entry across profile catalogs`() {
         let (state, suite) = makeState()
         defer { cleanup(suite) }
         state.cachedModelCatalogs["provider-a"] = ModelCatalog(

@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 @MainActor
 struct ProviderServiceTests {
-    @Test func managesProfilesIndependently() {
+    @Test func `manages profiles independently`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -21,7 +21,7 @@ struct ProviderServiceTests {
         #expect(service.providerProfiles.count == 1)
     }
 
-    @Test func makeProviderReturnsCorrectProvider() {
+    @Test func `make provider returns correct provider`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -45,7 +45,7 @@ struct ProviderServiceTests {
         #expect(provider.modelID == "test-model")
     }
 
-    @Test func selectProfileUpdatesSelection() {
+    @Test func `select profile updates selection`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -66,7 +66,7 @@ struct ProviderServiceTests {
         #expect(service.lastUsedProviderProfileID == "remote")
     }
 
-    @Test func saveProfileAddsNewProfileAndSelectsIt() {
+    @Test func `save profile adds new profile and selects it`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -78,7 +78,7 @@ struct ProviderServiceTests {
         #expect(service.selectedProviderProfileID == "new")
     }
 
-    @Test func authTokenCachesStoreReads() {
+    @Test func `auth token caches store reads`() {
         let store = CountingCredentialStore(tokens: ["remote": "secret"])
         let service = ProviderService(credentialStore: store)
 
@@ -88,7 +88,7 @@ struct ProviderServiceTests {
         #expect(store.readCount == 1)
     }
 
-    @Test func cachedAuthTokenDoesNotReadStore() {
+    @Test func `cached auth token does not read store`() {
         let store = CountingCredentialStore(tokens: ["remote": "secret"])
         let service = ProviderService(credentialStore: store)
 
@@ -100,7 +100,7 @@ struct ProviderServiceTests {
         #expect(store.readCount == 1)
     }
 
-    @Test func authTokenCachesMissingStoreReads() {
+    @Test func `auth token caches missing store reads`() {
         let store = CountingCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -109,7 +109,7 @@ struct ProviderServiceTests {
         #expect(store.readCount == 1)
     }
 
-    @Test func deleteProfileRemovesProfileAndClearsToken() {
+    @Test func `delete profile removes profile and clears token`() {
         let store = InMemoryCredentialStore(tokens: ["remote": "secret-token"])
         let service = ProviderService(credentialStore: store)
 
@@ -132,7 +132,7 @@ struct ProviderServiceTests {
         #expect(service.lastUsedProviderProfileID == "local")
     }
 
-    @Test func resolvedProfileFallsBackToSelectedThenFirst() {
+    @Test func `resolved profile falls back to selected then first`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -145,7 +145,7 @@ struct ProviderServiceTests {
         #expect(resolved?.id == "b")
     }
 
-    @Test func resolvedProfilePrefersSessionProviderID() {
+    @Test func `resolved profile prefers session provider ID`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
 
@@ -161,7 +161,7 @@ struct ProviderServiceTests {
         #expect(resolved?.id == "b")
     }
 
-    @Test func defaultProviderIDForNewSessionReturnsOnlyProfile() {
+    @Test func `default provider ID for new session returns only profile`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
         service.providerProfiles = [
@@ -173,7 +173,7 @@ struct ProviderServiceTests {
         #expect(service.selectedProviderProfileID == "only")
     }
 
-    @Test func defaultProviderIDForNewSessionReturnsLastUsedWhenAvailable() {
+    @Test func `default provider ID for new session returns last used when available`() {
         let store = InMemoryCredentialStore()
         let service = ProviderService(credentialStore: store)
         service.providerProfiles = [

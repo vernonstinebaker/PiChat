@@ -1,15 +1,14 @@
 import Foundation
+@testable import PiChat
 import XCTest
-@testable import PIChat
 
 // MARK: - Tool Execution Event Tests
 
 final class ToolExecutionEventTests: XCTestCase {
-
     func testToolProgressEventExists() {
         // Verify the enum case compiles and has the right shape
         let event = AgentEvent.toolProgress(toolCallID: "call-1", toolName: "bash", partialOutput: "line 1\n")
-        if case .toolProgress(let id, let name, let output) = event {
+        if case let .toolProgress(id, name, output) = event {
             XCTAssertEqual(id, "call-1")
             XCTAssertEqual(name, "bash")
             XCTAssertEqual(output, "line 1\n")
@@ -37,6 +36,6 @@ final class ToolExecutionEventTests: XCTestCase {
     func testToolProgressEventIsSendable() {
         // Compile-time check: ensure the event can be used in async contexts
         let event: AgentEvent = .toolProgress(toolCallID: "id", toolName: "name", partialOutput: "out")
-        let _ = event
+        _ = event
     }
 }

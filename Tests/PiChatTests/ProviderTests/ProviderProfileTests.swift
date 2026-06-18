@@ -1,11 +1,11 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ProviderProfileTests {
     // MARK: - Hashable
 
-    @Test func equalProfilesHaveEqualHashValues() {
+    @Test func `equal profiles have equal hash values`() {
         let profileA = ProviderProfile(
             id: "abc",
             name: "Local",
@@ -22,7 +22,7 @@ struct ProviderProfileTests {
         #expect(profileA.hashValue == profileB.hashValue)
     }
 
-    @Test func profilesUsableAsSetElements() {
+    @Test func `profiles usable as set elements`() {
         let profile = ProviderProfile(
             id: "abc",
             name: "Local",
@@ -36,7 +36,7 @@ struct ProviderProfileTests {
         #expect(set.contains(profile))
     }
 
-    @Test func profilesUsableAsDictionaryKeys() {
+    @Test func `profiles usable as dictionary keys`() {
         let profile = ProviderProfile(
             id: "abc",
             name: "Local",
@@ -48,7 +48,7 @@ struct ProviderProfileTests {
         #expect(dict[profile] == "value")
     }
 
-    @Test func differentIDsAreNotEqual() {
+    @Test func `different I ds are not equal`() {
         let profileA = ProviderProfile(
             id: "aaa",
             name: "Same Name",
@@ -64,7 +64,7 @@ struct ProviderProfileTests {
         #expect(profileA != profileB)
     }
 
-    @Test func providerKindIsHashable() {
+    @Test func `provider kind is hashable`() {
         let kinds: Set<ProviderKind> = [.openAICompatible, .openAICompatible]
         #expect(kinds.count == 1)
     }

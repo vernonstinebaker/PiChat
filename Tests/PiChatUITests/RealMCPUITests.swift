@@ -8,7 +8,8 @@ final class RealMCPUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["PICHAT_UI_TEST_MODE"] = "1"
-        app.launchEnvironment["PICHAT_UI_TEST_MCP_CONFIG"] = NSString(string: "~/.llmserverplus/config.json").expandingTildeInPath
+        app.launchEnvironment["PICHAT_UI_TEST_MCP_CONFIG"] = NSString(string: "~/.llmserverplus/config.json")
+            .expandingTildeInPath
         app.launchEnvironment["PICHAT_UI_TEST_MCP_SERVER_NAMES"] = "vikunja,webdav,mattermost"
         app.launchArguments.append("-ApplePersistenceIgnoreState")
         app.launch()
