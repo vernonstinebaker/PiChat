@@ -226,7 +226,7 @@ public actor Agent {
             var streamDone = false
             var isInverted = false
             var textChunksBeforeThinking = 0
-            let assistantMessageID = assistantMessage.id
+            var assistantMessageID = assistantMessage.id
             let clock = ContinuousClock()
             var lastEmitTime: ContinuousClock.Instant?
 
@@ -299,12 +299,30 @@ public actor Agent {
                         normalizeAssistantContent(&assistantMessage.content)
                         // Some models (e.g. GLM-4.7-Flash) stream a text preamble ("I'll call the
                         // tool for you…") before emitting the actual tool_calls chunk.  That text
-                        // must NOT appear in the stored assistant message — it would confuse the
-                        // model's context on subsequent turns.  Discard it here; the UI has already
-                        // shown it live via .messageUpdate, and .messageEnd below will clear it.
-                        assistantMessage.content.removeAll {
-                            if case .text = $0 { return true }
-                            return false
+                        // must not be sent back as request context, but it should remain visible
+                        // in the activity stream.
+                        if let activityMessage = activityOnlyMessage(from: assistantMessage) {
+                            messages.append(activityMessage)
+                            trimMessagesIfNeeded()
+                            if emittedAssistantStart {
+                                continuation.yield(.messageEnd(activityMessage))
+                            } else {
+                                continuation.yield(.messageStart(activityMessage))
+                                continuation.yield(.messageEnd(activityMessage))
+                            }
+
+                            assistantMessage.content.removeAll {
+                                if case .text = $0 { return true }
+                                return false
+                            }
+                            assistantMessage = Message(role: .assistant, content: assistantMessage.content)
+                            assistantMessageID = assistantMessage.id
+                            emittedAssistantStart = false
+                        } else {
+                            assistantMessage.content.removeAll {
+                                if case .text = $0 { return true }
+                                return false
+                            }
                         }
                         appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
                     } else {
@@ -575,53 +593,6 @@ public actor Agent {
         }
     }
 
-    private func handleToolResult(
-        call: ToolCall,
-        result: Result<ToolOutput, Error>,
-        truncator: ToolOutputTruncator,
-        artifactRedactor: ToolOutputArtifactRedactor,
-        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) async {
-        let eventResult: Result<String, Error> = switch result {
-        case let .success(output):
-            if output.isError {
-                .failure(ToolError.executionFailed(ToolStructuredError(message: output.content)))
-            } else {
-                .success(output.content)
-            }
-        case let .failure(error):
-            .failure(error)
-        }
-        continuation.yield(.toolExecutionEnd(
-            toolCallID: call.id,
-            toolName: call.name,
-            result: eventResult
-        ))
-
-        var contentText: String = switch result {
-        case let .success(output):
-            truncator.truncate(output.isError ? errorPrefixed(output.content) : output.content)
-        case let .failure(error):
-            truncator.truncate("Error: \(error.localizedDescription)")
-        }
-        contentText = await artifactRedactor.redact(
-            contentText,
-            toolCallID: call.id,
-            toolName: call.name,
-            cache: artifactCache
-        )
-
-        let toolMessage = Message(
-            role: .tool,
-            content: [.text(TextContent(text: contentText))],
-            toolCallID: call.id,
-            toolName: call.name
-        )
-        messages.append(toolMessage)
-        continuation.yield(.messageStart(toolMessage))
-        continuation.yield(.messageEnd(toolMessage))
-    }
-
     private func normalizeTextToolCalls(in content: inout [MessageContent]) {
         var normalizedContent: [MessageContent] = []
         var extractedToolCalls: [ToolCallBlock] = []
@@ -745,6 +716,27 @@ private func appendThinkingDelta(_ thinking: String, to content: inout [MessageC
         return
     }
     content.insert(.thinking(ThinkingContent(thinking: thinking)), at: 0)
+}
+
+private func activityOnlyMessage(from message: Message) -> Message? {
+    let activityContent = message.content.compactMap { block -> MessageContent? in
+        guard case let .text(text) = block else { return nil }
+        let trimmed = text.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return .text(TextContent(
+            text: text.text,
+            textSignature: activityStreamOnlyTextSignature
+        ))
+    }
+
+    guard !activityContent.isEmpty else { return nil }
+
+    return Message(
+        id: message.id,
+        role: .assistant,
+        content: activityContent,
+        createdAt: message.createdAt
+    )
 }
 
 private func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [MessageContent]) {

@@ -70,10 +70,10 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild test \
-            -project "PIChat.xcodeproj" \
-            -scheme "PIChat" \
+            -project "PiChat.xcodeproj" \
+            -scheme "PiChatApp" \
             -destination 'platform=macOS' \
-            -only-testing:PIChatUnitTests
+            -only-testing:PiChatUnitTests
 
   ui-tests:
     name: UI Tests
@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild test \
-            -project "PIChat.xcodeproj" \
-            -scheme "PIChat" \
+            -project "PiChat.xcodeproj" \
+            -scheme "PiChatApp" \
             -destination 'platform=macOS' \
-            -only-testing:PIChatUITests/ChatViewUITests
+            -only-testing:PiChatUITests/ChatViewUITests

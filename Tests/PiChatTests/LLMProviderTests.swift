@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct LLMProviderTests {
     @Test
-    func chatMessageEncoding() throws {
+    func `chat message encoding`() throws {
         let message = ChatMessage(role: "user", content: "Hello, world!")
         let data = try JSONEncoder().encode(message)
         let decoded = try JSONDecoder().decode(ChatMessage.self, from: data)
@@ -13,7 +13,7 @@ struct LLMProviderTests {
     }
 
     @Test
-    func toolDefinitionRoundTrip() throws {
+    func `tool definition round trip`() throws {
         let def = ToolDefinition(
             name: "read",
             description: "Read a file",
@@ -33,7 +33,7 @@ struct LLMProviderTests {
     }
 
     @Test @MainActor
-    func agentSessionAppendsMessages() {
+    func `agent session appends messages`() {
         let session = AgentSession()
         session.appendUserMessage("Hello")
         #expect(session.messages.count == 1)
@@ -41,7 +41,7 @@ struct LLMProviderTests {
     }
 
     @Test @MainActor
-    func appStateCreatesDefaultSession() {
+    func `app state creates default session`() {
         let test = TestAppState()
         defer { test.cleanup() }
         #expect(test.state.sessionService.sessions.count >= 1)
@@ -49,7 +49,7 @@ struct LLMProviderTests {
     }
 
     @Test
-    func toolRegistryDefinitions() {
+    func `tool registry definitions`() {
         let tools: [any Tool] = [ReadTool(), WriteTool()]
         let registry = ToolRegistry(tools: tools)
         let defs = registry.definitions()
@@ -61,7 +61,7 @@ struct LLMProviderTests {
 
 struct SessionStoreTests {
     @Test @MainActor
-    func saveAndLoadRoundtrip() {
+    func `save and load roundtrip`() {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pichat-test-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -100,7 +100,7 @@ struct SessionStoreTests {
 
 struct ToolCallParserTests {
     @Test
-    func extractSingleToolCall() {
+    func `extract single tool call`() {
         let text = """
         Let me read the file for you.
         <tool_call>
@@ -113,7 +113,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func extractMultipleToolCalls() {
+    func `extract multiple tool calls`() {
         let text = """
         <tool_call>
         {"name": "read", "filePath": "/tmp/a.txt"}
@@ -129,7 +129,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func testStripToolCalls() {
+    func `strip tool calls`() {
         let text = """
         Here is my response
         <tool_call>
@@ -144,7 +144,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func extractToolCallsArrayMarkup() {
+    func `extract tool calls array markup`() {
         let text = #"""
         <tool_calls>[{"arguments":"{\"command\":\"ls -la\",\"workdir\":\"/tmp\"}","id":"call_1","name":"zsh","type":"function"}]</tool_calls>
         """#
@@ -158,7 +158,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func stripToolCallsArrayMarkup() {
+    func `strip tool calls array markup`() {
         let text = #"""
         Working on it.
         <tool_calls>[{"arguments":{"command":"ls -la"},"id":"call_1","name":"zsh"}]</tool_calls>
@@ -174,7 +174,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func malformedToolCallsArrayMarkupIsDetected() {
+    func `malformed tool calls array markup is detected`() {
         let text = #"""
         <tool_calls>[{"arguments":{"content":"# PiChat Dependencies Summary","filePath":"/tmp/dependencies_summary.md"}, {"arguments":{"command":"ls -la dependencies_summary.md"}, {"name":"shell"}]</arg_value>
         """#
@@ -184,7 +184,7 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func containsToolMarkupDetectsMalformedPayloads() {
+    func `contains tool markup detects malformed payloads`() {
         let text = #"""
         random preamble <tool_calls>[{"arguments":{"command":"ls"}}]</arg_value>
         """#
@@ -193,14 +193,14 @@ struct ToolCallParserTests {
     }
 
     @Test
-    func noToolCalls() {
+    func `no tool calls`() {
         let text = "Plain response with no tool calls at all."
         #expect(ToolCallParser.extract(from: text).isEmpty)
         #expect(ToolCallParser.stripToolCalls(from: text) == text)
     }
 
     @Test
-    func testBuildToolPrompt() {
+    func `build tool prompt`() {
         let tools: [ToolDefinition] = [
             .init(name: "read", description: "Read a file"),
             .init(name: "write", description: "Write a file")

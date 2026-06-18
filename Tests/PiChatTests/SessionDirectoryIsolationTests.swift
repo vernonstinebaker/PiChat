@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 @Suite("Session directory isolation")
@@ -16,7 +16,7 @@ struct SessionDirectoryIsolationTests {
         try? FileManager.default.removeItem(at: dir)
     }
 
-    @Test func sessionStoreHonoursDirectoryOverride() {
+    @Test func `session store honours directory override`() {
         let dir = makeTmpDir()
         defer {
             SessionStore.directoryOverride = nil
@@ -36,7 +36,7 @@ struct SessionDirectoryIsolationTests {
         #expect(!FileManager.default.fileExists(atPath: savedFile.path))
     }
 
-    @Test func sessionStoreListUsesOverride() {
+    @Test func `session store list uses override`() {
         let dir = makeTmpDir()
         defer {
             SessionStore.directoryOverride = nil
@@ -55,7 +55,7 @@ struct SessionDirectoryIsolationTests {
         SessionStore.delete(session.id)
     }
 
-    @Test func appStateSessionPersistenceDirUsesOverride() {
+    @Test func `app state session persistence dir uses override`() {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -66,7 +66,7 @@ struct SessionDirectoryIsolationTests {
         #expect(resolved.path == expected?.path)
     }
 
-    @Test func persistenceIOSessionDirUsesOverride() async {
+    @Test func `persistence IO session dir uses override`() async throws {
         let dir = makeTmpDir()
         defer {
             SessionStore.directoryOverride = nil
@@ -91,10 +91,10 @@ struct SessionDirectoryIsolationTests {
         try? await io.saveSessionData(data)
         let savedFile = dir.appendingPathComponent("\(data.id).json")
         #expect(FileManager.default.fileExists(atPath: savedFile.path))
-        try? await io.deleteSessionFile(id: UUID(uuidString: data.id)!)
+        try? await io.deleteSessionFile(id: try #require(UUID(uuidString: data.id)))
     }
 
-    @Test func testAppStateCleansUpOverride() {
+    @Test func `app state cleans up override`() {
         let test = TestAppState()
         let testDir = SessionStore.directoryOverride
         #expect(testDir != nil)

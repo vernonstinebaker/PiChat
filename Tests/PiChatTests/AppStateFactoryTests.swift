@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AppStateFactoryTests {
@@ -20,7 +20,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func migratesLegacyProviderURLIntoDefaultProfile() throws {
+    @Test func `migrates legacy provider URL into default profile`() throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
         defaults.removeObject(forKey: "providerProfiles")
@@ -37,7 +37,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentProviderReturnsCorrectType() {
+    @Test func `make agent provider returns correct type`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -55,7 +55,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func newSessionUsesLastUsedProviderWhenMultipleProfilesExist() {
+    @Test func `new session uses last used provider when multiple profiles exist`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -83,7 +83,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func newSessionUsesOnlyProviderWhenSingleProfileExists() {
+    @Test func `new session uses only provider when single profile exists`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -105,7 +105,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentProviderUsesSessionProviderProfile() {
+    @Test func `make agent provider uses session provider profile`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -131,7 +131,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func selectProviderProfileUpdatesSessionAndLastUsed() {
+    @Test func `select provider profile updates session and last used`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -160,7 +160,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func saveProviderProfileStoresAuthToken() {
+    @Test func `save provider profile stores auth token`() {
         let test = TestAppState(credentialStore: InMemoryCredentialStore())
         defer { test.cleanup() }
 
@@ -179,7 +179,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func deleteProviderProfileReassignsSessionsAndClearsToken() {
+    @Test func `delete provider profile reassigns sessions and clears token`() {
         let test = TestAppState(credentialStore: InMemoryCredentialStore(tokens: ["remote": "secret-token"]))
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -218,7 +218,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func deleteProviderProfileKeepsLastRemainingProfile() {
+    @Test func `delete provider profile keeps last remaining profile`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -238,7 +238,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func selectProviderProfileRebuildsCachedViewModelPreservingState() {
+    @Test func `select provider profile rebuilds cached view model preserving state`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerService.providerProfiles = [
@@ -286,7 +286,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func refreshMCPToolsRebuildsCachedViewModelWithNewMCPTools() async throws {
+    @Test func `refresh MCP tools rebuilds cached view model with new MCP tools`() async throws {
         let provider = CapturingProvider(modelID: "test-model")
         let test = TestAppState()
         defer { test.cleanup() }
@@ -325,7 +325,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func uiTestConfigImportReplacesPersistedMCPServers() throws {
+    @Test func `ui test config import replaces persisted MCP servers`() throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let previousMode = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"]
         let previousConfig = ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MCP_CONFIG"]
@@ -365,7 +365,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func preferredModelIDReturnsCurrentModelWhenAvailable() {
+    @Test func `preferred model ID returns current model when available`() {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -378,7 +378,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func preferredModelIDFallsBackToFavoriteThenLocalThenRemote() {
+    @Test func `preferred model ID falls back to favorite then local then remote`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.modelPreferences.toggleFavorite(modelID: "remote-favorite")
@@ -404,7 +404,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentViewModelCreatesViewModel() {
+    @Test func `make agent view model creates view model`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -414,7 +414,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func hasModelNameReturnsFalseWhenEmpty() throws {
+    @Test func `has model name returns false when empty`() throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let state = AppState(defaults: defaults)
         state.modelName = ""
@@ -422,7 +422,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentViewModelHydratesFromSessionAndSyncsBack() {
+    @Test func `make agent view model hydrates from session and syncs back`() {
         let test = TestAppState()
         defer { test.cleanup() }
         let session = AgentSession(title: "Legacy")
@@ -469,7 +469,7 @@ struct AppStateFactoryTests {
     // MARK: - Sub-Agent Definition Loading
 
     @MainActor
-    @Test func reloadSubAgentDefinitionsWithValidAGENTSMD() throws {
+    @Test func `reload sub agent definitions with valid AGENTSMD`() throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
@@ -501,7 +501,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func reloadSubAgentDefinitionsWithoutProjectFolderClearsDefinitions() {
+    @Test func `reload sub agent definitions without project folder clears definitions`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.subAgentDefinitions = [
@@ -513,7 +513,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func reloadSubAgentDefinitionsWithoutAGENTSMDClearsDefinitions() throws {
+    @Test func `reload sub agent definitions without AGENTSMD clears definitions`() throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
@@ -528,7 +528,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentViewModelIncludesSubAgentToolWhenDefinitionsPresent() {
+    @Test func `make agent view model includes sub agent tool when definitions present`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -542,7 +542,7 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
-    @Test func makeAgentViewModelWithoutDefinitionsDoesNotIncludeSubAgentTool() {
+    @Test func `make agent view model without definitions does not include sub agent tool`() {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -555,7 +555,7 @@ struct AppStateFactoryTests {
     // MARK: - Project Context
 
     @MainActor
-    @Test func agentSystemPromptIncludesProjectContextAndCompatibilityInstruction() {
+    @Test func `agent system prompt includes project context and compatibility instruction`() {
         // Replicate the rendering logic from AgentViewModel.send():
         //   1. Start with base prompt
         //   2. Append <think> hint for non-reasoning models

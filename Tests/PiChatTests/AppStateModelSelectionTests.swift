@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AppStateModelSelectionTests {
@@ -19,7 +19,7 @@ struct AppStateModelSelectionTests {
     }
 
     @MainActor
-    @Test func selectModelUpdatesModelName() {
+    @Test func `select model updates model name`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.selectModel("new-model")
@@ -27,7 +27,7 @@ struct AppStateModelSelectionTests {
     }
 
     @MainActor
-    @Test func selectModelUpdatesSelectedSessionModel() {
+    @Test func `select model updates selected session model`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = AgentSession(title: "Test")
@@ -41,7 +41,7 @@ struct AppStateModelSelectionTests {
     }
 
     @MainActor
-    @Test func selectModelInvalidatesAgentViewModelCache() {
+    @Test func `select model invalidates agent view model cache`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         let session = AgentSession(title: "Test")
@@ -59,7 +59,7 @@ struct AppStateModelSelectionTests {
     }
 
     @MainActor
-    @Test func selectModelWithNoSessionOnlyUpdatesModelName() {
+    @Test func `select model with no session only updates model name`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.sessionService.selectedSession = nil
@@ -70,7 +70,7 @@ struct AppStateModelSelectionTests {
     }
 
     @MainActor
-    @Test func selectModelPersistsToUserDefaults() {
+    @Test func `select model persists to user defaults`() {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.selectModel("gemma-3-4b")

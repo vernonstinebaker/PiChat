@@ -19,13 +19,13 @@ Trust the model — narrow tool surface, no hand-holding validation.
 - Minimal comments — code should be self-documenting
 
 ## Architecture rules
-1. **PIChat framework has zero SwiftUI imports** — pure Foundation + Swift Concurrency
-2. **PIChatApp target** wraps the framework with SwiftUI views; depends on PIChat framework
+1. **PiChat framework has zero SwiftUI imports** — pure Foundation + Swift Concurrency
+2. **PiChatApp target** wraps the framework with SwiftUI views; depends on PiChat framework
 3. **`Provider` protocol is the central seam** — never pass concrete providers into views
 4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`; `OpenAICompatibleProvider` is the legacy chat-probe path (still used in integration tests)
 5. **Tools** are small, single-purpose functions conforming to `Tool` protocol
 6. **`Agent`** orchestrates the tool-call loop; **`AgentSession`** manages state/persistence
-7. **Test targets depend on PIChat framework** — `import PIChat` in tests
+7. **Test targets depend on PiChat framework** — `import PiChat` in tests
 
 ## TDD workflow
 1. Write failing test (red) — compile must fail or assertion must fail
@@ -38,12 +38,12 @@ swiftlint --strict
 swiftformat --lint Sources
 periphery scan
 xcodebuild test \
-  -project PIChat.xcodeproj \
-  -scheme PIChat \
+  -project PiChat.xcodeproj \
+  -scheme PiChatApp \
   -destination 'platform=macOS' \
   -enableCodeCoverage YES \
-  -resultBundlePath /tmp/PIChat.xcresult
-xcrun xccov view --report /tmp/PIChat.xcresult
+  -resultBundlePath /tmp/PiChat.xcresult
+xcrun xccov view --report /tmp/PiChat.xcresult
 ```
 
 ## UI test runner (headless, via Lume VM)

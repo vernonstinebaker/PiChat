@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 @Suite("Session save semantics")
@@ -21,7 +21,7 @@ struct SessionSaveSemanticsTests {
         )
     }
 
-    @Test func saveSessionWritesFileSynchronously() {
+    @Test func `save session writes file synchronously`() throws {
         let test = TestAppState()
         defer { test.cleanup() }
         let session = AgentSession(title: "Sync Save Test")
@@ -35,8 +35,8 @@ struct SessionSaveSemanticsTests {
         test.state.syncSession(session, from: vm)
 
         // The save should complete before syncSession returns (serial queue)
-        let savedFile = SessionStore.directoryOverride!
-            .appendingPathComponent("\(session.id.uuidString).json")
+        let savedFile = try #require(SessionStore.directoryOverride?
+            .appendingPathComponent("\(session.id.uuidString).json"))
         #expect(FileManager.default.fileExists(atPath: savedFile.path))
 
         let loaded = SessionStore.load(session.id)
@@ -44,7 +44,7 @@ struct SessionSaveSemanticsTests {
         #expect(loaded?.messages.first?.content == "Hello")
     }
 
-    @Test func rapidSavesPreserveFinalState() {
+    @Test func `rapid saves preserve final state`() {
         let test = TestAppState()
         defer { test.cleanup() }
         let session = AgentSession(title: "Rapid Saves")

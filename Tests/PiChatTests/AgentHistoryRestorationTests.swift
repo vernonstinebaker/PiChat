@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 final class MultiCallCapturingProvider: Provider, @unchecked Sendable {
@@ -40,9 +40,9 @@ actor MultiCallCapturedState {
     }
 }
 
-@Suite struct AgentHistoryRestorationTests {
+struct AgentHistoryRestorationTests {
     @MainActor
-    @Test func restoredSessionSendsFullHistoryToProvider() async throws {
+    @Test func `restored session sends full history to provider`() async {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"
@@ -85,7 +85,7 @@ actor MultiCallCapturedState {
     }
 
     @MainActor
-    @Test func secondTurnAfterRebuildSendsFullHistory() async throws {
+    @Test func `second turn after rebuild sends full history`() async {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.providerBaseURL = "http://127.0.0.1:5801"

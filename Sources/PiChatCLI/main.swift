@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 
 let baseURL = URL(string: CommandLine.arguments.count > 1
     ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
@@ -19,7 +19,7 @@ let agent = Agent(
     tools: ToolRegistry(tools: tools)
 )
 
-print("PIChatCLI — Type your message (Ctrl+D to exit)")
+print("PiChatCLI — Type your message (Ctrl+D to exit)")
 print("Server: \(baseURL.absoluteString), model: \(cliModel)")
 print()
 

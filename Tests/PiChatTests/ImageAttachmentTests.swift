@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ImageAttachmentTests {
     @Test
-    func imageAttachmentInit() {
+    func `image attachment init`() {
         let data = Data([0x89, 0x50, 0x4E, 0x47]) // PNG header
         let attachment = ImageAttachment(data: data, format: "png")
         #expect(attachment.format == "png")
@@ -13,7 +13,7 @@ struct ImageAttachmentTests {
     }
 
     @Test
-    func mimeTypeMapping() {
+    func `mime type mapping`() {
         let formats: [(String, String)] = [
             ("png", "image/png"),
             ("jpg", "image/jpeg"),
@@ -28,7 +28,7 @@ struct ImageAttachmentTests {
     }
 
     @Test
-    func base64Encoding() {
+    func `base 64 encoding`() {
         let data = "Hello".data(using: .utf8)!
         let attachment = ImageAttachment(data: data, format: "png")
         let url = attachment.dataURL
@@ -38,7 +38,7 @@ struct ImageAttachmentTests {
     }
 
     @Test
-    func chatMessageWithImagesEncodesAsArray() throws {
+    func `chat message with images encodes as array`() throws {
         let data = Data([0x01, 0x02, 0x03])
         let msg = ChatMessage(
             role: "user",
@@ -54,7 +54,7 @@ struct ImageAttachmentTests {
     }
 
     @Test
-    func chatMessageWithoutImagesEncodesAsString() throws {
+    func `chat message without images encodes as string`() throws {
         let msg = ChatMessage(role: "user", content: "Hello")
         let data = try JSONEncoder().encode(msg)
 
@@ -68,7 +68,7 @@ struct ImageAttachmentTests {
     }
 
     @Test
-    func agentServicePromptWithImages() {
+    func `agent service prompt with images`() {
         let tools: [ToolDefinition] = [
             .init(name: "read", description: "Read a file")
         ]

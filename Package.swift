@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "PIChat",
+    name: "PiChat",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "PIChat", targets: ["PIChat"]),
+        .library(name: "PiChat", targets: ["PiChat"]),
         .executable(name: "PiChatCLI", targets: ["PiChatCLI"])
     ],
     dependencies: [
@@ -13,7 +13,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "PIChat",
+            name: "PiChat",
             dependencies: [
                 .product(name: "Textual", package: "textual")
             ],
@@ -23,19 +23,19 @@ let package = Package(
         ),
         .executableTarget(
             name: "PiChatCLI",
-            dependencies: ["PIChat"],
+            dependencies: ["PiChat"],
             path: "Sources/PiChatCLI",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
-            name: "PIChatTests",
-            dependencies: ["PIChat"],
+            name: "PiChatTests",
+            dependencies: ["PiChat"],
             path: "Tests/PiChatTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .testTarget(
             name: "PiChatIntegrationTests",
-            dependencies: ["PIChat"],
+            dependencies: ["PiChat"],
             path: "Tests/PiChatIntegrationTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         )

@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct QueueTests {
-    @Test func pushAndPopSteering() {
+    @Test func `push and pop steering`() {
         var queue = MessageQueue()
         let m1 = Message(role: .user, content: [.text(TextContent(text: "Hello"))])
         queue.pushSteering(m1)
@@ -12,7 +12,7 @@ struct QueueTests {
         #expect(popped[0].content == m1.content)
     }
 
-    @Test func pushAndPopFollowUp() {
+    @Test func `push and pop follow up`() {
         var queue = MessageQueue()
         let m1 = Message(role: .user, content: [.text(TextContent(text: "World"))])
         queue.pushFollowUp(m1)
@@ -21,7 +21,7 @@ struct QueueTests {
         #expect(popped[0].content == m1.content)
     }
 
-    @Test func modeAllReturnsAll() {
+    @Test func `mode all returns all`() {
         var queue = MessageQueue(steeringMode: .all, followUpMode: .all)
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "A"))]))
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "B"))]))
@@ -29,7 +29,7 @@ struct QueueTests {
         #expect(popped.count == 2)
     }
 
-    @Test func modeOneAtATimeReturnsOne() {
+    @Test func `mode one at A time returns one`() {
         var queue = MessageQueue(steeringMode: .oneAtATime, followUpMode: .oneAtATime)
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "A"))]))
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "B"))]))
@@ -38,7 +38,7 @@ struct QueueTests {
         #expect(popped[0].content.first == .text(TextContent(text: "A")))
     }
 
-    @Test func maxSizeEnforced() {
+    @Test func `max size enforced`() {
         var queue = MessageQueue()
         for i in 0 ..< 120 {
             queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "\(i)"))]))
@@ -46,7 +46,7 @@ struct QueueTests {
         #expect(queue.pendingCount == 100)
     }
 
-    @Test func overflowHandlerFiresForSteering() {
+    @Test func `overflow handler fires for steering`() {
         let warnings = WarningCollector()
         var queue = MessageQueue(capacity: 3, onOverflow: { warnings.add($0) })
         for i in 0 ..< 5 {
@@ -56,7 +56,7 @@ struct QueueTests {
         #expect(warnings.allSatisfy { $0.contains("steering queue overflow") })
     }
 
-    @Test func overflowHandlerFiresForFollowUp() {
+    @Test func `overflow handler fires for follow up`() {
         let warnings = WarningCollector()
         var queue = MessageQueue(capacity: 2, onOverflow: { warnings.add($0) })
         for i in 0 ..< 4 {
@@ -66,13 +66,13 @@ struct QueueTests {
         #expect(warnings.allSatisfy { $0.contains("follow-up queue overflow") })
     }
 
-    @Test func emptyQueueReturnsEmpty() {
+    @Test func `empty queue returns empty`() {
         var queue = MessageQueue()
         #expect(queue.popSteering().isEmpty)
         #expect(queue.popFollowUp().isEmpty)
     }
 
-    @Test func steeringAndFollowUpAreSeparate() {
+    @Test func `steering and follow up are separate`() {
         var queue = MessageQueue()
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "S"))]))
         queue.pushFollowUp(Message(role: .user, content: [.text(TextContent(text: "F"))]))
@@ -80,7 +80,7 @@ struct QueueTests {
         #expect(queue.popFollowUp().count == 1)
     }
 
-    @Test func modeChangeAffectsDelivery() {
+    @Test func `mode change affects delivery`() {
         var queue = MessageQueue(steeringMode: .all, followUpMode: .all)
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "A"))]))
         queue.pushSteering(Message(role: .user, content: [.text(TextContent(text: "B"))]))
@@ -88,17 +88,17 @@ struct QueueTests {
         #expect(queue.popSteering().count == 1)
     }
 
-    @Test func deliveryModeRawValues() {
+    @Test func `delivery mode raw values`() {
         #expect(DeliveryMode.all.rawValue == "all")
         #expect(DeliveryMode.oneAtATime.rawValue == "oneAtATime")
     }
 
-    @Test func configMaxIterationsDefault() {
+    @Test func `config max iterations default`() {
         let config = AgentConfig()
         #expect(config.maxToolIterations == 50)
     }
 
-    @Test func configCustomValues() {
+    @Test func `config custom values`() {
         let config = AgentConfig(
             systemPrompt: "Be concise",
             maxToolIterations: 10

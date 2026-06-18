@@ -18,19 +18,19 @@ final class ChatViewUITests: XCTestCase {
     private func realMCPLaunchEnvironment() -> [String: String] {
         [
             "PICHAT_UI_TEST_MCP_CONFIG": "/Users/\(NSUserName())/.llmserverplus/config.json",
-            "PICHAT_UI_TEST_MCP_SERVER_NAMES": "vikunja,webdav,mattermost",
+            "PICHAT_UI_TEST_MCP_SERVER_NAMES": "vikunja,webdav,mattermost"
         ]
     }
 
     private func waitForEither(_ queries: [XCUIElement], timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if queries.contains(where: { $0.exists }) {
+            if queries.contains(where: \.exists) {
                 return true
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
-        return queries.contains(where: { $0.exists })
+        return queries.contains(where: \.exists)
     }
 
     private func waitForCondition(timeout: TimeInterval, condition: @escaping () -> Bool) -> Bool {
@@ -312,14 +312,19 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(toggle.isHittable, "Toggle should be hittable")
 
         // Verify tools NOT visible before clicking
-        XCTAssertFalse(app.staticTexts["get_weather"].waitForExistence(timeout: 1), "Tools should be collapsed initially")
+        XCTAssertFalse(
+            app.staticTexts["get_weather"].waitForExistence(timeout: 1),
+            "Tools should be collapsed initially"
+        )
 
         // Use coordinate-based click for reliability
         let coord = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         coord.click()
 
         let deadline = Date().addingTimeInterval(0.3)
-        while Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        while Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
 
         // Check if editor opened instead (which would indicate gesture conflict)
         let editorOpened = app.staticTexts["Edit MCP Server"].waitForExistence(timeout: 0.5)
@@ -327,14 +332,19 @@ final class ChatViewUITests: XCTestCase {
             app.typeKey(.escape, modifierFlags: [])
         }
         XCTAssertFalse(editorOpened, "Toggle click should NOT open the editor")
-        XCTAssertTrue(app.staticTexts["get_weather"].waitForExistence(timeout: 5), "Tools should be visible after expanding")
+        XCTAssertTrue(
+            app.staticTexts["get_weather"].waitForExistence(timeout: 5),
+            "Tools should be visible after expanding"
+        )
 
         // verify description also visible
         XCTAssertTrue(app.staticTexts["Get the weather"].waitForExistence(timeout: 1))
 
         toggle.click()
         let deadline2 = Date().addingTimeInterval(0.3)
-        while Date() < deadline2 { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
+        while Date() < deadline2 {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
         XCTAssertFalse(app.staticTexts["search"].waitForExistence(timeout: 3))
     }
 

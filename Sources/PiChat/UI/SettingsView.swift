@@ -1,5 +1,5 @@
 import AppKit
-import PIChat
+import PiChat
 import SwiftUI
 
 private enum SettingsPane: String, CaseIterable, Identifiable {

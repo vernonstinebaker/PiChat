@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct TestEnvironmentCleanupTests {
     @MainActor
-    @Test func appStateCleansUpSessionsAndDefaults() {
+    @Test func `app state cleans up sessions and defaults`() {
         let test = TestAppState()
         let session = AgentSession(title: "Cleanup Test")
         test.trackSession(session)

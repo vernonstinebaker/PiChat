@@ -1,4 +1,4 @@
-name: PIChat
+name: PiChat
 settings:
   base:
     SWIFT_VERSION: "6.3"
@@ -17,7 +17,7 @@ packages:
     from: 0.3.1
 
 targets:
-  PIChat:
+  PiChat:
     type: framework
     platform: macOS
     deploymentTarget: "26.0"
@@ -43,7 +43,7 @@ targets:
         DYLIB_CURRENT_VERSION: "1"
         DYLIB_INSTALL_NAME_BASE: "@rpath"
 
-  PIChatApp:
+  PiChatApp:
     type: application
     platform: macOS
     deploymentTarget: "26.0"
@@ -51,7 +51,7 @@ targets:
       - Sources/PiChat/App
       - Sources/PiChat/UI
     dependencies:
-      - target: PIChat
+      - target: PiChat
       - package: Textual
         product: Textual
     settings:
@@ -70,14 +70,14 @@ targets:
           - "@executable_path/../Frameworks"
         SWIFT_STRICT_CONCURRENCY: complete
 
-  PIChatUnitTests:
+  PiChatUnitTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatTests
     dependencies:
-      - target: PIChat
+      - target: PiChat
       - package: Textual
         product: Textual
     settings:
@@ -87,30 +87,30 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
 
-  PIChatUITests:
+  PiChatUITests:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatUITests
     dependencies:
-      - target: PIChatApp
+      - target: PiChatApp
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.uitests
         GENERATE_INFOPLIST_FILE: "YES"
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
-        TEST_TARGET_NAME: PIChatApp
+        TEST_TARGET_NAME: PiChatApp
 
-  PIChatIntegrationTests:
+  PiChatIntegrationTests:
     type: bundle.unit-test
     platform: macOS
     deploymentTarget: "26.0"
     sources:
       - path: Tests/PiChatIntegrationTests
     dependencies:
-      - target: PIChat
+      - target: PiChat
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: plus.agility.pichat.integrationtests
@@ -119,20 +119,20 @@ targets:
         CODE_SIGN_IDENTITY: "-"
 
 schemes:
-  PIChatApp:
+  PiChatApp:
     build:
       targets:
-        PIChatApp: all
-        PIChatUnitTests: all
+        PiChatApp: all
+        PiChatUnitTests: all
     run:
       config: Debug
-      executable: PIChatApp
+      executable: PiChatApp
     test:
       config: Debug
       targets:
-        - name: PIChatUnitTests
-        - name: PIChatIntegrationTests
-        - name: PIChatUITests
+        - name: PiChatUnitTests
+        - name: PiChatIntegrationTests
+        - name: PiChatUITests
       gatherCoverageData: true
     archive:
       config: Release

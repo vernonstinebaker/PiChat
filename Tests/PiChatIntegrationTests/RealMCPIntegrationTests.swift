@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 struct RealMCPIntegrationTests {
@@ -7,8 +7,8 @@ struct RealMCPIntegrationTests {
         ProcessInfo.processInfo.environment["PICHAT_ENABLE_REAL_MCP_TESTS"] == "1"
     }
 
-    @Test("real llmserverplus MCP config refreshes vikunja, webdav, and mattermost")
-    func refreshesReferenceMCPServers() async throws {
+    @Test
+    func `real llmserverplus MCP config refreshes vikunja, webdav, and mattermost`() async throws {
         guard realMCPTestsEnabled else {
             return
         }
@@ -21,9 +21,15 @@ struct RealMCPIntegrationTests {
                 for server in servers {
                     let expectedConnected = referenceHealth[server.name]?.connected == true
                     let expectedHealth: MCPServerHealthState = expectedConnected ? .healthy : .unhealthy
-                    #expect(snapshot.health[server.id] == expectedHealth, "Expected \(server.name) to match reference health")
+                    #expect(
+                        snapshot.health[server.id] == expectedHealth,
+                        "Expected \(server.name) to match reference health"
+                    )
                     let tools = snapshot.toolCache[server.id] ?? []
-                    #expect(tools.count == (referenceHealth[server.name]?.toolCount ?? 0), "Expected \(server.name) tool count to match reference")
+                    #expect(
+                        tools.count == (referenceHealth[server.name]?.toolCount ?? 0),
+                        "Expected \(server.name) tool count to match reference"
+                    )
                 }
 
                 #expect(snapshot.activeToolNames.contains { $0.hasPrefix("vikunja__") })
@@ -74,8 +80,8 @@ struct RealMCPIntegrationTests {
         guard
             let vikunja = serverByName["vikunja"],
             let webdav = serverByName["webdav"],
-            let mattermost = serverByName["mattermost"]
-        else {
+            let mattermost = serverByName["mattermost"] else
+        {
             Issue.record("Missing expected MCP servers in direct PiChat snapshot assertions")
             return
         }
@@ -126,7 +132,7 @@ struct RealMCPIntegrationTests {
     }
 }
 
-private struct MCPRefreshSnapshot: Sendable {
+private struct MCPRefreshSnapshot {
     let health: [String: MCPServerHealthState]
     let toolCache: [String: [MCPToolInfo]]
     let activeToolNames: [String]

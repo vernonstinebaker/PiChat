@@ -1,10 +1,10 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct ReasoningBubbleTests {
     @Test
-    func finalizeStructuredMessageRetainsReasoning() {
+    func `finalize structured message retains reasoning`() {
         var messages: [ChatMessage] = []
         messages.append(ChatMessage(
             role: "assistant",
@@ -17,7 +17,7 @@ struct ReasoningBubbleTests {
     }
 
     @Test
-    func finalizeCompatibilityMessageSplitsTags() {
+    func `finalize compatibility message splits tags`() {
         let raw = "<think>let me reason</think>the answer"
         let extracted = ThinkingContentExtractor.extract(from: raw)
         var messages: [ChatMessage] = []
@@ -32,7 +32,7 @@ struct ReasoningBubbleTests {
     }
 
     @Test
-    func noThinkingShowsPlainResponse() {
+    func `no thinking shows plain response`() {
         let raw = "Just a plain answer with no tags."
         let extracted = ThinkingContentExtractor.extract(from: raw)
         var messages: [ChatMessage] = []

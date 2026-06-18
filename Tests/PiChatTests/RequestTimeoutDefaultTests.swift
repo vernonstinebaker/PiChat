@@ -1,12 +1,12 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
-@Suite struct RequestTimeoutDefaultTests {
+struct RequestTimeoutDefaultTests {
     @MainActor
-    @Test func localProviderBaseURLDefaultsTo600sTimeout() {
+    @Test func `local provider base URL defaults to 600 s timeout`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
@@ -16,9 +16,9 @@ import Testing
     }
 
     @MainActor
-    @Test func remoteProviderBaseURLDefaultsTo60sTimeout() {
+    @Test func `remote provider base URL defaults to 60 s timeout`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         defaults.set("https://api.openai.com", forKey: "providerBaseURL")
@@ -28,9 +28,9 @@ import Testing
     }
 
     @MainActor
-    @Test func explicitTimeoutOverridesLocalDefault() {
+    @Test func `explicit timeout overrides local default`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")

@@ -1,13 +1,13 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 typealias CatalogURLProtocol = TestURLProtocol<ModelCatalogServiceTests>
 
 @Suite(.serialized)
 struct ModelCatalogServiceTests {
-    @Test func fetchCatalogUsesSplitEndpointsWhenAvailable() async throws {
-        let baseURL = URL(string: "http://mock-host/catalog-split")!
+    @Test func `fetch catalog uses split endpoints when available`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-split"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
 
@@ -28,8 +28,8 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["remote-a"])
     }
 
-    @Test func fetchCatalogFallsBackToCombinedEndpoint() async throws {
-        let baseURL = URL(string: "http://mock-host/catalog-fallback")!
+    @Test func `fetch catalog falls back to combined endpoint`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-fallback"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
         let combinedURL = baseURL.appendingPathComponent("v1/models")
@@ -52,8 +52,8 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["fallback-model"])
     }
 
-    @Test func fetchCatalogFallsBackToCombinedEndpointWithoutDuplicatingV1Path() async throws {
-        let baseURL = URL(string: "http://mock-host/catalog-fallback/v1")!
+    @Test func `fetch catalog falls back to combined endpoint without duplicating V 1 path`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-fallback/v1"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
         let combinedURL = baseURL.appendingPathComponent("models")
@@ -76,8 +76,8 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["fallback-model"])
     }
 
-    @Test func fetchCatalogFallsBackToModelsForVersionedBasePath() async throws {
-        let baseURL = URL(string: "http://mock-host/api/coding/paas/v4")!
+    @Test func `fetch catalog falls back to models for versioned base path`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/api/coding/paas/v4"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
         let combinedURL = baseURL.appendingPathComponent("models")
@@ -99,8 +99,8 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["glm-5.1"])
     }
 
-    @Test func fetchCatalogAddsAuthorizationHeaderWhenTokenPresent() async throws {
-        let baseURL = URL(string: "http://mock-host/catalog-auth")!
+    @Test func `fetch catalog adds authorization header when token present`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-auth"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
 
@@ -121,8 +121,8 @@ struct ModelCatalogServiceTests {
         #expect(CatalogURLProtocol.capturedHeader(for: remoteURL)?["Authorization"] == "Bearer secret-token")
     }
 
-    @Test func fetchCatalogParsesContextLengthFromModels() async throws {
-        let baseURL = URL(string: "http://mock-host/catalog-ctx")!
+    @Test func `fetch catalog parses context length from models`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-ctx"))
         let localURL = baseURL.appendingPathComponent("models/local")
         let remoteURL = baseURL.appendingPathComponent("models/remote")
 
@@ -157,7 +157,7 @@ struct ModelCatalogServiceTests {
         #expect(catalog.contextLength(for: "unknown-model") == nil)
     }
 
-    @Test func resolvedContextWindowPrefersCatalogOverHeuristic() {
+    @Test func `resolved context window prefers catalog over heuristic`() {
         let catalog = ModelCatalog(
             local: [],
             remote: [],
@@ -167,15 +167,15 @@ struct ModelCatalogServiceTests {
         #expect(catalog.resolvedContextWindow(for: "custom/model") == 200_000)
     }
 
-    @Test func resolvedContextWindowFallsBackToHeuristicWhenCatalogMissing() {
+    @Test func `resolved context window falls back to heuristic when catalog missing`() {
         let catalog = ModelCatalog(local: [], remote: [], contextLengths: [:])
         // gpt-4-32k has a "32k" in the name, heuristic returns 32768
-        #expect(catalog.resolvedContextWindow(for: "gpt-4-32k") == 32_768)
+        #expect(catalog.resolvedContextWindow(for: "gpt-4-32k") == 32768)
     }
 
-    @Test func resolvedContextWindowFallsBackTo32kWhenBothMissing() {
+    @Test func `resolved context window falls back to 32 k when both missing`() {
         let catalog = ModelCatalog(local: [], remote: [], contextLengths: [:])
         // unknown model with no catalog entry → 32K default
-        #expect(catalog.resolvedContextWindow(for: "totally-unknown-xyz") == 32_768)
+        #expect(catalog.resolvedContextWindow(for: "totally-unknown-xyz") == 32768)
     }
 }

@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct SchedulerTests {
-    @Test func singleReadBatch() {
+    @Test func `single read batch`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "read", args: "{}"),
@@ -14,7 +14,7 @@ struct SchedulerTests {
         #expect(batches[0].count == 2)
     }
 
-    @Test func readAndWriteSeparateBatches() {
+    @Test func `read and write separate batches`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "read", args: "{}"),
@@ -26,7 +26,7 @@ struct SchedulerTests {
         #expect(batches[1].count == 1)
     }
 
-    @Test func writeAndWriteSerialized() {
+    @Test func `write and write serialized`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "write", args: "{}"),
@@ -36,7 +36,7 @@ struct SchedulerTests {
         #expect(batches.count == 2)
     }
 
-    @Test func mixedEffectsGrouped() {
+    @Test func `mixed effects grouped`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "read", args: "{}"),
@@ -51,20 +51,20 @@ struct SchedulerTests {
         #expect(batches[2].count == 1)
     }
 
-    @Test func emptyCalls() {
+    @Test func `empty calls`() {
         let scheduler = ToolScheduler()
         let batches = scheduler.planBatches([])
         #expect(batches.isEmpty)
     }
 
-    @Test func singleCall() {
+    @Test func `single call`() {
         let scheduler = ToolScheduler()
         let batches = scheduler.planBatches([makeCall(name: "read", args: "{}")])
         #expect(batches.count == 1)
         #expect(batches[0].count == 1)
     }
 
-    @Test func processEffectsAreBarriers() {
+    @Test func `process effects are barriers`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "bash", args: "{}"),
@@ -74,7 +74,7 @@ struct SchedulerTests {
         #expect(batches.count == 2)
     }
 
-    @Test func parallelSubAgentsGroupedInSameBatch() {
+    @Test func `parallel sub agents grouped in same batch`() {
         let scheduler = ToolScheduler()
         let calls = [
             makeCall(name: "delegate_to_agent", args: #"{"agentName":"reviewer","task":"Review A"}"#),

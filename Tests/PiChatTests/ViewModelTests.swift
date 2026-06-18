@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AgentViewModelTests {
@@ -20,7 +20,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func initialViewModelState() {
+    @Test func `initial view model state`() {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -32,7 +32,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func sendAppendsUserMessage() async {
+    @Test func `send appends user message`() async {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -49,7 +49,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func sendDoesNotDuplicateUserMessageAndCoalescesAssistantStream() async {
+    @Test func `send does not duplicate user message and coalesces assistant stream`() async {
         let provider = StreamingMockProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -66,7 +66,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func sendShowsLiveThinkingForCompatibilityModels() async {
+    @Test func `send shows live thinking for compatibility models`() async {
         let provider = CompatibilityThinkingProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -84,7 +84,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func stopCancelsStreaming() {
+    @Test func `stop cancels streaming`() {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -97,7 +97,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func liveStructuredDisplayRespectsProviderChannels() async {
+    @Test func `live structured display respects provider channels`() async {
         let provider = DualChannelProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -121,7 +121,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func invertedDualChannelCorrectlyAssignsChannels() async {
+    @Test func `inverted dual channel correctly assigns channels`() async {
         let provider = InvertedDualChannelProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -146,7 +146,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func clearResetsState() async {
+    @Test func `clear resets state`() async {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -164,7 +164,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func errorStateOnFailedSend() async {
+    @Test func `error state on failed send`() async {
         let provider = ErrorMockProvider()
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)

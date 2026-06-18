@@ -1,9 +1,8 @@
-@testable import PIChat
+@testable import PiChat
 import Testing
 
-@Suite
 struct MCPToolFilterTests {
-    @Test func exposesVikunjaToolsWhenUserMentionsVikunjaMCP() async {
+    @Test func `exposes vikunja tools when user mentions vikunja MCP`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vk__create_task", description: "Create a Vikunja task"),
             handler: { _ in "{}" }
@@ -26,7 +25,7 @@ struct MCPToolFilterTests {
         #expect(!toolNames.contains("files__read_file"))
     }
 
-    @Test func exposesWebDAVToolsWhenUserMentionsWebDAVMCP() async {
+    @Test func `exposes web DAV tools when user mentions web DAVMCP`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vk__create_task", description: "Create a Vikunja task"),
             handler: { _ in "{}" }
@@ -49,7 +48,7 @@ struct MCPToolFilterTests {
         #expect(toolNames.contains("files__read_file"))
     }
 
-    @Test func exposesSearchToolsWhenUserMentionsSearchMCP() async {
+    @Test func `exposes search tools when user mentions search MCP`() async {
         let searchTool = CustomTool(
             definition: ToolDefinition(name: "docs__search", description: "Search indexed documents"),
             handler: { _ in "[]" }
@@ -72,7 +71,7 @@ struct MCPToolFilterTests {
         #expect(!toolNames.contains("docs__write_file"))
     }
 
-    @Test func exposesMCPToolsWhenUserAsksWhatToolsAreAvailable() async {
+    @Test func `exposes MCP tools when user asks what tools are available`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vikunja__list_projects", description: "List Vikunja projects"),
             handler: { _ in "{}" }
@@ -87,7 +86,7 @@ struct MCPToolFilterTests {
         #expect(toolNames.contains("vikunja__list_projects"))
     }
 
-    @Test func keepsMCPExposedAfterAssistantUsesToolInPriorTurn() async {
+    @Test func `keeps MCP exposed after assistant uses tool in prior turn`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vikunja__create_project", description: "Create a Vikunja project"),
             handler: { _ in "{}" }
@@ -102,7 +101,12 @@ struct MCPToolFilterTests {
                 role: .assistant,
                 content: [.toolCall(ToolCallBlock(id: "call_1", name: "vikunja__create_project", arguments: [:]))]
             ),
-            Message(role: .tool, content: [.text(TextContent(text: "Created"))], toolCallID: "call_1", toolName: "vikunja__create_project"),
+            Message(
+                role: .tool,
+                content: [.text(TextContent(text: "Created"))],
+                toolCallID: "call_1",
+                toolName: "vikunja__create_project"
+            ),
             Message(role: .user, content: [.text(TextContent(text: "Now add a task to it."))])
         ]
         let agent = Agent(
@@ -116,7 +120,7 @@ struct MCPToolFilterTests {
         #expect(!toolNames.contains("files__read_file"))
     }
 
-    @Test func exposesMCPAfterAssistantThinkingMentionsTool() async {
+    @Test func `exposes MCP after assistant thinking mentions tool`() async {
         let searchTool = CustomTool(
             definition: ToolDefinition(name: "docs__search", description: "Search indexed documents"),
             handler: { _ in "[]" }
@@ -144,7 +148,7 @@ struct MCPToolFilterTests {
         #expect(!toolNames.contains("docs__write_file"))
     }
 
-    @Test func genericMCPWordDoesNotExposeAllTools() async {
+    @Test func `generic MCP word does not expose all tools`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vikunja__list_projects", description: "List Vikunja projects"),
             handler: { _ in "{}" }

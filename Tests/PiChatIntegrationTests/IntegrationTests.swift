@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 struct IntegrationTests {
@@ -14,7 +14,7 @@ struct IntegrationTests {
     ]
 
     @Test
-    func serverHealthCheck() async throws {
+    func `server health check`() async throws {
         try await withLiveServerLock {
             guard let url = Self.endpoint?.baseURL.appendingPathComponent("health") else { return }
             let (_, response) = try await URLSession.shared.data(from: url)
@@ -24,7 +24,7 @@ struct IntegrationTests {
     }
 
     @Test
-    func modelsEndpointReturnsData() async throws {
+    func `models endpoint returns data`() async throws {
         try await withLiveServerLock {
             let (data, response) = try await liveModelsData()
             #expect(response?.statusCode == 200)
@@ -61,7 +61,7 @@ struct IntegrationTests {
     }
 
     @Test
-    func chatCompletionWithValidModel() async throws {
+    func `chat completion with valid model`() async throws {
         try await withLiveServerLock {
             let (modelsData, _) = try await liveModelsData()
 
@@ -81,7 +81,10 @@ struct IntegrationTests {
                 do {
                     let result = try await liveStreamChat(
                         modelID: modelID,
-                        messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 2 + 2?"))])],
+                        messages: [Message(
+                            role: .user,
+                            content: [.text(TextContent(text: "Think step by step: what is 2 + 2?"))]
+                        )],
                         maxTokens: 200,
                         thinkingEnabled: true
                     )
@@ -121,7 +124,7 @@ struct IntegrationTests {
     }
 
     @Test
-    func toolCallingWithModel() async throws {
+    func `tool calling with model`() async throws {
         try await withLiveServerLock {
             let (modelsData, _) = try await liveModelsData()
 

@@ -88,7 +88,7 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
+   swift test --filter PiChatTests
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -164,7 +164,7 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
+   swift test --filter PiChatTests
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -250,7 +250,7 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
+   swift test --filter PiChatTests
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -337,7 +337,7 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
+   swift test --filter PiChatTests
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -482,7 +482,7 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
+   swift test --filter PiChatTests
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -542,8 +542,8 @@
 4. **Verify**:
    ```bash
    swift build
-   swift test --filter PIChatTests
-   xcodebuild build -project PIChat.xcodeproj -scheme PIChatApp -destination 'platform=macOS'
+   swift test --filter PiChatTests
+   xcodebuild build -project PiChat.xcodeproj -scheme PiChatApp -destination 'platform=macOS'
    swiftlint --strict
    swiftformat --lint Sources
    ```
@@ -559,7 +559,7 @@
 swift build
 
 # 2. Unit tests
-swift test --filter PIChatTests
+swift test --filter PiChatTests
 
 # 3. Integration tests (if server is available)
 PICHAT_LOCAL_TEST_SERVER=http://vdsmini:5801 swift test --filter PiChatIntegrationTests
@@ -572,7 +572,7 @@ swiftformat --lint Sources
 
 # 6. Xcode build
 xcodegen generate
-xcodebuild build -project PIChat.xcodeproj -scheme PIChatApp -destination 'platform=macOS'
+xcodebuild build -project PiChat.xcodeproj -scheme PiChatApp -destination 'platform=macOS'
 ```
 
 ---

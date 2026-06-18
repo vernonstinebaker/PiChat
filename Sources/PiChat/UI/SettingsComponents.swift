@@ -1,5 +1,5 @@
 import AppKit
-import PIChat
+import PiChat
 import SwiftUI
 
 // MARK: - Provider Card

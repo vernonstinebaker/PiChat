@@ -1,4 +1,4 @@
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct MCPToolKeywordIndexTests {

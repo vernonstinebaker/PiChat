@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 private struct ModelFormatResult {
@@ -15,7 +15,10 @@ private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFo
         do {
             let result = try await liveStreamChat(
                 modelID: modelID,
-                messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 15*7?"))])],
+                messages: [Message(
+                    role: .user,
+                    content: [.text(TextContent(text: "Think step by step: what is 15*7?"))]
+                )],
                 maxTokens: maxTokens,
                 thinkingEnabled: true
             )
@@ -37,7 +40,7 @@ private func testModel(_ modelID: String, maxTokens: Int = 300) async -> ModelFo
 
 struct ModelFormatDetectionTests {
     @Test
-    func detectGLMFormat() async {
+    func `detect GLM format`() async {
         let result = await testModel("lmstudio-community/GLM-4.7-Flash-MLX-6bit")
         print("GLM-4.7: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("GLM-4.7 preview: \(result.contentPreview)")
@@ -45,7 +48,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectQwenFormat() async {
+    func `detect qwen format`() async {
         // Use max_tokens: 500 so the 27B model has room to finish the thinking phase
         let result = await testModel("mlx-community/Qwen3.6-27B-8bit", maxTokens: 500)
         print("Qwen3.6: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
@@ -64,7 +67,7 @@ struct ModelFormatDetectionTests {
     /// Locks in the reasoning_content + content behaviour for the smaller Qwen3.5-9B model.
     /// Uses max_tokens: 500 so the thinking chain can complete and an answer is produced.
     @Test
-    func qwen3SmallModelReasoningChannel() async {
+    func `qwen 3 small model reasoning channel`() async {
         let result = await testModel("mlx-community/Qwen3.5-9B-MLX-4bit", maxTokens: 500)
         print(
             "Qwen3.5-9B: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)"
@@ -88,7 +91,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectPhiFormat() async {
+    func `detect phi format`() async {
         let result = await testModel("lmstudio-community/Phi-4-mini-reasoning-MLX-4bit")
         print("Phi-4: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Phi-4 preview: \(result.contentPreview)")
@@ -96,7 +99,7 @@ struct ModelFormatDetectionTests {
     }
 
     @Test
-    func detectGemmaFormat() async {
+    func `detect gemma format`() async {
         let result = await testModel("mlx-community/gemma-4-26b-a4b-it-4bit")
         print("Gemma-4: reasoning=\(result.reasoningChars) think=\(result.hasThinkTags) content=\(result.contentChars)")
         print("Gemma-4 preview: \(result.contentPreview)")

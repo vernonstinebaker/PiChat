@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 
 enum LiveTestEndpointKind {
     case local
@@ -17,13 +17,13 @@ private enum LiveTestConfiguration {
     static func endpoint(for kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
         switch kind {
         case .local:
-            return localEndpoint()
+            localEndpoint()
         case .remote:
-            return remoteEndpoint()
+            remoteEndpoint()
         case .deepseek:
-            return deepseekEndpoint()
+            deepseekEndpoint()
         case .atlascloud:
-            return atlascloudEndpoint()
+            atlascloudEndpoint()
         }
     }
 
@@ -84,9 +84,11 @@ private enum LiveTestConfiguration {
 
     private static func githubCopilotOpenRouterAPIKey() -> String? {
         let path = NSString(string: "~/.config/github-copilot/byok.json").expandingTildeInPath
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = object["OpenRouter-api-key"] as? String else {
+        guard
+            let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+            let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let token = object["OpenRouter-api-key"] as? String else
+        {
             return nil
         }
 
@@ -100,15 +102,15 @@ func liveTestEndpoint(_ kind: LiveTestEndpointKind) -> LiveTestEndpoint? {
 }
 
 func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
-    let deepSeekPrefixes: [String] = [
-        "DeepSeek/",
+    let deepSeekPrefixes = [
+        "DeepSeek/"
     ]
     if deepSeekPrefixes.contains(where: { modelID.hasPrefix($0) }) {
         return .deepseek
     }
 
-    let atlasCloudPrefixes: [String] = [
-        "AtlasCloud/",
+    let atlasCloudPrefixes = [
+        "AtlasCloud/"
     ]
     if atlasCloudPrefixes.contains(where: { modelID.hasPrefix($0) }) {
         return .atlascloud
@@ -117,7 +119,7 @@ func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
     let localProxyPrefixes: [String] = [
         "lmstudio-community/", "mlx-community/", "prism-ml/",
         "Openrouter/", "infini-ai/", "z.AI/",
-        "OpenCode Go/", "Nvidia/", "Xiaomi MiMo/",
+        "OpenCode Go/", "Nvidia/", "Xiaomi MiMo/"
     ]
     return localProxyPrefixes.contains { modelID.hasPrefix($0) } ? .local : .remote
 }
@@ -131,8 +133,10 @@ func liveModelIDForAPI(_ modelID: String) -> String {
 }
 
 func liveTestWorkingDirectory() -> String {
-    if let configured = ProcessInfo.processInfo.environment["PICHAT_TEST_WORKING_DIR"]?
-        .trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty {
+    if
+        let configured = ProcessInfo.processInfo.environment["PICHAT_TEST_WORKING_DIR"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !configured.isEmpty
+    {
         return configured
     }
 
@@ -188,8 +192,8 @@ func liveStreamChat(
         )
     ) {
         switch event {
-        case .textDelta(let text): content += text
-        case .thinkingDelta(let text): reasoning += text
+        case let .textDelta(text): content += text
+        case let .thinkingDelta(text): reasoning += text
         default: break
         }
     }
@@ -204,8 +208,14 @@ func liveFetchModelIDs(from kind: LiveTestEndpointKind) async throws -> [String]
     var lastError: Error?
     for url in liveModelURLCandidates(for: endpoint.baseURL) {
         do {
-            let (data, response) = try await URLSession.shared.data(for: liveAuthorizedRequest(url: url, authToken: endpoint.authToken))
-            guard let httpResponse = response as? HTTPURLResponse, (200 ... 299).contains(httpResponse.statusCode) else {
+            let (data, response) = try await URLSession.shared.data(for: liveAuthorizedRequest(
+                url: url,
+                authToken: endpoint.authToken
+            ))
+            guard
+                let httpResponse = response as? HTTPURLResponse,
+                (200 ... 299).contains(httpResponse.statusCode) else
+            {
                 continue
             }
             return try decodeModelIDs(from: data)

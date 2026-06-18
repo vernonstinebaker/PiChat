@@ -1,17 +1,17 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AgentTimelineTests {
     @Test
-    func builderGroupsMessagesIntoSeparateRunsPerPrompt() {
-        let firstPrompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
+    func `builder groups messages into separate runs per prompt`() throws {
+        let firstPrompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001")),
             role: .user,
             content: [.text(TextContent(text: "First prompt"))]
         )
-        let firstAssistant = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000002")!,
+        let firstAssistant = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000002")),
             role: .assistant,
             content: [
                 .thinking(ThinkingContent(thinking: "Plan A")),
@@ -19,19 +19,19 @@ struct AgentTimelineTests {
                 .text(TextContent(text: "First answer"))
             ]
         )
-        let firstTool = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000003")!,
+        let firstTool = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000003")),
             role: .tool,
             content: [.text(TextContent(text: "tool output"))],
             toolName: "read"
         )
-        let secondPrompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000004")!,
+        let secondPrompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000004")),
             role: .user,
             content: [.text(TextContent(text: "Second prompt"))]
         )
-        let secondAssistant = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000005")!,
+        let secondAssistant = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000005")),
             role: .assistant,
             content: [.text(TextContent(text: "Second answer"))]
         )
@@ -79,9 +79,9 @@ struct AgentTimelineTests {
     }
 
     @Test
-    func builderAddsStreamingAndErrorEntriesToCurrentRun() {
-        let prompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000011")!,
+    func `builder adds streaming and error entries to current run`() throws {
+        let prompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000011")),
             role: .user,
             content: [.text(TextContent(text: "Pending prompt"))]
         )
@@ -111,9 +111,9 @@ struct AgentTimelineTests {
     }
 
     @Test
-    func builderAddsPendingAssistantWhenStreamingWithoutEntries() {
-        let prompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000021")!,
+    func `builder adds pending assistant when streaming without entries`() throws {
+        let prompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000021")),
             role: .user,
             content: [.text(TextContent(text: "Hello"))]
         )
@@ -135,14 +135,14 @@ struct AgentTimelineTests {
     }
 
     @Test
-    func builderSplitsThinkTagsIntoReasoningAndResponseEntries() {
-        let prompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000031")!,
+    func `builder splits think tags into reasoning and response entries`() throws {
+        let prompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000031")),
             role: .user,
             content: [.text(TextContent(text: "Hello"))]
         )
-        let assistant = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000032")!,
+        let assistant = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000032")),
             role: .assistant,
             content: [.text(TextContent(text: "<think>Plan first</think>Final answer"))]
         )
@@ -173,28 +173,28 @@ struct AgentTimelineTests {
     }
 
     @Test
-    func builderPreservesMultipleThinkingStepsAcrossToolTurns() {
-        let prompt = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000041")!,
+    func `builder preserves multiple thinking steps across tool turns`() throws {
+        let prompt = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000041")),
             role: .user,
             content: [.text(TextContent(text: "Do the thing"))]
         )
-        let firstAssistant = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000042")!,
+        let firstAssistant = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000042")),
             role: .assistant,
             content: [
                 .thinking(ThinkingContent(thinking: "First thinking")),
                 .toolCall(ToolCallBlock(id: "tool-1", name: "read", arguments: [:]))
             ]
         )
-        let toolResult = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000043")!,
+        let toolResult = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000043")),
             role: .tool,
             content: [.text(TextContent(text: "read output"))],
             toolName: "read"
         )
-        let secondAssistant = Message(
-            id: UUID(uuidString: "00000000-0000-0000-0000-000000000044")!,
+        let secondAssistant = try Message(
+            id: #require(UUID(uuidString: "00000000-0000-0000-0000-000000000044")),
             role: .assistant,
             content: [
                 .thinking(ThinkingContent(thinking: "Second thinking")),

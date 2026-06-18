@@ -67,7 +67,7 @@ struct OpenAIMessage: Encodable {
         }
 
         let textParts = message.content.compactMap { block -> String? in
-            if case let .text(t) = block { return t.text }
+            if case let .text(t) = block, t.textSignature != activityStreamOnlyTextSignature { return t.text }
             return nil
         }
         let hasImage = message.content.contains(where: {
@@ -139,6 +139,9 @@ private func sanitizeMessagesForOpenAI(_ messages: [Message]) -> [Message] {
 
         var copy = message
         copy.content = message.content.compactMap { block in
+            if case let .text(text) = block, text.textSignature == activityStreamOnlyTextSignature {
+                return nil
+            }
             guard case let .toolCall(call) = block else { return block }
             guard isValidToolCall(call) else { return nil }
             validToolCallIDs.insert(call.id)

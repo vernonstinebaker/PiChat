@@ -1,9 +1,9 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct JSONLSessionStoreTests {
-    @Test func persistedConfigProperties() {
+    @Test func `persisted config properties`() {
         let config = PersistedSessionConfig(
             model: "gpt-4",
             provider: "openai",
@@ -18,7 +18,7 @@ struct JSONLSessionStoreTests {
         #expect(config.thinkingEnabled == true)
     }
 
-    @Test func persistedSessionCodableRoundTrip() throws {
+    @Test func `persisted session codable round trip`() throws {
         let original = PersistedSession(
             id: UUID(),
             title: "Test",
@@ -34,7 +34,7 @@ struct JSONLSessionStoreTests {
         #expect(original.messages.count == decoded.messages.count)
     }
 
-    @Test func jsonlStoreCreateAndList() async throws {
+    @Test func `jsonl store create and list`() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -44,7 +44,7 @@ struct JSONLSessionStoreTests {
         #expect(listed.isEmpty)
     }
 
-    @Test func jsonlStoreWriteAndRead() async throws {
+    @Test func `jsonl store write and read`() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -68,7 +68,7 @@ struct JSONLSessionStoreTests {
         #expect(loaded?.messages.count == 2)
     }
 
-    @Test func jsonlStoreListAfterWrite() async throws {
+    @Test func `jsonl store list after write`() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -89,7 +89,7 @@ struct JSONLSessionStoreTests {
         #expect(list[0].title == "Test List")
     }
 
-    @Test func jsonlStoreDelete() async throws {
+    @Test func `jsonl store delete`() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmpDir) }
@@ -109,7 +109,7 @@ struct JSONLSessionStoreTests {
         #expect(loaded == nil)
     }
 
-    @Test func jsonlStoreOverwrite() async throws {
+    @Test func `jsonl store overwrite`() async throws {
         let tmpDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: tmpDir) }

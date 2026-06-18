@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 // MARK: - Streaming Batch Provider
@@ -26,7 +26,7 @@ final class RapidTokenProvider: Provider {
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
             continuation.yield(.start)
-            for _ in 0..<tokenCount {
+            for _ in 0 ..< tokenCount {
                 continuation.yield(.textDelta(token))
             }
             continuation.yield(.done(finishReason: .stop))
@@ -39,7 +39,7 @@ final class RapidTokenProvider: Provider {
 
 @Suite("Agent streaming batching")
 struct AgentStreamingBatchTests {
-    @Test func batchedStreamingReducesMessageUpdates() async throws {
+    @Test func `batched streaming reduces message updates`() async throws {
         let provider = RapidTokenProvider(name: "rapid", modelID: "r", tokenCount: 100)
         let agent = Agent(
             provider: provider,
@@ -67,7 +67,7 @@ struct AgentStreamingBatchTests {
         #expect(assistantEndMessages.count == 1, "Expected exactly 1 assistant messageEnd")
     }
 
-    @Test func batchedStreamingAccumulatesFullText() async throws {
+    @Test func `batched streaming accumulates full text`() async throws {
         let provider = RapidTokenProvider(name: "rapid", modelID: "r", tokenCount: 50, token: "x")
         let agent = Agent(
             provider: provider,
@@ -91,7 +91,7 @@ struct AgentStreamingBatchTests {
         #expect(finalText == String(repeating: "x", count: 50), "Final text should contain all 50 tokens")
     }
 
-    @Test func zeroBatchIntervalEmitsEveryUpdate() async throws {
+    @Test func `zero batch interval emits every update`() async throws {
         let provider = RapidTokenProvider(name: "rapid", modelID: "r", tokenCount: 10)
         let agent = Agent(
             provider: provider,

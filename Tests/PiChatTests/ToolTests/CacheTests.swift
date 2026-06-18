@@ -1,15 +1,15 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct CacheTests {
-    @Test func cacheMiss() async {
+    @Test func `cache miss`() async {
         let cache = ToolOutputCache()
         let result = await cache.get(key: "test")
         #expect(result == nil)
     }
 
-    @Test func cacheHit() async {
+    @Test func `cache hit`() async {
         let cache = ToolOutputCache()
         let output = ToolOutput(content: "result", isError: false)
         await cache.set(key: "test", output: output)
@@ -20,7 +20,7 @@ struct CacheTests {
         #expect(cached?.isError == false)
     }
 
-    @Test func cacheOverwrite() async {
+    @Test func `cache overwrite`() async {
         let cache = ToolOutputCache()
         let first = ToolOutput(content: "first", isError: false)
         let second = ToolOutput(content: "second", isError: false)
@@ -32,7 +32,7 @@ struct CacheTests {
         #expect(cached?.content == "second")
     }
 
-    @Test func cacheEviction() async {
+    @Test func `cache eviction`() async {
         let cache = ToolOutputCache(maxEntries: 2)
         for i in 0 ..< 5 {
             await cache.set(key: "key\(i)", output: ToolOutput(content: "\(i)", isError: false))
@@ -44,7 +44,7 @@ struct CacheTests {
         #expect(kept?.content == "4")
     }
 
-    @Test func cacheClear() async {
+    @Test func `cache clear`() async {
         let cache = ToolOutputCache()
         await cache.set(key: "a", output: ToolOutput(content: "a", isError: false))
         await cache.clear()
@@ -52,18 +52,18 @@ struct CacheTests {
         #expect(result == nil)
     }
 
-    @Test func toolOutputProperties() {
+    @Test func `tool output properties`() {
         let output = ToolOutput(content: "hello", isError: false)
         #expect(output.content == "hello")
         #expect(output.isError == false)
     }
 
-    @Test func toolOutputError() {
+    @Test func `tool output error`() {
         let output = ToolOutput(content: "error msg", isError: true)
         #expect(output.isError == true)
     }
 
-    @Test func toolOutputEquality() {
+    @Test func `tool output equality`() {
         let a = ToolOutput(content: "a", isError: false)
         let b = ToolOutput(content: "a", isError: false)
         let c = ToolOutput(content: "b", isError: false)

@@ -1,5 +1,5 @@
 import Foundation
-import PIChat
+import PiChat
 import Testing
 
 private func firstModel() async -> String? {
@@ -12,12 +12,15 @@ private func firstModel() async -> String? {
 
 struct LiveModelTests {
     @Test
-    func modelReturnsReasoningContent() async throws {
+    func `model returns reasoning content`() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
             let result = try await liveStreamChat(
                 modelID: model,
-                messages: [Message(role: .user, content: [.text(TextContent(text: "What is 2+2? Think step by step."))])],
+                messages: [Message(
+                    role: .user,
+                    content: [.text(TextContent(text: "What is 2+2? Think step by step."))]
+                )],
                 maxTokens: 200,
                 thinkingEnabled: true
             )
@@ -32,7 +35,7 @@ struct LiveModelTests {
     }
 
     @Test
-    func modelReturnsContentWithThinkTags() async throws {
+    func `model returns content with think tags`() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
             let result = try await liveStreamChat(
@@ -51,7 +54,7 @@ struct LiveModelTests {
     }
 
     @Test
-    func nativeToolCallingRequest() async throws {
+    func `native tool calling request`() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
@@ -60,32 +63,40 @@ struct LiveModelTests {
             var gotToolCall = false
             for try await event in provider.stream(
                 model: model,
-                messages: [Message(role: .user, content: [.text(TextContent(text: "Use the echo tool to echo 'hello'"))])],
+                messages: [Message(
+                    role: .user,
+                    content: [.text(TextContent(text: "Use the echo tool to echo 'hello'"))]
+                )],
                 tools: tools,
                 options: StreamOptions(maxTokens: 300, toolChoice: .auto)
             ) {
                 switch event {
-                case .toolCallStart(_, let name):
+                case let .toolCallStart(_, name):
                     gotToolCall = true
                     print("Tool call: \(name)")
-                case .textDelta(let text): content += text
+                case let .textDelta(text): content += text
                 default: break
                 }
             }
             print("Got tool call: \(gotToolCall), Content length: \(content.count)")
             if !gotToolCall, content.isEmpty {
-                print("Local model returned neither tool call nor text for native tool probe — treating as live variance")
+                print(
+                    "Local model returned neither tool call nor text for native tool probe — treating as live variance"
+                )
             }
         }
     }
 
     @Test
-    func fullPipelineThinkingDetection() async throws {
+    func `full pipeline thinking detection`() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
             let result = try await liveStreamChat(
                 modelID: model,
-                messages: [Message(role: .user, content: [.text(TextContent(text: "Think step by step: what is 15 * 7?"))])],
+                messages: [Message(
+                    role: .user,
+                    content: [.text(TextContent(text: "Think step by step: what is 15 * 7?"))]
+                )],
                 maxTokens: 300,
                 thinkingEnabled: true
             )
@@ -110,7 +121,7 @@ struct LiveModelTests {
     }
 
     @Test
-    func agentServiceWithToolCalling() async throws {
+    func `agent service with tool calling`() async throws {
         try await withLiveServerLock {
             guard let model = await firstModel() else { return }
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: liveEndpointKind(for: model))

@@ -1,20 +1,20 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 struct AbortTests {
-    @Test func abortInitiallyNotAborted() {
+    @Test func `abort initially not aborted`() {
         let signal = AbortSignal()
         #expect(!signal.isAborted)
     }
 
-    @Test func abortSetsFlag() {
+    @Test func `abort sets flag`() {
         let signal = AbortSignal()
         signal.abort()
         #expect(signal.isAborted)
     }
 
-    @Test func abortMultipleTimesNoCrash() {
+    @Test func `abort multiple times no crash`() {
         let signal = AbortSignal()
         signal.abort()
         signal.abort()
@@ -22,7 +22,7 @@ struct AbortTests {
         #expect(signal.isAborted)
     }
 
-    @Test func abortNotifiesWaiters() async {
+    @Test func `abort notifies waiters`() async {
         let signal = AbortSignal()
         Task {
             try? await Task.sleep(nanoseconds: 10_000_000)
@@ -32,14 +32,14 @@ struct AbortTests {
         #expect(signal.isAborted)
     }
 
-    @Test func waitReturnsImmediatelyIfAlreadyAborted() async {
+    @Test func `wait returns immediately if already aborted`() async {
         let signal = AbortSignal()
         signal.abort()
         await signal.wait()
         #expect(signal.isAborted)
     }
 
-    @Test func waitDoesNotBlockWhenNotAborted() async {
+    @Test func `wait does not block when not aborted`() async {
         let signal = AbortSignal()
         let started = Date()
         Task {

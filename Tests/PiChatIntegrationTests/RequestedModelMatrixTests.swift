@@ -1,5 +1,5 @@
 import Foundation
-@testable import PIChat
+@testable import PiChat
 import Testing
 
 private let requestedMatrixWorkingDir = liveTestWorkingDirectory()
@@ -18,15 +18,16 @@ private enum ReasoningExpectation {
 }
 
 // MARK: — Catalog model list (remote models accessed via local 5801 proxy)
+
 // One entry per model in AGENTS.md. Use the full provider-prefixed ID exactly as
 // the server advertises it. All route to .local (the vdsmini proxy server).
 
-// Latest verified catalog models.  When a newer version becomes available
-// (e.g. MiniMax M3, Grok 4.3, Claude Opus 4.8), prefer it over older variants.
-// Providers shift; the IDs below are what the local 5801 proxy advertises today.
-// Local alternatives: `Openrouter/minimax/minimax-m3`, `OpenCode Go/minimax-m3`,
-// `Openrouter/x-ai/grok-4.3`.  We keep multiple providers to surface provider
-// drift (e.g. reasoning_content format differences between routes).
+/// Latest verified catalog models.  When a newer version becomes available
+/// (e.g. MiniMax M3, Grok 4.3, Claude Opus 4.8), prefer it over older variants.
+/// Providers shift; the IDs below are what the local 5801 proxy advertises today.
+/// Local alternatives: `Openrouter/minimax/minimax-m3`, `OpenCode Go/minimax-m3`,
+/// `Openrouter/x-ai/grok-4.3`.  We keep multiple providers to surface provider
+/// drift (e.g. reasoning_content format differences between routes).
 private let requestedCatalogModelCases: [RequestedModelCase] = [
     // US
     .init(modelID: "Openrouter/x-ai/grok-4.3", category: "US"),
@@ -42,7 +43,7 @@ private let requestedCatalogModelCases: [RequestedModelCase] = [
     .init(modelID: "AtlasCloud/moonshotai/kimi-k2.6", category: "Chinese"),
     .init(modelID: "Xiaomi MiMo/mimo-v2.5-pro", category: "Chinese"),
     // NVIDIA
-    .init(modelID: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b", category: "NVIDIA"),
+    .init(modelID: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b", category: "NVIDIA")
 ]
 
 // MARK: — Local model prefixes (all MLX / lmstudio / prism models on the local machine)
@@ -50,10 +51,10 @@ private let requestedCatalogModelCases: [RequestedModelCase] = [
 private let requestedLocalModelPrefixes: [String] = [
     "lmstudio-community/",
     "mlx-community/",
-    "prism-ml/",
+    "prism-ml/"
 ]
 
-// Fetch all local models dynamically from the server at test time.
+/// Fetch all local models dynamically from the server at test time.
 private func requestedFetchLocalModelCases() async throws -> [RequestedModelCase] {
     let ids = try await liveFetchModelIDs(from: .local)
     return ids
@@ -70,20 +71,20 @@ private let requestedKnownCanonicalLimitations: [String: String] = [
     "lmstudio-community/Phi-4-reasoning-plus-MLX-4bit":
         "local serving path currently exposes reasoning output but does not reliably complete tool calls",
     "prism-ml/Ternary-Bonsai-8B-mlx-2bit":
-        "small model completes read and write steps but does not reliably call shell or produce a final text response",
+        "small model completes read and write steps but does not reliably call shell or produce a final text response"
 ]
 
-// Catalog models with known server-side or persistent limitations on the canonical prompt.
-// These are skipped from hard failure — the issue is logged but not recorded as a test issue.
+/// Catalog models with known server-side or persistent limitations on the canonical prompt.
+/// These are skipped from hard failure — the issue is logged but not recorded as a test issue.
 private let requestedKnownCanonicalLimitationsCatalog: [String: String] = [
     "OpenCode Go/deepseek-v4-pro":
-        "second turn after read result returns empty stream on the local proxy — server-side limitation",
+        "second turn after read result returns empty stream on the local proxy — server-side limitation"
 ]
 
 // MARK: — Reasoning expectation
 
-// ModelFormatConfig.detect() already encodes all per-model reasoning semantics via keyword
-// matching, so there is no need for a separate switch here.  Delegate directly.
+/// ModelFormatConfig.detect() already encodes all per-model reasoning semantics via keyword
+/// matching, so there is no need for a separate switch here.  Delegate directly.
 private func requestedReasoningExpectation(for modelID: String) -> ReasoningExpectation {
     ModelFormatConfig.detect(for: modelID).supportsReasoningContent ? .structured : .none
 }
@@ -300,8 +301,9 @@ private func requestedCanonicalInconsistencies(
         issues.append("executed \(toolsExecuted.count) tool(s) but produced no final text response")
     }
 
-    if modelID.lowercased().contains("phi-4"),
-       !reasoningContent.isEmpty, finalContent.isEmpty, toolsExecuted.isEmpty
+    if
+        modelID.lowercased().contains("phi-4"),
+        !reasoningContent.isEmpty, finalContent.isEmpty, toolsExecuted.isEmpty
     {
         issues.append("returned reasoning only without tool use or final answer")
     }
@@ -313,8 +315,8 @@ private func requestedCanonicalInconsistencies(
 
 @Suite(.serialized)
 struct RequestedModelMatrixChatTests {
-    @Test("catalog models produce response or reasoning on chat path")
-    func requestedCatalogModelsChatPath() async throws {
+    @Test
+    func `catalog models produce response or reasoning on chat path`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
@@ -334,8 +336,8 @@ struct RequestedModelMatrixChatTests {
         }
     }
 
-    @Test("local models produce response or reasoning on chat path")
-    func requestedLocalModelsChatPath() async throws {
+    @Test
+    func `local models produce response or reasoning on chat path`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let localCases = try await requestedFetchLocalModelCases()
@@ -361,8 +363,8 @@ struct RequestedModelMatrixChatTests {
 
 @Suite(.serialized)
 struct RequestedModelMatrixAgentTests {
-    @Test("catalog models can parse tool use on agent path")
-    func requestedCatalogModelsAgentPath() async throws {
+    @Test
+    func `catalog models can parse tool use on agent path`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
@@ -384,8 +386,8 @@ struct RequestedModelMatrixAgentTests {
         }
     }
 
-    @Test("local models can parse tool use on agent path")
-    func requestedLocalModelsAgentPath() async throws {
+    @Test
+    func `local models can parse tool use on agent path`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let localCases = try await requestedFetchLocalModelCases()
@@ -422,8 +424,8 @@ struct RequestedModelMatrixAgentTests {
 
 @Suite(.serialized)
 struct RequestedModelReasoningSemanticsTests {
-    @Test("catalog models match expected reasoning semantics")
-    func requestedCatalogReasoningSemantics() async throws {
+    @Test
+    func `catalog models match expected reasoning semantics`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let reasoningPrompt = "Think step by step: what is 15*7?"
@@ -465,8 +467,8 @@ struct RequestedModelReasoningSemanticsTests {
         }
     }
 
-    @Test("local models match expected reasoning semantics")
-    func requestedLocalReasoningSemantics() async throws {
+    @Test
+    func `local models match expected reasoning semantics`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let localCases = try await requestedFetchLocalModelCases()
@@ -525,8 +527,8 @@ struct RequestedModelReasoningSemanticsTests {
 
 @Suite(.serialized)
 struct RequestedReferenceCanonicalPromptTests {
-    @Test("catalog models complete the canonical prompt consistently")
-    func requestedCatalogCanonicalPrompt() async throws {
+    @Test
+    func `catalog models complete the canonical prompt consistently`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
 
@@ -560,8 +562,8 @@ struct RequestedReferenceCanonicalPromptTests {
         }
     }
 
-    @Test("local models complete the canonical prompt consistently")
-    func requestedLocalCanonicalPrompt() async throws {
+    @Test
+    func `local models complete the canonical prompt consistently`() async throws {
         try await withLiveServerLock {
             let catalog = try await requestedModelCatalog()
             let localCases = try await requestedFetchLocalModelCases()
