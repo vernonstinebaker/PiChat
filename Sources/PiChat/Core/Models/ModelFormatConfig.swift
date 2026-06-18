@@ -60,6 +60,13 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
+        if lower.contains("openrouter") && lower.contains("kimi") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
+            )
+        }
         if lower.contains("kimi") {
             // Kimi and K2.6 models route thinking via reasoning_content channel.
             return ModelFormatConfig(
@@ -124,6 +131,14 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
+        // MiniMax provider route on the local proxy rejects include_reasoning.
+        if lower.hasPrefix("nvidia/minimaxai/") || lower.hasPrefix("minimaxai/") {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
+            )
+        }
         // MiniMax (direct/Pro) — reasoning_content + native tool calls
         if lower.contains("minimax") {
             return ModelFormatConfig(
@@ -182,7 +197,20 @@ public struct ModelFormatConfig: Sendable {
                 contextWindow: contextWindow
             )
         }
-        // Gemma-4 (thinking model) — reasoning_content + native tool calls
+        // Local Gemma-4 MLX routes currently stream plain content, not `reasoning_content`.
+        if
+            lower.contains("gemma-4"),
+            lower.hasPrefix("mlx-community/")
+            || lower.hasPrefix("lmstudio-community/")
+            || lower.hasPrefix("prism-ml/")
+        {
+            return ModelFormatConfig(
+                supportsReasoningContent: false,
+                requiresReasoningContent: false,
+                contextWindow: contextWindow
+            )
+        }
+        // Gemma-4 remote/proxy thinking models — reasoning_content + native tool calls
         if lower.contains("gemma-4") {
             return ModelFormatConfig(
                 supportsReasoningContent: true,

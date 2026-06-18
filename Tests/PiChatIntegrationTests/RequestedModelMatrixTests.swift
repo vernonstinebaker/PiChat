@@ -25,8 +25,8 @@ private enum ReasoningExpectation {
 /// Latest verified catalog models.  When a newer version becomes available
 /// (e.g. MiniMax M3, Grok 4.3, Claude Opus 4.8), prefer it over older variants.
 /// Providers shift; the IDs below are what the local 5801 proxy advertises today.
-/// Local alternatives: `Openrouter/minimax/minimax-m3`, `OpenCode Go/minimax-m3`,
-/// `Openrouter/x-ai/grok-4.3`.  We keep multiple providers to surface provider
+/// Local alternatives: `Nvidia/minimaxai/minimax-m3`, `Openrouter/minimax/minimax-m3`,
+/// `OpenCode Go/minimax-m3`, `Openrouter/x-ai/grok-4.3`.  We keep multiple providers to surface provider
 /// drift (e.g. reasoning_content format differences between routes).
 private let requestedCatalogModelCases: [RequestedModelCase] = [
     // US
@@ -36,11 +36,11 @@ private let requestedCatalogModelCases: [RequestedModelCase] = [
     // Chinese
     .init(modelID: "OpenCode Go/minimax-m3", category: "Chinese"),
     .init(modelID: "Openrouter/minimax/minimax-m3", category: "Chinese"),
-    .init(modelID: "infini-ai/minimax-m2.5", category: "Chinese"),
-    .init(modelID: "DeepSeek/deepseek-v4-flash", category: "Chinese"),
+    .init(modelID: "Nvidia/minimaxai/minimax-m3", category: "Chinese"),
+    .init(modelID: "Openrouter/deepseek/deepseek-v4-flash", category: "Chinese"),
     .init(modelID: "OpenCode Go/deepseek-v4-pro", category: "Chinese"),
     .init(modelID: "z.AI/glm-5.1", category: "Chinese"),
-    .init(modelID: "AtlasCloud/moonshotai/kimi-k2.6", category: "Chinese"),
+    .init(modelID: "Openrouter/moonshotai/kimi-k2.6", category: "Chinese"),
     .init(modelID: "Xiaomi MiMo/mimo-v2.5-pro", category: "Chinese"),
     // NVIDIA
     .init(modelID: "Openrouter/nvidia/nemotron-3-ultra-550b-a55b", category: "NVIDIA")
@@ -72,6 +72,15 @@ private let requestedKnownCanonicalLimitations: [String: String] = [
         "local serving path currently exposes reasoning output but does not reliably complete tool calls",
     "prism-ml/Ternary-Bonsai-8B-mlx-2bit":
         "small model completes read and write steps but does not reliably call shell or produce a final text response"
+]
+
+private let requestedKnownLocalOutputLimitations: [String: String] = [
+    "mlx-community/diffusiongemma-26B-A4B-it-4bit":
+        "local serving path advertises the model but can complete streams without output",
+    "mlx-community/gemma-4-12B-it-8bit":
+        "local catalog marks this Gemma4 unified model unsupported by the current loader",
+    "mlx-community/gemma-4-12B-it-bf16":
+        "local catalog marks this Gemma4 unified model unsupported by the current loader"
 ]
 
 /// Catalog models with known server-side or persistent limitations on the canonical prompt.
@@ -331,6 +340,10 @@ struct RequestedModelMatrixChatTests {
                 print(
                     "[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)"
                 )
+                if total == 0, let limitation = requestedKnownLocalOutputLimitations[entry.modelID] {
+                    print("[chat][\(entry.category)] \(entry.modelID): known limitation — \(limitation)")
+                    continue
+                }
                 #expect(total > 0, "\(entry.modelID) should produce chat output")
             }
         }
@@ -353,6 +366,10 @@ struct RequestedModelMatrixChatTests {
                 print(
                     "[chat][\(entry.category)] \(entry.modelID): reasoning=\(result.reasoning.count) content=\(result.content.count)"
                 )
+                if total == 0, let limitation = requestedKnownLocalOutputLimitations[entry.modelID] {
+                    print("[chat][\(entry.category)] \(entry.modelID): known limitation — \(limitation)")
+                    continue
+                }
                 #expect(total > 0, "\(entry.modelID) should produce chat output")
             }
         }
@@ -409,6 +426,13 @@ struct RequestedModelMatrixAgentTests {
                     print(
                         "[agent][\(entry.category)] \(entry.modelID): no tool/final output — treating as local model limitation"
                     )
+                    continue
+                }
+                if
+                    result.toolsExecuted.isEmpty, result.finalContent.isEmpty,
+                    let limitation = requestedKnownLocalOutputLimitations[entry.modelID]
+                {
+                    print("[agent][\(entry.category)] \(entry.modelID): known limitation — \(limitation)")
                     continue
                 }
                 #expect(

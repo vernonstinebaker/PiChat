@@ -89,26 +89,26 @@ version of a model becomes available on the local 5801 proxy, prefer it (e.g. M3
 
 Model IDs use the provider-prefixed format served by the local 5801 proxy
 (e.g. `Openrouter/x-ai/grok-4.3`, `OpenCode Go/minimax-m3`). All catalog and local
-models route through `.local` (a Mac:5801 — there is no proxy on 127.0.0.1).
+models route through `.local` (`localhost:5801`).
 
 - **US models** (OpenRouter / x.ai / Anthropic)
   - Grok 4.3 (`Openrouter/x-ai/grok-4.3`) — reasoning_content + native tool calls
   - Grok 4.20 (`Openrouter/x-ai/grok-4.20`) — reasoning_content + native tool calls
   - Claude Sonnet 4.6 (`Openrouter/anthropic/claude-sonnet-4.6`) — no reasoning_content, native tool calls
 - **Chinese models** (various providers via local proxy)
-  - MiniMax-M3 (`OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — reasoning_content + native tool calls
-  - MiniMax-m2.5 (`infini-ai/minimax-m2.5`) — reasoning_content + native tool calls
-  - DeepSeek-v4-flash (`DeepSeek/deepseek-v4-flash` via api.deepseek.com) — reasoning_content + native tool calls
+  - MiniMax-M3 (`Nvidia/minimaxai/minimax-m3`, `OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — no reasoning_content via these proxy routes
+  - DeepSeek-v4-flash (`Openrouter/deepseek/deepseek-v4-flash`) — native tool calls
   - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
   - GLM-5.1 (`z.AI/glm-5.1`) — no reasoning_content, native tool calls
   - GLM-4.x (`z.AI/glm-4.*`) — reasoning_content (inverted) + native tool calls
-  - Kimi-K2.6 (`AtlasCloud/moonshotai/kimi-k2.6` via api.atlascloud.ai) — reasoning_content + native tool calls
+  - Kimi-K2.6 (`Openrouter/moonshotai/kimi-k2.6`) — no reasoning_content via OpenRouter
   - MiMo-V2.5-Pro (`Xiaomi MiMo/mimo-v2.5-pro`) — reasoning_content + native tool calls
 - **Local models** (MLX / lmstudio-community / prism-ml — all dynamic, fetched from server)
   - GLM-4.x (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — reasoning_content + native tool calls
   - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + native tool calls
   - Qwen3.x (`mlx-community/Qwen3.*`) — reasoning_content + native tool calls
-  - Gemma 4.x (`gemma-4-*`) — reasoning_content + native tool calls
+  - Gemma 4.x (`gemma-4-*`) — local routes do not emit reasoning_content; remote/proxy thinking routes may
+    emit reasoning_content
    - Gemma 2/3 (`gemma-2-*`, `gemma-3-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
 
@@ -119,4 +119,3 @@ export PICHAT_ATLASCLOUD_API_KEY="apikey-..."
 swift test \
   --filter "RequestedModelMatrixChatTests|RequestedModelMatrixAgentTests|RequestedModelReasoningSemanticsTests|RequestedReferenceCanonicalPromptTests|LiveModelTests"
 ```
-
