@@ -526,6 +526,7 @@ struct CopyButton: View {
 struct CopyableBubbleContent<Content: View>: View {
     let copyText: String
     private let content: () -> Content
+    private let copyButtonTopOffset: CGFloat = -4
 
     init(copyText: String, @ViewBuilder content: @escaping () -> Content) {
         self.copyText = copyText
@@ -539,6 +540,7 @@ struct CopyableBubbleContent<Content: View>: View {
             .overlay(alignment: .topTrailing) {
                 if !copyText.isEmpty {
                     CopyButton(text: copyText)
+                        .offset(y: copyButtonTopOffset)
                 }
             }
     }
