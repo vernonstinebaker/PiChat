@@ -1,16 +1,36 @@
 import Foundation
 
+final class StdioPipeCapture: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+
+    func append(_ chunk: Data) {
+        guard !chunk.isEmpty else { return }
+        lock.lock()
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    var stringValue: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+}
+
 extension MCPClient {
     func restartStdioProcess(
         command: String,
         arguments: [String],
         environment: [String: String]?
     ) throws {
+        stdioError?.fileHandleForReading.readabilityHandler = nil
         stdioProcess?.terminate()
         stdioProcess = nil
         stdioInput = nil
         stdioOutput = nil
         stdioError = nil
+        stdioErrorCapture = nil
         stdioBuffer.removeAll(keepingCapacity: true)
         cachedStdioErrorText = ""
         didDrainStdioError = false
@@ -48,6 +68,10 @@ extension MCPClient {
         let stdin = Pipe()
         let stdout = Pipe()
         let stderr = Pipe()
+        let stderrCapture = StdioPipeCapture()
+        stderr.fileHandleForReading.readabilityHandler = { handle in
+            stderrCapture.append(handle.availableData)
+        }
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr
@@ -57,6 +81,7 @@ extension MCPClient {
         stdioInput = stdin
         stdioOutput = stdout
         stdioError = stderr
+        stdioErrorCapture = stderrCapture
         stdioBuffer.removeAll(keepingCapacity: true)
         cachedStdioErrorText = ""
         didDrainStdioError = false
@@ -148,6 +173,11 @@ extension MCPClient {
 
         didDrainStdioError = true
 
+        if let capture = stdioErrorCapture {
+            cachedStdioErrorText = capture.stringValue
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
         guard
             let process = stdioProcess,
             !process.isRunning,
@@ -157,8 +187,11 @@ extension MCPClient {
         }
 
         let data = handle.readDataToEndOfFile()
-        cachedStdioErrorText = String(data: data, encoding: .utf8)?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !data.isEmpty {
+            stdioErrorCapture?.append(data)
+            cachedStdioErrorText = stdioErrorCapture?.stringValue
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
         return cachedStdioErrorText
     }
 

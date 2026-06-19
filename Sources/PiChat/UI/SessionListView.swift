@@ -50,9 +50,7 @@ struct SessionListView: View {
                     }
                 }
                 .onDelete { indices in
-                    for index in indices {
-                        appState.deleteSession(at: index)
-                    }
+                    appState.deleteSessions(at: indices)
                 }
             }
             .listStyle(.inset)
@@ -76,7 +74,7 @@ struct SessionListView: View {
     private func inlineEditRow(_ session: AgentSession) -> some View {
         HStack {
             TextField("Session name", text: $editingTitle, onCommit: {
-                session.title = editingTitle
+                appState.renameSession(session, to: editingTitle)
                 editingSession = nil
             })
             .textFieldStyle(.roundedBorder)

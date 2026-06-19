@@ -111,14 +111,17 @@ public struct SessionData: Codable, Sendable {
 }
 
 public struct MessageData: Codable, Sendable {
+    public var id: UUID?
     public var role: String
     public var content: String
     public var reasoningContent: String?
     public var toolCalls: [ToolCallData]?
     public var toolCallId: String?
     public var toolName: String?
+    public var images: [ImageAttachment]?
 
     public init(from message: ChatMessage) {
+        id = message.id
         role = message.role
         content = message.content
         reasoningContent = message.reasoningContent
@@ -126,16 +129,19 @@ public struct MessageData: Codable, Sendable {
         toolCalls = validToolCalls.isEmpty ? nil : validToolCalls.map(ToolCallData.init)
         toolCallId = message.toolCallId
         toolName = message.toolName
+        images = message.images
     }
 
     public func toChatMessage() -> ChatMessage {
         ChatMessage(
+            id: id ?? UUID(),
             role: role,
             content: content,
             reasoningContent: reasoningContent,
             toolCalls: toolCalls?.compactMap(\.validToolCall),
             toolCallId: toolCallId,
-            toolName: toolName
+            toolName: toolName,
+            images: images
         )
     }
 }

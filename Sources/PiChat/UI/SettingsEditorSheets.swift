@@ -481,26 +481,8 @@ struct MCPEditorSheet: View {
     private func buildServer() -> MCPServer {
         let trimName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedPrefix = toolPrefix.trimmingCharacters(in: .whitespacesAndNewlines)
-        let envDict = Dictionary(
-            uniqueKeysWithValues: envEntries
-                .map {
-                    (
-                        $0.key.trimmingCharacters(in: .whitespacesAndNewlines),
-                        $0.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    )
-                }
-                .filter { !$0.0.isEmpty }
-        )
-        let headersDict = Dictionary(
-            uniqueKeysWithValues: headerEntries
-                .map {
-                    (
-                        $0.key.trimmingCharacters(in: .whitespacesAndNewlines),
-                        $0.value.trimmingCharacters(in: .whitespacesAndNewlines)
-                    )
-                }
-                .filter { !$0.0.isEmpty }
-        )
+        let envDict = normalizedDictionary(from: envEntries).dictionary
+        let headersDict = normalizedDictionary(from: headerEntries).dictionary
         let argsList = argumentEntries
             .map { $0.value.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
@@ -519,6 +501,10 @@ struct MCPEditorSheet: View {
     }
 
     private func testConnection() async {
+        guard validateUniqueKeys() else {
+            isTesting = false
+            return
+        }
         let candidate = buildServer()
         do {
             let tools = try await appState.mcpService.validateMCPServer(candidate)
@@ -544,6 +530,10 @@ struct MCPEditorSheet: View {
     private func saveWithValidation() async {
         isSaving = true
         saveError = nil
+        guard validateUniqueKeys() else {
+            isSaving = false
+            return
+        }
         let updated = buildServer()
         do {
             _ = try await appState.mcpService.validateMCPServer(updated)
@@ -553,6 +543,28 @@ struct MCPEditorSheet: View {
             saveError = error.localizedDescription
         }
         isSaving = false
+    }
+
+    private func normalizedDictionary(from entries: [MCPFormEntry]) -> MCPKeyValueNormalizationResult {
+        MCPServer.normalizedKeyValueDictionary(entries.map { MCPKeyValueEntry(key: $0.key, value: $0.value) })
+    }
+
+    private func validateUniqueKeys() -> Bool {
+        let duplicateHeaders = normalizedDictionary(from: headerEntries).duplicateKeys
+        let duplicateEnv = normalizedDictionary(from: envEntries).duplicateKeys
+        if duplicateHeaders.isEmpty, duplicateEnv.isEmpty {
+            return true
+        }
+
+        let messages = [
+            duplicateHeaders.isEmpty ? nil : "Duplicate header keys: \(duplicateHeaders.joined(separator: ", "))",
+            duplicateEnv.isEmpty ? nil : "Duplicate environment keys: \(duplicateEnv.joined(separator: ", "))"
+        ].compactMap(\.self)
+        let message = messages.joined(separator: "\n")
+        saveError = message
+        testResult = MCPTestResult(isSuccess: false, message: message)
+        testSucceeded = false
+        return false
     }
 }
 

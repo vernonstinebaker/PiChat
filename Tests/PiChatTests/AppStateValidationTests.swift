@@ -177,6 +177,26 @@ private func makeSession() -> URLSession {
         #expect(server.transport == .httpSSE)
     }
 
+    @Test func `mcp key value normalization rejects duplicate keys`() {
+        let result = MCPServer.normalizedKeyValueDictionary([
+            .init(key: "Authorization", value: "Bearer one"),
+            .init(key: " Authorization ", value: "Bearer two")
+        ])
+
+        #expect(result.dictionary == ["Authorization": "Bearer one"])
+        #expect(result.duplicateKeys == ["Authorization"])
+    }
+
+    @Test func `mcp key value normalization trims values and skips blank keys`() {
+        let result = MCPServer.normalizedKeyValueDictionary([
+            .init(key: "  ", value: "ignored"),
+            .init(key: " TOKEN ", value: " secret ")
+        ])
+
+        #expect(result.dictionary == ["TOKEN": "secret"])
+        #expect(result.duplicateKeys.isEmpty)
+    }
+
     @MainActor
     @Test func `validate MCP server throws on error`() async {
         let (test, state) = makeState()
