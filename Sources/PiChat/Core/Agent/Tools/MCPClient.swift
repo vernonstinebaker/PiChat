@@ -52,6 +52,7 @@ public actor MCPClient {
     var stdioInput: Pipe?
     var stdioOutput: Pipe?
     var stdioError: Pipe?
+    var stdioErrorCapture: StdioPipeCapture?
     var stdioBuffer = Data()
     var cachedStdioErrorText = ""
     var didDrainStdioError = false
@@ -87,6 +88,7 @@ public actor MCPClient {
     }
 
     deinit {
+        stdioError?.fileHandleForReading.readabilityHandler = nil
         stdioProcess?.terminate()
     }
 

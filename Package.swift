@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PiChat",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v26)],
     products: [
         .library(name: "PiChat", targets: ["PiChat"]),
         .executable(name: "PiChatCLI", targets: ["PiChatCLI"])
@@ -14,9 +14,7 @@ let package = Package(
     targets: [
         .target(
             name: "PiChat",
-            dependencies: [
-                .product(name: "Textual", package: "textual")
-            ],
+            dependencies: [],
             path: "Sources/PiChat",
             exclude: ["App", "UI"],
             swiftSettings: [.swiftLanguageMode(.v6)]
@@ -29,7 +27,10 @@ let package = Package(
         ),
         .testTarget(
             name: "PiChatTests",
-            dependencies: ["PiChat"],
+            dependencies: [
+                "PiChat",
+                .product(name: "Textual", package: "textual")
+            ],
             path: "Tests/PiChatTests",
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

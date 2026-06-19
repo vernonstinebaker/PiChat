@@ -113,3 +113,44 @@ public struct MCPServer: Identifiable, Codable, Sendable {
         }
     }
 }
+
+public struct MCPKeyValueEntry: Sendable, Equatable {
+    public var key: String
+    public var value: String
+
+    public init(key: String, value: String) {
+        self.key = key
+        self.value = value
+    }
+}
+
+public struct MCPKeyValueNormalizationResult: Sendable, Equatable {
+    public var dictionary: [String: String]
+    public var duplicateKeys: [String]
+
+    public init(dictionary: [String: String], duplicateKeys: [String]) {
+        self.dictionary = dictionary
+        self.duplicateKeys = duplicateKeys
+    }
+}
+
+public extension MCPServer {
+    static func normalizedKeyValueDictionary(_ entries: [MCPKeyValueEntry]) -> MCPKeyValueNormalizationResult {
+        var dictionary: [String: String] = [:]
+        var duplicateKeys: [String] = []
+
+        for entry in entries {
+            let key = entry.key.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !key.isEmpty else { continue }
+
+            let value = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if dictionary[key] == nil {
+                dictionary[key] = value
+            } else if !duplicateKeys.contains(key) {
+                duplicateKeys.append(key)
+            }
+        }
+
+        return MCPKeyValueNormalizationResult(dictionary: dictionary, duplicateKeys: duplicateKeys)
+    }
+}

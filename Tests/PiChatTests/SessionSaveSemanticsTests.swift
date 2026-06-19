@@ -68,4 +68,73 @@ struct SessionSaveSemanticsTests {
         #expect(loaded?.messages.count == 20)
         #expect(loaded?.messages.last?.content == "msg 20")
     }
+
+    @Test func `save session preserves message ids and image attachments`() throws {
+        let test = TestAppState()
+        defer { test.cleanup() }
+        let session = AgentSession(title: "Image Save")
+        session.selectedModel = "test-model"
+        test.trackSession(session)
+
+        let messageID = UUID()
+        let imageData = Data([0x89, 0x50, 0x4E, 0x47])
+        let vm = makeViewModel()
+        vm.restoreSession(id: session.id, messages: [
+            Message(
+                id: messageID,
+                role: .user,
+                content: [
+                    .text(TextContent(text: "Describe this")),
+                    .image(ImageContent(data: imageData.base64EncodedString(), mimeType: "image/png"))
+                ]
+            )
+        ])
+
+        test.state.syncSession(session, from: vm)
+        let loaded = try #require(SessionStore.load(session.id))
+        #expect(loaded.messages.first?.id == messageID)
+        #expect(loaded.messages.first?.images?.first?.data == imageData)
+
+        let restored = AgentSession(id: session.id, title: "Restored")
+        restored.restore(from: loaded)
+        #expect(restored.messages.first?.id == messageID)
+        #expect(restored.messages.first?.images?.first?.data == imageData)
+    }
+
+    @Test func `rename session persists updated title`() throws {
+        let test = TestAppState()
+        defer { test.cleanup() }
+        let session = AgentSession(title: "Original")
+        test.trackSession(session)
+        test.state.sessionService.sessions = [session]
+        test.state.saveSession(session)
+
+        test.state.renameSession(session, to: "Renamed")
+
+        let loaded = try #require(SessionStore.load(session.id))
+        #expect(session.title == "Renamed")
+        #expect(loaded.title == "Renamed")
+    }
+
+    @Test func `delete sessions removes selected offsets by stable identity`() {
+        let test = TestAppState()
+        defer { test.cleanup() }
+        let first = AgentSession(title: "First")
+        let second = AgentSession(title: "Second")
+        let third = AgentSession(title: "Third")
+        for session in [first, second, third] {
+            test.trackSession(session)
+            test.state.saveSession(session)
+        }
+        test.state.sessionService.sessions = [first, second, third]
+        test.state.sessionService.selectedSession = first
+
+        test.state.deleteSessions(at: IndexSet([0, 1]))
+
+        #expect(test.state.sessionService.sessions.map(\.id) == [third.id])
+        #expect(test.state.sessionService.selectedSession?.id == third.id)
+        #expect(SessionStore.load(first.id) == nil)
+        #expect(SessionStore.load(second.id) == nil)
+        #expect(SessionStore.load(third.id) != nil)
+    }
 }

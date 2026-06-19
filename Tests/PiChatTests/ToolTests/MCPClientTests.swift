@@ -443,6 +443,38 @@ struct MCPToolInfoParseTests {
             #expect(tools.first?.name == "ping")
         }
 
+        @Test(.timeLimit(.minutes(1))) func `fetch tools drains large stderr while waiting for stdout`() async throws {
+            let scriptURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent("mcp-noisy-\(UUID().uuidString).rb")
+            let script = [
+                "#!/usr/bin/env ruby",
+                "require 'json'",
+                "$stdout.sync = true",
+                "$stderr.sync = true",
+                "STDERR.write('x' * 1_000_000)",
+                "STDIN.each_line do |line|",
+                "  message = JSON.parse(line)",
+                "  case message['method']",
+                "  when 'initialize'",
+                "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'protocolVersion' => '2024-11-05', 'capabilities' => { 'tools' => {} }, 'serverInfo' => { 'name' => 'noisy', 'version' => '1.0.0' } } })",
+                "  when 'notifications/initialized'",
+                "    next",
+                "  when 'tools/list'",
+                "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'tools' => [{ 'name' => 'ping', 'description' => 'Ping', 'inputSchema' => { 'type' => 'object' } }] } })",
+                "  end",
+                "end"
+            ].joined(separator: "\n")
+            try script.write(to: scriptURL, atomically: true, encoding: .utf8)
+            defer { try? FileManager.default.removeItem(at: scriptURL) }
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+
+            let client = MCPClient(command: scriptURL.path)
+            let tools = try await client.fetchTools()
+
+            #expect(tools.count == 1)
+            #expect(tools.first?.name == "ping")
+        }
+
         @Test func `is process terminated detects dead process`() async throws {
             let scriptURL = FileManager.default.temporaryDirectory
                 .appendingPathComponent("mcp-resilient-\(UUID().uuidString).rb")

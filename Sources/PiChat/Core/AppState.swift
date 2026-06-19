@@ -322,6 +322,19 @@ public extension AppState {
         sessionService.deleteSession(removed)
     }
 
+    func deleteSessions(at indices: IndexSet) {
+        for index in indices.sorted(by: >) {
+            deleteSession(at: index)
+        }
+    }
+
+    func renameSession(_ session: AgentSession, to title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        session.title = trimmed
+        saveSession(session)
+    }
+
     func saveCurrentSession() {
         guard let session = sessionService.selectedSession else { return }
         saveSession(session)
