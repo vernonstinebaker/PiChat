@@ -227,20 +227,21 @@ private struct TimelineEntryRow: View {
                 .buttonStyle(.plain)
 
                 if effectiveExpanded {
-                    Text(reasoning)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    CopyableBubbleContent(copyText: reasoning) {
+                        Text(reasoning)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(10)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
             }
 
             if !content.isEmpty {
-                HStack(alignment: .top, spacing: 8) {
+                CopyableBubbleContent(copyText: content) {
                     MarkdownView(content: content)
-                    CopyButton(text: content)
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,13 +274,15 @@ private struct TimelineEntryRow: View {
             .buttonStyle(.plain)
 
             if effectiveExpanded {
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                CopyableBubbleContent(copyText: detail) {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(10)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
         }
         .padding(.vertical, 4)

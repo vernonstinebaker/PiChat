@@ -132,9 +132,8 @@ struct AssistantTextBubble: View {
     let text: String
 
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
+        CopyableBubbleContent(copyText: text) {
             MarkdownView(content: text)
-            CopyButton(text: text)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
