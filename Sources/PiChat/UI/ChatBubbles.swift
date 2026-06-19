@@ -470,21 +470,19 @@ struct ThinkingBubble: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                 }
-
-                if !copyText.isEmpty {
-                    CopyButton(text: copyText)
-                }
             }
 
             if !collapsible || isExpanded {
-                Text(content)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .padding(8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
-                    .transition(.opacity)
+                CopyableBubbleContent(copyText: copyText) {
+                    Text(content)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(8)
+                .background(.ultraThinMaterial, in: .rect(cornerRadius: 8))
+                .transition(.opacity)
             }
         }
         .padding(.horizontal, 14)
@@ -522,5 +520,26 @@ struct CopyButton: View {
         }
         .buttonStyle(.plain)
         .disabled(copied)
+    }
+}
+
+struct CopyableBubbleContent<Content: View>: View {
+    let copyText: String
+    private let content: () -> Content
+
+    init(copyText: String, @ViewBuilder content: @escaping () -> Content) {
+        self.copyText = copyText
+        self.content = content
+    }
+
+    var body: some View {
+        content()
+            .padding(.trailing, copyText.isEmpty ? 0 : 30)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topTrailing) {
+                if !copyText.isEmpty {
+                    CopyButton(text: copyText)
+                }
+            }
     }
 }
