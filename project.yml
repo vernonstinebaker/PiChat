@@ -50,6 +50,7 @@ targets:
     sources:
       - Sources/PiChat/App
       - Sources/PiChat/UI
+      - App/Resources/Assets.xcassets
     dependencies:
       - target: PiChat
       - package: Textual
