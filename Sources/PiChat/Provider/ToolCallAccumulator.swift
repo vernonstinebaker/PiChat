@@ -15,8 +15,12 @@ struct ToolCallAccumulator {
     mutating func update(from delta: ToolCallDelta) {
         let key = delta.id ?? ""
         if var call = calls[key] {
-            if let name = delta.function?.name, !name.isEmpty, call.name.isEmpty { call.name = name }
-            if let args = delta.function?.arguments { call.argumentsJSON += args }
+            if let name = delta.function?.name, !name.isEmpty, call.name.isEmpty {
+                call.name = name
+            }
+            if let args = delta.function?.arguments {
+                call.argumentsJSON += args
+            }
             calls[key] = call
         } else {
             orderedIds.append(key)

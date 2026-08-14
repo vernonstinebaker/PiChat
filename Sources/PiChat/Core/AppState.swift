@@ -50,7 +50,9 @@ public final class AppState {
         if sessionService.sessions.isEmpty {
             let defaultSession = AgentSession(title: "Default")
             defaultSession.selectedProviderID = providerService.defaultProviderIDForNewSession()
-            if let model = lastModel { defaultSession.selectedModel = model }
+            if let model = lastModel {
+                defaultSession.selectedModel = model
+            }
             sessionService.sessions = [defaultSession]
             sessionService.selectedSession = defaultSession
         } else {
@@ -435,7 +437,9 @@ public extension AppState {
 
     var hasModelName: Bool {
         let stored = modelName
-        if !stored.isEmpty { return true }
+        if !stored.isEmpty {
+            return true
+        }
         if let last = defaults.string(forKey: "lastSelectedModel"), !last.isEmpty {
             modelName = last
             return true
@@ -502,9 +506,13 @@ extension AppState {
             ?? providerService.selectedProviderProfileID
         modelName = defaults.string(forKey: "modelName") ?? ""
         temperature = defaults.double(forKey: "temperature")
-        if temperature == 0 { temperature = 0.7 }
+        if temperature == 0 {
+            temperature = 0.7
+        }
         maxTokens = defaults.integer(forKey: "maxTokens")
-        if maxTokens == 0 { maxTokens = 8192 }
+        if maxTokens == 0 {
+            maxTokens = 8192
+        }
         requestTimeout = defaults.double(forKey: "requestTimeout")
         if requestTimeout == 0 {
             let baseURL = URL(string: providerBaseURL) ?? URL(string: "http://127.0.0.1:5801")!

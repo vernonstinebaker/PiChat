@@ -20,8 +20,12 @@ public struct ModelCatalog: Equatable, Sendable {
     }
 
     public func resolvedContextWindow(for modelID: String) -> Int {
-        if let fromCatalog = contextLengths[modelID] { return fromCatalog }
-        if let fromHeuristic = ModelFormatConfig.detect(for: modelID).contextWindow { return fromHeuristic }
+        if let fromCatalog = contextLengths[modelID] {
+            return fromCatalog
+        }
+        if let fromHeuristic = ModelFormatConfig.detect(for: modelID).contextWindow {
+            return fromHeuristic
+        }
         return 32768
     }
 }

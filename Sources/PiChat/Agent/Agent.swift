@@ -312,7 +312,9 @@ public actor Agent {
                             }
 
                             assistantMessage.content.removeAll {
-                                if case .text = $0 { return true }
+                                if case .text = $0 {
+                                    return true
+                                }
                                 return false
                             }
                             assistantMessage = Message(role: .assistant, content: assistantMessage.content)
@@ -320,7 +322,9 @@ public actor Agent {
                             emittedAssistantStart = false
                         } else {
                             assistantMessage.content.removeAll {
-                                if case .text = $0 { return true }
+                                if case .text = $0 {
+                                    return true
+                                }
                                 return false
                             }
                         }
@@ -371,7 +375,9 @@ public actor Agent {
             if allToolCalls.isEmpty {
                 previousToolCallSignature = nil
                 let followUp = queue.popFollowUp()
-                if followUp.isEmpty { return }
+                if followUp.isEmpty {
+                    return
+                }
                 for msg in followUp {
                     messages.append(msg)
                 }
@@ -637,7 +643,9 @@ public actor Agent {
 
         if !extractedToolCalls.isEmpty {
             normalizedContent.removeAll { block in
-                if case .toolCall = block { return true }
+                if case .toolCall = block {
+                    return true
+                }
                 return false
             }
             normalizedContent.append(contentsOf: extractedToolCalls.map(MessageContent.toolCall))
@@ -674,11 +682,15 @@ private func stripOrphanToolMarkup(from text: String) -> String {
 private func invertChannels(thinkingText: String, in content: inout [MessageContent]) {
     // Swap channels: accumulated .text blocks become .thinking; thinkingText becomes .text.
     let accumulatedText = content.compactMap { block -> String? in
-        if case let .text(t) = block { return t.text }
+        if case let .text(t) = block {
+            return t.text
+        }
         return nil
     }.joined()
     content.removeAll { block in
-        if case .text = block { return true }
+        if case .text = block {
+            return true
+        }
         return false
     }
     if !accumulatedText.isEmpty {
@@ -705,7 +717,9 @@ private func appendThinkingDelta(_ thinking: String, to content: inout [MessageC
     guard !thinking.isEmpty else { return }
     if
         let thinkingIndex = content.firstIndex(where: {
-            if case .thinking = $0 { return true }
+            if case .thinking = $0 {
+                return true
+            }
             return false
         }), case let .thinking(existing) = content[thinkingIndex]
     {
@@ -743,7 +757,9 @@ private func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [
     let validCalls = calls.filter(\.hasValidIdentity)
     guard !validCalls.isEmpty else { return }
     content.removeAll { block in
-        if case .toolCall = block { return true }
+        if case .toolCall = block {
+            return true
+        }
         return false
     }
     content.append(contentsOf: validCalls.map { tc in
@@ -757,11 +773,15 @@ private func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [
 
 private func normalizeAssistantContent(_ content: inout [MessageContent]) {
     let existingThinking = content.compactMap { block -> String? in
-        if case let .thinking(value) = block { return value.thinking }
+        if case let .thinking(value) = block {
+            return value.thinking
+        }
         return nil
     }.joined(separator: "")
     let text = content.compactMap { block -> String? in
-        if case let .text(value) = block { return value.text }
+        if case let .text(value) = block {
+            return value.text
+        }
         return nil
     }.joined(separator: "")
 
@@ -786,7 +806,9 @@ private func normalizeAssistantContent(_ content: inout [MessageContent]) {
 
     guard
         !content.contains(where: {
-            if case .thinking = $0 { return true }
+            if case .thinking = $0 {
+                return true
+            }
             return false
         }) else
     {

@@ -50,8 +50,12 @@ public enum ToolCallParser {
                             args = (try? String(data: JSONEncoder().encode(dict), encoding: .utf8)) ?? "{}"
                         } else {
                             var flat: [String: String] = [:]
-                            if let fp = raw.filePath { flat["filePath"] = fp }
-                            if let cmd = raw.command { flat["command"] = cmd }
+                            if let fp = raw.filePath {
+                                flat["filePath"] = fp
+                            }
+                            if let cmd = raw.command {
+                                flat["command"] = cmd
+                            }
                             args = (try? String(data: JSONEncoder().encode(flat), encoding: .utf8)) ?? "{}"
                         }
                         calls.append(ToolCall(
@@ -183,7 +187,9 @@ public enum ToolCallParser {
 
     public static func containsToolDescription(text: String, tools: [ToolDefinition]) -> Bool {
         let hasToolCallMarkup = containsToolMarkup(text)
-        if hasToolCallMarkup { return false }
+        if hasToolCallMarkup {
+            return false
+        }
 
         let lower = text.lowercased()
         for tool in tools where lower.contains(tool.name.lowercased()) {

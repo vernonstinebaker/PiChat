@@ -105,8 +105,12 @@ public struct MCPServer: Identifiable, Codable, Sendable {
         case .stdio:
             let cmd = command ?? ""
             let args = arguments.joined(separator: " ")
-            if cmd.isEmpty { return args }
-            if args.isEmpty { return cmd }
+            if cmd.isEmpty {
+                return args
+            }
+            if args.isEmpty {
+                return cmd
+            }
             return "\(cmd) \(args)"
         case .httpSSE:
             return url ?? ""

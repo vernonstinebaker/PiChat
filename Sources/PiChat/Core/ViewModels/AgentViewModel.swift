@@ -207,11 +207,15 @@ public final class AgentViewModel {
     private func updateStreamingState(from message: Message) {
         guard message.role == .assistant else { return }
         let newReasoning = message.content.compactMap { block in
-            if case let .thinking(content) = block { return content.thinking }
+            if case let .thinking(content) = block {
+                return content.thinking
+            }
             return nil
         }.joined(separator: "")
         let newResponse = message.content.compactMap { block in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         }.joined(separator: "")
 

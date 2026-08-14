@@ -130,7 +130,9 @@ public struct ShellTool: Tool {
                     result += stdout
                 }
                 if !stderr.isEmpty {
-                    if !result.isEmpty { result += "\n" }
+                    if !result.isEmpty {
+                        result += "\n"
+                    }
                     result += stderr
                 }
                 if result.isEmpty {

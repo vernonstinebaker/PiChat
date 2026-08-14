@@ -113,7 +113,9 @@ extension AppState {
 extension AppState {
     func rebuildAgentViewModel(for session: AgentSession, ifNotStreaming: Bool) {
         guard let existing = sessionService.agentViewModels[session.id] else { return }
-        if ifNotStreaming, existing.isStreaming { return }
+        if ifNotStreaming, existing.isStreaming {
+            return
+        }
 
         let rebuilt = makeAgentViewModel(for: resolvedModelID(for: session), session: session)
         rebuilt.restoreSession(id: session.id, messages: existing.messages)
