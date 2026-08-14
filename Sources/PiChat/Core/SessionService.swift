@@ -54,7 +54,9 @@ public final class SessionService {
 
     public func rebuildViewModel(for session: AgentSession, ifNotStreaming: Bool) {
         guard let existing = agentViewModels[session.id] else { return }
-        if ifNotStreaming, existing.isStreaming { return }
+        if ifNotStreaming, existing.isStreaming {
+            return
+        }
 
         let rebuilt = makeViewModel?(session) ?? makeFallbackViewModel(for: session)
         rebuilt.restoreSession(id: session.id, messages: existing.messages)

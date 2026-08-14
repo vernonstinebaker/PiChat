@@ -139,7 +139,11 @@ private struct TimelinePromptView: View {
 
     private var promptText: String {
         prompt.content.compactMap {
-            if case let .text(content) = $0 { content.text } else { nil }
+            if case let .text(content) = $0 {
+                content.text
+            } else {
+                nil
+            }
         }.joined()
     }
 }

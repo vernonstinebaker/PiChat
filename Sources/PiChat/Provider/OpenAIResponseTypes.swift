@@ -69,16 +69,22 @@ struct OpenAIMessage: Encodable {
         toolCallID = message.toolCallID
 
         let toolCallBlocks = message.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(tc) = block, isValidToolCall(tc) { return tc }
+            if case let .toolCall(tc) = block, isValidToolCall(tc) {
+                return tc
+            }
             return nil
         }
 
         let textParts = message.content.compactMap { block -> String? in
-            if case let .text(t) = block, t.textSignature != activityStreamOnlyTextSignature { return t.text }
+            if case let .text(t) = block, t.textSignature != activityStreamOnlyTextSignature {
+                return t.text
+            }
             return nil
         }
         let hasImage = message.content.contains(where: {
-            if case .image = $0 { return true }
+            if case .image = $0 {
+                return true
+            }
             return false
         })
         let visionDisabled = !modelID.isEmpty && visionDisabledModels.contains(modelID)

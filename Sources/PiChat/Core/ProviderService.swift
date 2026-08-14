@@ -20,8 +20,12 @@ public final class ProviderService {
     // MARK: - Auth
 
     public func authToken(for providerID: String) -> String? {
-        if let token = cachedAuthTokens[providerID] { return token }
-        if missingAuthTokens.contains(providerID) { return nil }
+        if let token = cachedAuthTokens[providerID] {
+            return token
+        }
+        if missingAuthTokens.contains(providerID) {
+            return nil
+        }
 
         guard let token = credentialStore.authToken(for: providerID), !token.isEmpty else {
             missingAuthTokens.insert(providerID)

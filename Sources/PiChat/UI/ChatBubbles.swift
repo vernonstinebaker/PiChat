@@ -304,7 +304,9 @@ struct ModelPickerView: View {
 
     /// Order-preserving filter for local models. Sorts only when searching.
     private func filteredLocalModels(from models: [String]) -> [String] {
-        if searchText.isEmpty { return models }
+        if searchText.isEmpty {
+            return models
+        }
         return models
             .filter { $0.localizedCaseInsensitiveContains(searchText) }
             .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
@@ -317,7 +319,9 @@ struct ModelPickerView: View {
     }
 
     private func filteredRemoteGroups() -> [ProviderModelGroup] {
-        if searchText.isEmpty { return remoteGroups }
+        if searchText.isEmpty {
+            return remoteGroups
+        }
         return remoteGroups.compactMap { group in
             let filtered = group.models.filter { $0.localizedCaseInsensitiveContains(searchText) }
                 .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }

@@ -33,6 +33,7 @@ public final class OpenAIProvider: Provider {
 
     private let session: URLSession
     private let timeoutInterval: TimeInterval
+    private let retryPolicy: RetryPolicy
 
     private struct ChunkStreamState {
         var finishReason: String?
@@ -50,13 +51,15 @@ public final class OpenAIProvider: Provider {
         headers: [String: String] = [:],
         timeoutIntervalForRequest: TimeInterval? = nil,
         timeoutIntervalForResource: TimeInterval = 300,
-        sessionConfiguration: URLSessionConfiguration? = nil
+        sessionConfiguration: URLSessionConfiguration? = nil,
+        retryPolicy: RetryPolicy = .standard
     ) {
         self.name = name
         self.modelID = modelID
         self.baseURL = baseURL
         self.authToken = authToken
         self.headers = headers
+        self.retryPolicy = retryPolicy
         let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         timeoutInterval = resolvedTimeout
         let config = sessionConfiguration ?? {
@@ -85,18 +88,6 @@ public final class OpenAIProvider: Provider {
                     )
                     let (bytes, http) = try await establishConnection(request: request)
 
-                    guard (200 ... 299).contains(http.statusCode) else {
-                        var body = ""
-                        for try await line in bytes.lines {
-                            body += line
-                        }
-                        continuation.finish(throwing: ProviderError.httpError(
-                            statusCode: http.statusCode,
-                            message: body
-                        ))
-                        return
-                    }
-
                     var toolAccumulator = ToolCallAccumulator()
                     var streamState = ChunkStreamState()
                     var resolvedToolCalls: [AccumulatedToolCall]?
@@ -107,7 +98,9 @@ public final class OpenAIProvider: Provider {
                     var sseBuffer = ""
 
                     outerLoop: for try await byte in bytes {
-                        if Task.isCancelled { break }
+                        if Task.isCancelled {
+                            break
+                        }
 
                         if byte == UInt8(ascii: "\n") {
                             if let line = String(bytes: byteBuffer, encoding: .utf8) {
@@ -256,11 +249,11 @@ public final class OpenAIProvider: Provider {
 
     // MARK: - Request building
 
-    /// Establish a streaming connection, retrying once on
-    /// `URLError.networkConnectionLost` (commonly seen when proxies close
-    /// idle SSE connections or the server restarts mid-handshake).
-    /// Only the initial connection is retried — once bytes start flowing,
-    /// partial responses are surfaced to the caller.
+    /// Establish a streaming connection with transient-failure retry:
+    /// retryable HTTP statuses (429/5xx), `Retry-After` hints, and connection
+    /// errors (lost/timeout/refused) are retried with exponential backoff.
+    /// Only connection establishment is retried — once bytes start flowing,
+    /// partial responses are surfaced to the caller for agent-level resume.
     private func establishConnection(request: URLRequest) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
         var attempt = 0
         while true {
@@ -270,11 +263,41 @@ public final class OpenAIProvider: Provider {
                 guard let http = response as? HTTPURLResponse else {
                     throw ProviderError.noConnection
                 }
+                guard (200 ... 299).contains(http.statusCode) else {
+                    throw await ProviderError.httpError(
+                        statusCode: http.statusCode,
+                        message: (try? readBody(bytes)) ?? "",
+                        retryAfter: RetryPolicy.parseRetryAfter(
+                            http.value(forHTTPHeaderField: "Retry-After")
+                        )
+                    )
+                }
                 return (bytes, http)
-            } catch let error as URLError where error.code == .networkConnectionLost && attempt == 1 {
-                continue
+            } catch {
+                guard attempt < retryPolicy.maxAttempts, RetryClassifier.isRetryable(error) else {
+                    throw error
+                }
+                let retryAfter: TimeInterval? = if
+                    let providerError = error as? ProviderError,
+                    case let .httpError(_, _, after) = providerError
+                {
+                    after
+                } else {
+                    nil
+                }
+                try await Task.sleep(for: .seconds(
+                    retryPolicy.delay(forAttempt: attempt, retryAfter: retryAfter)
+                ))
             }
         }
+    }
+
+    private func readBody(_ bytes: URLSession.AsyncBytes) async throws -> String {
+        var body = ""
+        for try await line in bytes.lines {
+            body += line
+        }
+        return body
     }
 
     private func buildRequest(

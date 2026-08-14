@@ -39,14 +39,18 @@ Task { @MainActor in
                     }
                 case let .messageUpdate(msg):
                     let text = msg.content.compactMap { block -> String? in
-                        if case let .text(c) = block { return c.text }
+                        if case let .text(c) = block {
+                            return c.text
+                        }
                         return nil
                     }.joined()
                     if !text.isEmpty {
                         print(text, terminator: "")
                     }
                     let thinking = msg.content.compactMap { block -> String? in
-                        if case let .thinking(c) = block { return c.thinking }
+                        if case let .thinking(c) = block {
+                            return c.thinking
+                        }
                         return nil
                     }.joined()
                     if !thinking.isEmpty {
