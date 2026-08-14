@@ -9,7 +9,7 @@
 /// - Tools (`Tool` protocol) implement agent capabilities
 /// - Agent orchestrates the tool-call loop with streaming responses
 /// - Sessions manage conversation state and persistence
-/// - Security provides sandbox, pairing, and credential management
+/// - Credentials are stored via the macOS Keychain
 ///
 /// ## Key Types
 /// - ``OpenAIProvider`` — canonical provider implementation
