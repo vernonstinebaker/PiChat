@@ -238,6 +238,11 @@ public final class AppState {
             selectProviderProfile(fallbackProviderID, for: session)
         }
 
+        // Sessions with an empty selectedProviderID inherited the deleted
+        // profile via app-level selection; their cached view models still
+        // target the dead provider and must be rebuilt onto the fallback.
+        sessionService.rebuildAllViewModelsForToolChange()
+
         providerBaseURL = providerService.currentProviderProfile()?.baseURL ?? providerBaseURL
         saveSettings()
         return true
