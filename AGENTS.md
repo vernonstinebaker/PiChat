@@ -22,7 +22,7 @@ Trust the model — narrow tool surface, no hand-holding validation.
 1. **PiChat framework has zero SwiftUI imports** — pure Foundation + Swift Concurrency
 2. **PiChatApp target** wraps the framework with SwiftUI views; depends on PiChat framework
 3. **`Provider` protocol is the central seam** — never pass concrete providers into views
-4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`; `OpenAICompatibleProvider` is the legacy chat-probe path (still used in integration tests)
+4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`
 5. **Tools** are small, single-purpose functions conforming to `Tool` protocol
 6. **`Agent`** orchestrates the tool-call loop; **`AgentSession`** manages state/persistence
 7. **Test targets depend on PiChat framework** — `import PiChat` in tests
