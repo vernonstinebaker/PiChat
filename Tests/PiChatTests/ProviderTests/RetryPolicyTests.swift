@@ -150,3 +150,23 @@ struct RetryAfterParsingTests {
         #expect(RetryPolicy.parseRetryAfter("soon") == nil)
     }
 }
+
+// MARK: - Model-not-found is permanent even inside 5xx
+
+struct RetryModelNotFoundTests {
+    @Test func `model not found 503 is not retryable`() {
+        let error = ProviderError.httpError(
+            statusCode: 503,
+            message: #"{"error":{"code":"model_not_found","message":"No available channel for model mlx-community/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-4bit under group cachellm (distributor)","type":"AgnesAI_error"}}"#
+        )
+        #expect(!RetryClassifier.isRetryable(error))
+    }
+
+    @Test func `plain 503 remains retryable`() {
+        #expect(RetryClassifier.isRetryable(ProviderError.httpError(statusCode: 503, message: "upstream hiccup")))
+    }
+
+    @Test func `model not found api error is not retryable`() {
+        #expect(!RetryClassifier.isRetryable(ProviderError.apiError("model not found: unknown-model")))
+    }
+}
