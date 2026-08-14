@@ -51,30 +51,68 @@ public struct SessionCompactor: Sendable {
         return compact(messages)
     }
 
+    /// Async variant that derives the summary from an LLM via `summarize`.
+    /// When the summarizer yields nil (provider failure, empty output), the
+    /// placeholder summary is used so compaction still bounds the context.
+    public func compactIfNeeded(
+        _ messages: [Message],
+        summarize: @Sendable ([Message]) async -> String?
+    ) async -> [Message]? {
+        let totalTokens = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        let exceedsTokenThreshold = totalTokens > tokenThreshold
+        let exceedsMessageCount = maxMessages.map { messages.count > $0 } ?? false
+        guard exceedsTokenThreshold || exceedsMessageCount else { return nil }
+
+        var prefixCount = 0
+        if let first = messages.first, first.role == .system {
+            prefixCount = 1
+        }
+        let splitIndex = max(prefixCount, messages.count - preserveRecentCount)
+        let toCompact = Array(messages[prefixCount ..< splitIndex])
+        guard !toCompact.isEmpty else { return nil }
+
+        let summaryText = await summarize(toCompact)
+            ?? "[Earlier conversation summary: \(toCompact.count) messages]"
+        return assemble(
+            messages: messages,
+            prefixCount: prefixCount,
+            summaryText: summaryText,
+            preservedFrom: splitIndex
+        )
+    }
+
     /// Always compacts messages if there are more than `preserveRecentCount`.
     /// Preserves the system prompt and the most recent messages.
     public func compact(_ messages: [Message]) -> [Message] {
-        var result: [Message] = []
-
+        var prefixCount = 0
         if let first = messages.first, first.role == .system {
-            result.append(first)
+            prefixCount = 1
         }
+        let splitIndex = max(prefixCount, messages.count - preserveRecentCount)
+        let toCompactCount = splitIndex - prefixCount
+        let summaryText = "[Earlier conversation summary: \(toCompactCount) messages]"
+        return assemble(
+            messages: messages,
+            prefixCount: prefixCount,
+            summaryText: summaryText,
+            preservedFrom: splitIndex
+        )
+    }
 
-        let splitIndex = max(result.count, messages.count - preserveRecentCount)
-        let toCompact = messages[result.count ..< splitIndex]
-        let toPreserve = messages[splitIndex...]
-
-        if !toCompact.isEmpty {
-            let summaryText = "[Earlier conversation summary: \(toCompact.count) messages]"
-            result.append(
-                Message(
-                    role: .system,
-                    content: [.text(TextContent(text: summaryText))]
-                )
+    private func assemble(
+        messages: [Message],
+        prefixCount: Int,
+        summaryText: String,
+        preservedFrom: Int
+    ) -> [Message] {
+        var result = Array(messages.prefix(prefixCount))
+        result.append(
+            Message(
+                role: .system,
+                content: [.text(TextContent(text: summaryText))]
             )
-        }
-
-        result.append(contentsOf: toPreserve)
+        )
+        result.append(contentsOf: messages[preservedFrom...])
         return result
     }
 }

@@ -168,7 +168,10 @@ public actor Agent {
                 triggerFraction: config.compactionTriggerFraction,
                 fallbackThreshold: config.compactionTokenThreshold
             )
-            if let compacted = compactor.compactIfNeeded(messages) {
+            let summarizer = SessionSummarizer(provider: provider)
+            if let compacted = await compactor.compactIfNeeded(messages, summarize: { slice in
+                await summarizer.summarize(slice)
+            }) {
                 // swiftformat:disable:next redundantSelf
                 agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
                 messages = compacted
