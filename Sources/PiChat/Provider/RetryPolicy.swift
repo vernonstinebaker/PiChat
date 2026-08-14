@@ -19,6 +19,15 @@ public enum RetryClassifier {
         "prompt is too long"
     ]
 
+    /// Message fragments indicating the requested model does not exist on the
+    /// target server. Some gateways report these as 5xx; they are permanent.
+    private static let modelNotFoundFragments = [
+        "model_not_found",
+        "no available channel",
+        "model not found",
+        "does not exist"
+    ]
+
     /// Message fragments indicating a transient condition for otherwise
     /// unclassified errors.
     private static let transientFragments = [
@@ -53,7 +62,7 @@ public enum RetryClassifier {
         case .noConnection:
             return true
         case let .httpError(statusCode, message, _):
-            if isContextOverflow(message) {
+            if isContextOverflow(message) || isModelNotFound(message) {
                 return false
             }
             return retryableHTTPStatuses.contains(statusCode)
@@ -63,7 +72,7 @@ public enum RetryClassifier {
             }
             return hasTransientFragment(inner.localizedDescription)
         case let .apiError(message):
-            if isContextOverflow(message) {
+            if isContextOverflow(message) || isModelNotFound(message) {
                 return false
             }
             return hasTransientFragment(message)
@@ -84,6 +93,11 @@ public enum RetryClassifier {
     private static func isContextOverflow(_ message: String) -> Bool {
         let lowercased = message.lowercased()
         return contextOverflowFragments.contains { lowercased.contains($0) }
+    }
+
+    private static func isModelNotFound(_ message: String) -> Bool {
+        let lowercased = message.lowercased()
+        return modelNotFoundFragments.contains { lowercased.contains($0) }
     }
 
     private static func hasTransientFragment(_ message: String) -> Bool {
