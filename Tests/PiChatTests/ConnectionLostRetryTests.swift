@@ -108,7 +108,7 @@ private struct FailOncePhantom {}
         #expect(receivedText == "recovered", "Should have received the second response")
     }
 
-    @Test func `does not retry on timeout error`() async throws {
+    @Test func `retries on timeout error`() async throws {
         FailOnceURLProtocol.reset()
         FailOnceURLProtocol.failCode = .timedOut
 
@@ -119,7 +119,34 @@ private struct FailOncePhantom {}
             name: "test-provider",
             modelID: "test-model",
             baseURL: baseURL,
-            sessionConfiguration: config
+            sessionConfiguration: config,
+            retryPolicy: RetryPolicy(maxAttempts: 3, baseDelay: 0.01, maxDelay: 0.02)
+        )
+
+        var receivedText = ""
+        for try await event in provider.stream(model: "test-model", messages: [], tools: [], options: StreamOptions()) {
+            if case let .textDelta(text) = event {
+                receivedText += text
+            }
+        }
+
+        #expect(FailOnceURLProtocol.callCount == 2, "Should have retried the timeout")
+        #expect(receivedText == "recovered")
+    }
+
+    @Test func `does not retry on not-connected-to-internet`() async throws {
+        FailOnceURLProtocol.reset()
+        FailOnceURLProtocol.failCode = .notConnectedToInternet
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [FailOnceURLProtocol.self]
+        let baseURL = try #require(URL(string: "http://test.local"))
+        let provider = OpenAIProvider(
+            name: "test-provider",
+            modelID: "test-model",
+            baseURL: baseURL,
+            sessionConfiguration: config,
+            retryPolicy: RetryPolicy(maxAttempts: 3, baseDelay: 0.01, maxDelay: 0.02)
         )
 
         do {
@@ -130,6 +157,6 @@ private struct FailOncePhantom {}
             // expected
         }
 
-        #expect(FailOnceURLProtocol.callCount == 1, "Should not retry on non-connection-lost errors")
+        #expect(FailOnceURLProtocol.callCount == 1, "Should not retry on non-transient network errors")
     }
 }
