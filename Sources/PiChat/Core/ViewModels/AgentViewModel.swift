@@ -20,6 +20,10 @@ public final class AgentViewModel {
         agent.provider.modelID
     }
 
+    public var providerName: String {
+        agent.provider.name
+    }
+
     public var isThinkingModel: Bool {
         ModelFormatConfig.detect(for: modelID).supportsReasoningContent
     }
