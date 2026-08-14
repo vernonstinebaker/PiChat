@@ -359,8 +359,10 @@ struct AgentTests {
         // Should have compacted the early messages into a summary,
         // keeping the most recent ones intact.
         #expect(finalMessages.count < seed.count + 2, "Messages should be compacted")
-        let summaryCount = finalMessages.count(where: { $0.contentText.contains("Earlier conversation summary") })
+        let summaryCount = finalMessages.count(where: { $0.role == .system })
         #expect(summaryCount == 1, "Should contain exactly one summary message")
+        // The summary text now comes from the provider (NoOpProvider answers "Done.")
+        #expect(finalMessages.contains { $0.contentText == "Done." }, "Summary is provider-generated")
     }
 
     @Test func `agent run with messages`() async throws {
