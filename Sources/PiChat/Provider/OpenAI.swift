@@ -86,7 +86,7 @@ public final class OpenAIProvider: Provider {
                         tools: tools,
                         options: options
                     )
-                    let (bytes, http) = try await establishConnection(request: request)
+                    let (bytes, _) = try await establishConnection(request: request)
 
                     var toolAccumulator = ToolCallAccumulator()
                     var streamState = ChunkStreamState()
