@@ -53,6 +53,11 @@ public struct AgentConfig: Sendable {
     /// Accumulates tokens over this interval to reduce UI churn.
     public var streamingBatchInterval: Duration
 
+    /// Retry policy for transient mid-stream provider failures. The agent
+    /// discards the partial assistant message and re-streams with identical
+    /// context — no user-turn replay and no tool re-execution. Nil disables.
+    public var streamRetryPolicy: RetryPolicy?
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -70,7 +75,8 @@ public struct AgentConfig: Sendable {
         compactionTokenThreshold: Int = 32000,
         contextWindow: Int? = nil,
         compactionTriggerFraction: Double = 0.8,
-        streamingBatchInterval: Duration = .milliseconds(16)
+        streamingBatchInterval: Duration = .milliseconds(16),
+        streamRetryPolicy: RetryPolicy? = .standard
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -89,6 +95,7 @@ public struct AgentConfig: Sendable {
         self.contextWindow = contextWindow
         self.compactionTriggerFraction = min(1.0, max(0.0, compactionTriggerFraction))
         self.streamingBatchInterval = streamingBatchInterval
+        self.streamRetryPolicy = streamRetryPolicy
     }
 }
 

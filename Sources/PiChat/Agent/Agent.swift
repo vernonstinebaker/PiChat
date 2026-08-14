@@ -169,9 +169,11 @@ public actor Agent {
                 fallbackThreshold: config.compactionTokenThreshold
             )
             let summarizer = SessionSummarizer(provider: provider)
-            if let compacted = await compactor.compactIfNeeded(messages, summarize: { slice in
-                await summarizer.summarize(slice)
-            }) {
+            if
+                let compacted = await compactor.compactIfNeeded(messages, summarize: { slice in
+                    await summarizer.summarize(slice)
+                })
+            {
                 // swiftformat:disable:next redundantSelf
                 agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
                 messages = compacted
@@ -208,20 +210,6 @@ public actor Agent {
                 continuation.yield(.messageEnd(msg))
             }
 
-            let requestMessages = prepareRequestMessages()
-            let toolDefs = filteredToolDefinitions(for: requestMessages)
-            let stream = provider.stream(
-                model: provider.modelID,
-                messages: requestMessages,
-                tools: toolDefs,
-                options: StreamOptions(
-                    temperature: config.temperature,
-                    maxTokens: config.maxTokens,
-                    thinkingEnabled: format.requiresReasoningContent,
-                    visionDisabledModels: visionDisabledModels
-                )
-            )
-
             var assistantMessage = Message(id: UUID(), role: .assistant, content: [])
             var emittedAssistantStart = false
             var streamToolCalls: [StreamToolCall] = []
@@ -248,107 +236,184 @@ public actor Agent {
                 }
             }
 
-            for try await event in stream {
-                if let abort, abort.isAborted {
-                    agentLog.debug("Agent.run stream exiting: abort signal set")
-                    return
-                }
-                if Task.isCancelled {
-                    agentLog.debug("Agent.run stream exiting: Task.isCancelled")
-                    return
-                }
+            let streamRetryPolicy = config.streamRetryPolicy
+            var streamAttempt = 0
 
-                switch event {
-                case .start:
-                    break
-                case let .textDelta(text):
-                    if !isInverted {
-                        textChunksBeforeThinking += 1
-                    }
-                    appendTextDelta(text, to: &assistantMessage.content)
-                    emitAssistantUpdate()
-                case let .thinkingDelta(thinking):
-                    if !isInverted, textChunksBeforeThinking > 0 {
-                        // Inverted pattern: text accumulated before first thinkingDelta.
-                        // The accumulated text is the reasoning; the thinkingDelta text is the answer.
-                        invertChannels(thinkingText: thinking, in: &assistantMessage.content)
-                        isInverted = true
-                    } else if isInverted {
-                        // Subsequent thinkingDelta in inverted mode → it's more answer text.
-                        appendTextDelta(thinking, to: &assistantMessage.content)
-                    } else {
-                        // Normal case: thinkingDelta arrives before any textDelta.
-                        appendThinkingDelta(thinking, to: &assistantMessage.content)
-                    }
-                    emitAssistantUpdate()
-                case .thinkingEnd:
-                    break
-                case let .toolCallStart(id, name):
-                    streamToolCalls.append(StreamToolCall(id: id, name: name, argumentsJSON: ""))
-                case let .toolCallDelta(delta):
-                    if var last = streamToolCalls.popLast() {
-                        last.argumentsJSON += delta
-                        streamToolCalls.append(last)
-                    }
-                case .toolCallEnd:
-                    break
-                case let .usage(usage):
-                    continuation.yield(.usageUpdate(usage))
-                case let .done(reason):
-                    streamDone = true
-                    if reason == .toolCalls {
-                        // Preserve compatibility-style <think>...</think> reasoning before removing
-                        // any text preamble that should not be sent back on the tool follow-up turn.
-                        normalizeAssistantContent(&assistantMessage.content)
-                        // Some models (e.g. GLM-4.7-Flash) stream a text preamble ("I'll call the
-                        // tool for you…") before emitting the actual tool_calls chunk.  That text
-                        // must not be sent back as request context, but it should remain visible
-                        // in the activity stream.
-                        if let activityMessage = activityOnlyMessage(from: assistantMessage) {
-                            messages.append(activityMessage)
+            // Transient mid-stream failures resume here: the partial assistant
+            // message is discarded (same stable ID, so the UI replaces it) and
+            // the request re-streams with identical context. No user-turn
+            // replay and no tool re-execution occurs on resume.
+            streamLoop: while true {
+                streamAttempt += 1
+                assistantMessage = Message(id: assistantMessageID, role: .assistant, content: [])
+                streamToolCalls = []
+                streamError = nil
+                streamDone = false
+                isInverted = false
+                textChunksBeforeThinking = 0
+                lastEmitTime = nil
+
+                let requestMessages = prepareRequestMessages()
+                let toolDefs = filteredToolDefinitions(for: requestMessages)
+                let stream = provider.stream(
+                    model: provider.modelID,
+                    messages: requestMessages,
+                    tools: toolDefs,
+                    options: StreamOptions(
+                        temperature: config.temperature,
+                        maxTokens: config.maxTokens,
+                        thinkingEnabled: format.requiresReasoningContent,
+                        visionDisabledModels: visionDisabledModels
+                    )
+                )
+
+                do {
+                    for try await event in stream {
+                        if let abort, abort.isAborted {
+                            agentLog.debug("Agent.run stream exiting: abort signal set")
+                            return
+                        }
+                        if Task.isCancelled {
+                            agentLog.debug("Agent.run stream exiting: Task.isCancelled")
+                            return
+                        }
+
+                        switch event {
+                        case .start:
+                            break
+                        case let .textDelta(text):
+                            if !isInverted {
+                                textChunksBeforeThinking += 1
+                            }
+                            appendTextDelta(text, to: &assistantMessage.content)
+                            emitAssistantUpdate()
+                        case let .thinkingDelta(thinking):
+                            if !isInverted, textChunksBeforeThinking > 0 {
+                                // Inverted pattern: text accumulated before first thinkingDelta.
+                                // The accumulated text is the reasoning; the thinkingDelta text is the answer.
+                                invertChannels(thinkingText: thinking, in: &assistantMessage.content)
+                                isInverted = true
+                            } else if isInverted {
+                                // Subsequent thinkingDelta in inverted mode → it's more answer text.
+                                appendTextDelta(thinking, to: &assistantMessage.content)
+                            } else {
+                                // Normal case: thinkingDelta arrives before any textDelta.
+                                appendThinkingDelta(thinking, to: &assistantMessage.content)
+                            }
+                            emitAssistantUpdate()
+                        case .thinkingEnd:
+                            break
+                        case let .toolCallStart(id, name):
+                            streamToolCalls.append(StreamToolCall(id: id, name: name, argumentsJSON: ""))
+                        case let .toolCallDelta(delta):
+                            if var last = streamToolCalls.popLast() {
+                                last.argumentsJSON += delta
+                                streamToolCalls.append(last)
+                            }
+                        case .toolCallEnd:
+                            break
+                        case let .usage(usage):
+                            continuation.yield(.usageUpdate(usage))
+                        case let .done(reason):
+                            streamDone = true
+                            if reason == .toolCalls {
+                                // Preserve compatibility-style <think>...</think> reasoning before removing
+                                // any text preamble that should not be sent back on the tool follow-up turn.
+                                normalizeAssistantContent(&assistantMessage.content)
+                                // Some models (e.g. GLM-4.7-Flash) stream a text preamble ("I'll call the
+                                // tool for you…") before emitting the actual tool_calls chunk.  That text
+                                // must not be sent back as request context, but it should remain visible
+                                // in the activity stream.
+                                if let activityMessage = activityOnlyMessage(from: assistantMessage) {
+                                    messages.append(activityMessage)
+                                    trimMessagesIfNeeded()
+                                    if emittedAssistantStart {
+                                        continuation.yield(.messageEnd(activityMessage))
+                                    } else {
+                                        continuation.yield(.messageStart(activityMessage))
+                                        continuation.yield(.messageEnd(activityMessage))
+                                    }
+
+                                    assistantMessage.content.removeAll {
+                                        if case .text = $0 {
+                                            return true
+                                        }
+                                        return false
+                                    }
+                                    assistantMessage = Message(role: .assistant, content: assistantMessage.content)
+                                    assistantMessageID = assistantMessage.id
+                                    emittedAssistantStart = false
+                                } else {
+                                    assistantMessage.content.removeAll {
+                                        if case .text = $0 {
+                                            return true
+                                        }
+                                        return false
+                                    }
+                                }
+                                appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
+                            } else {
+                                normalizeTextToolCalls(in: &assistantMessage.content)
+                                normalizeAssistantContent(&assistantMessage.content)
+                            }
+                            guard !assistantMessage.content.isEmpty else { break }
+                            messages.append(assistantMessage)
                             trimMessagesIfNeeded()
                             if emittedAssistantStart {
-                                continuation.yield(.messageEnd(activityMessage))
+                                continuation.yield(.messageEnd(assistantMessage))
                             } else {
-                                continuation.yield(.messageStart(activityMessage))
-                                continuation.yield(.messageEnd(activityMessage))
+                                continuation.yield(.messageStart(assistantMessage))
+                                continuation.yield(.messageEnd(assistantMessage))
                             }
-
-                            assistantMessage.content.removeAll {
-                                if case .text = $0 {
-                                    return true
+                        case let .error(error):
+                            if
+                                let streamRetryPolicy,
+                                streamAttempt < streamRetryPolicy.maxAttempts,
+                                RetryClassifier.isRetryable(error)
+                            {
+                                agentLog.info(
+                                    "Transient stream failure (attempt \(streamAttempt)/\(streamRetryPolicy.maxAttempts)); resuming"
+                                )
+                                try await Task.sleep(for: .seconds(
+                                    streamRetryPolicy.delay(forAttempt: streamAttempt)
+                                ))
+                                if let abort, abort.isAborted {
+                                    return
                                 }
-                                return false
-                            }
-                            assistantMessage = Message(role: .assistant, content: assistantMessage.content)
-                            assistantMessageID = assistantMessage.id
-                            emittedAssistantStart = false
-                        } else {
-                            assistantMessage.content.removeAll {
-                                if case .text = $0 {
-                                    return true
+                                if Task.isCancelled {
+                                    return
                                 }
-                                return false
+                                continue streamLoop
                             }
+                            streamError = error
+                            continuation.yield(.error(error.localizedDescription))
                         }
-                        appendToolCallBlocks(streamToolCalls, to: &assistantMessage.content)
-                    } else {
-                        normalizeTextToolCalls(in: &assistantMessage.content)
-                        normalizeAssistantContent(&assistantMessage.content)
                     }
-                    guard !assistantMessage.content.isEmpty else { break }
-                    messages.append(assistantMessage)
-                    trimMessagesIfNeeded()
-                    if emittedAssistantStart {
-                        continuation.yield(.messageEnd(assistantMessage))
-                    } else {
-                        continuation.yield(.messageStart(assistantMessage))
-                        continuation.yield(.messageEnd(assistantMessage))
+
+                } catch {
+                    if
+                        let streamRetryPolicy,
+                        streamAttempt < streamRetryPolicy.maxAttempts,
+                        RetryClassifier.isRetryable(error)
+                    {
+                        agentLog.info(
+                            "Transient stream failure (attempt \(streamAttempt)/\(streamRetryPolicy.maxAttempts)); resuming"
+                        )
+                        try await Task.sleep(for: .seconds(
+                            streamRetryPolicy.delay(forAttempt: streamAttempt)
+                        ))
+                        if let abort, abort.isAborted {
+                            return
+                        }
+                        if Task.isCancelled {
+                            return
+                        }
+                        continue streamLoop
                     }
-                case let .error(error):
-                    streamError = error
-                    continuation.yield(.error(error.localizedDescription))
+                    throw error
                 }
+
+                break streamLoop
             }
 
             if let error = streamError {
