@@ -4,7 +4,7 @@
 >
 > - Plan created: 2026-08-15
 > - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [x] 12 [ ] 13 [ ] 14 [ ] 15 [ ] 16
+> - Progress: [x] 12 [x] 13 [ ] 14 [ ] 15 [ ] 16
 > - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
 >   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
 >   document embeds every design detail needed.**
@@ -188,7 +188,7 @@ called for vetoed signature) and the run still emits `agentEnd` (no thrown error
 
 ---
 
-## Phase 13 — Graceful max-iteration closure `[ ]`
+## Phase 13 — Graceful max-iteration closure `[x]`
 
 **Goal.** When the tool-iteration cap is exhausted, always close the turn with a visible
 synthetic assistant message instead of silently ending.

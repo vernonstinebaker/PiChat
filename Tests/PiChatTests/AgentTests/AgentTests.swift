@@ -742,10 +742,16 @@ struct AgentTests {
             config: AgentConfig(maxToolIterations: 1)
         )
 
-        var finalAssistant: Message?
+        var toolCallAssistant: Message?
         for try await event in agent.run(input: "Please inspect the folder") {
             if case let .messageEnd(message) = event, message.role == .assistant {
-                finalAssistant = message
+                let hasToolCall = message.content.contains { block in
+                    if case .toolCall = block { return true }
+                    return false
+                }
+                if hasToolCall {
+                    toolCallAssistant = message
+                }
             }
         }
 
@@ -754,11 +760,11 @@ struct AgentTests {
         let executedArgument = try #require(executedArguments.first)
         #expect(executedArgument.contains("ls -la"))
 
-        let textBlocks = finalAssistant?.content.compactMap { block -> String? in
+        let textBlocks = toolCallAssistant?.content.compactMap { block -> String? in
             if case let .text(content) = block { return content.text }
             return nil
         } ?? []
-        let toolCallBlocks = finalAssistant?.content.compactMap { block -> ToolCallBlock? in
+        let toolCallBlocks = toolCallAssistant?.content.compactMap { block -> ToolCallBlock? in
             if case let .toolCall(content) = block { return content }
             return nil
         } ?? []
@@ -1044,6 +1050,53 @@ struct AgentTests {
         let executedArguments = await executed.value
         #expect(executedArguments.count == 2, "Executes twice (warn), then vetoes")
         #expect(sawAgentEnd, "Breaker must close the run gracefully, not throw")
+    }
+
+    @Test func `agent closes gracefully when max tool iterations exhausted`() async throws {
+        let provider = MultiTurnToolProvider(maxTurns: 100)
+        let tool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads files")
+        ) { _ in "content" }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [tool]),
+            config: AgentConfig(maxToolIterations: 3)
+        )
+
+        var assistantMessages: [Message] = []
+        var agentEndCount = 0
+        for try await event in agent.run(input: "Keep going") {
+            switch event {
+            case let .messageEnd(message) where message.role == .assistant:
+                assistantMessages.append(message)
+            case .agentEnd:
+                agentEndCount += 1
+            default:
+                break
+            }
+        }
+
+        #expect(
+            assistantMessages.last?.contentText.contains(
+                "Stopped: reached the maximum number of tool-call turns (3)"
+            ) == true,
+            "Cap exhaustion must close with a visible synthetic message"
+        )
+        #expect(agentEndCount == 1)
+    }
+
+    @Test func `agent normal reply has no cap closure message`() async throws {
+        let provider = MockProvider(name: "mock", modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        var assistantMessages: [Message] = []
+        for try await event in agent.run(input: "Hello") {
+            if case let .messageEnd(message) = event, message.role == .assistant {
+                assistantMessages.append(message)
+            }
+        }
+        #expect(
+            !assistantMessages.contains { $0.contentText.contains("Stopped: reached the maximum") }
+        )
     }
 
     @Test func `agent sends soft handoff at threshold`() async throws {
