@@ -81,3 +81,37 @@ struct SessionCompactorTests {
         #expect(try #require(result?.count) <= 52)
     }
 }
+
+// MARK: - Token estimator (over-counting by design)
+
+struct TokenEstimatorTests {
+    @Test func `empty string is zero`() {
+        #expect(estimateTokens("") == 0)
+    }
+
+    @Test func `dense no-space text uses char arm`() {
+        let dense = String(repeating: "x", count: 3600)
+        #expect(estimateTokens(dense) >= 1000)
+    }
+
+    @Test func `prose of short words uses word arm`() {
+        let prose = Array(repeating: "a ", count: 100).joined()
+        #expect(estimateTokens(prose) >= 140)
+    }
+
+    @Test func `estimates never below legacy chars-over-four heuristic`() {
+        let samples = [
+            String(repeating: "x", count: 1000),
+            Array(repeating: "word ", count: 200).joined(),
+            String(repeating: "\u{4e2d}\u{6587}", count: 500),
+            "func test() { return 42 }"
+        ]
+        for sample in samples {
+            let legacy = sample.utf8.count / 4
+            #expect(
+                estimateTokens(sample) >= legacy,
+                "under-counting regression for sample of \(sample.utf8.count) bytes"
+            )
+        }
+    }
+}

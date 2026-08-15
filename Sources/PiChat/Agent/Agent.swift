@@ -320,7 +320,7 @@ public actor Agent {
                             continuation.yield(.usageUpdate(usage))
                         case let .servedModel(served):
                             let requestedModelID = provider.modelID
-                            if served.compare(requestedModelID, options: .caseInsensitive) != .orderedSame {
+                            if !isSameModelIdentity(served, requested: requestedModelID) {
                                 agentLog.warning(
                                     "Server served model \(served) but \(requestedModelID) was requested; re-detecting format config"
                                 )

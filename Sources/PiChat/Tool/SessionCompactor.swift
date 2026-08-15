@@ -1,8 +1,17 @@
 import Foundation
 
-/// Basic token estimator: ~4 characters per token (rough heuristic).
+/// Deterministic over-estimating token budget heuristic (~10-15% high so
+/// caps fail safe). The char arm covers dense code and CJK; the word arm
+/// covers prose with many short words.
 public func estimateTokens(_ text: String) -> Int {
-    text.utf8.count / 4
+    if text.isEmpty {
+        return 0
+    }
+    let chars = text.utf8.count
+    let words = text.split(whereSeparator: \.isWhitespace).count
+    let charTokens = Int((Double(chars) / 3.6).rounded(.up))
+    let wordTokens = Int((Double(words) * 1.4).rounded(.up))
+    return max(charTokens, wordTokens)
 }
 
 /// Summarizes a sequence of messages into a compact summary message.
