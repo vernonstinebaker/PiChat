@@ -666,6 +666,7 @@ public actor Agent {
         trimMessagesIfNeeded()
         continuation.yield(.messageStart(closure))
         continuation.yield(.messageEnd(closure))
-        agentLog.warning("Agent.run exhausted maxToolIterations (\(config.maxToolIterations))")
+        // swiftformat:disable:next redundantSelf
+        agentLog.warning("Agent.run exhausted maxToolIterations (\(self.config.maxToolIterations))")
     }
 }
