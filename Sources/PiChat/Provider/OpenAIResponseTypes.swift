@@ -259,6 +259,7 @@ struct OpenAITool: Encodable {
 // MARK: - Streaming Response Types
 
 struct CompletionChunk: Decodable {
+    let model: String?
     let choices: [ChunkChoice]?
     let usage: RawUsage?
 }

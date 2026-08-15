@@ -38,6 +38,7 @@ public final class OpenAIProvider: Provider {
     private struct ChunkStreamState {
         var finishReason: String?
         var usage: RawUsage?
+        var servedModel: String?
         var sawContentDelta = false
         var sawReasoningDelta = false
         var sawToolCallDelta = false
@@ -231,6 +232,9 @@ public final class OpenAIProvider: Provider {
                     case "error": .error
                     default: .stop
                     }
+                    if let served = streamState.servedModel {
+                        continuation.yield(.servedModel(served))
+                    }
                     continuation.yield(.done(finishReason: reason))
                     continuation.finish()
                 } catch {
@@ -398,6 +402,9 @@ public final class OpenAIProvider: Provider {
         }
 
         guard let chunk = try? JSONDecoder().decode(CompletionChunk.self, from: raw) else { return }
+        if let servedModel = chunk.model, !servedModel.isEmpty {
+            streamState.servedModel = servedModel
+        }
         guard let choice = chunk.choices?.first else { return }
 
         let delta = choice.delta
