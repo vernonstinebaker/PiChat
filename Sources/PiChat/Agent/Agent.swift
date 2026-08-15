@@ -654,5 +654,18 @@ public actor Agent {
 
             continuation.yield(.turnEnd(index: turnIndex))
         }
+
+        let closure = Message(
+            role: .assistant,
+            content: [.text(TextContent(text:
+                "Stopped: reached the maximum number of tool-call turns "
+                    + "(\(config.maxToolIterations)) without a final answer."
+            ))]
+        )
+        messages.append(closure)
+        trimMessagesIfNeeded()
+        continuation.yield(.messageStart(closure))
+        continuation.yield(.messageEnd(closure))
+        agentLog.warning("Agent.run exhausted maxToolIterations (\(config.maxToolIterations))")
     }
 }
