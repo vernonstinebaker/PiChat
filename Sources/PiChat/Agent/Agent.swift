@@ -181,7 +181,11 @@ public actor Agent {
         }
         var turnIndex = 0
         let format = ModelFormatConfig.detect(for: provider.modelID)
-        var previousToolCallSignature: [String]?
+        var loopTracker = ToolLoopTracker(
+            warnThreshold: config.loopWarnThreshold,
+            vetoThreshold: config.loopVetoThreshold,
+            breakerVetoStreak: config.loopBreakerVetoStreak
+        )
         var didSendSoftHandoff = false
 
         while turnIndex < config.maxToolIterations {
@@ -441,7 +445,6 @@ public actor Agent {
 
             let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)
             if allToolCalls.isEmpty {
-                previousToolCallSignature = nil
                 let followUp = queue.popFollowUp()
                 if followUp.isEmpty {
                     return
@@ -452,34 +455,17 @@ public actor Agent {
                 continue
             }
 
-            let currentToolCallSignature = allToolCalls.map {
-                "\($0.name)\u{001F}\($0.argumentsJSON)"
-            }
-            if currentToolCallSignature == previousToolCallSignature {
-                let previousResults = recentToolResults(for: allToolCalls)
-                let resultSummary = previousResults.isEmpty
-                    ? ""
-                    : "\n\nPrevious tool result:\n" + previousResults.joined(separator: "\n\n")
-                let duplicateToolCallText = "I already used that tool and did not get new information back. "
-                    + "I will stop here instead of repeating the same tool call."
-                    + resultSummary
-                let duplicateToolCallMessage = Message(
-                    role: .assistant,
-                    content: [
-                        .text(TextContent(
-                            text: duplicateToolCallText
-                        ))
-                    ]
-                )
-                messages.append(duplicateToolCallMessage)
-                continuation.yield(.messageStart(duplicateToolCallMessage))
-                continuation.yield(.messageEnd(duplicateToolCallMessage))
+            guard
+                let allowedCalls = applyLoopDetection(
+                    allToolCalls: allToolCalls,
+                    tracker: &loopTracker,
+                    continuation: continuation
+                ) else
+            {
                 return
             }
-            previousToolCallSignature = currentToolCallSignature
-
             let scheduler = ToolScheduler()
-            let batches = scheduler.planBatches(allToolCalls)
+            let batches = scheduler.planBatches(allowedCalls)
             let localTools = tools
             let maxConcurrent = config.maxConcurrentTools
             var abortedDuringTools = false
@@ -635,6 +621,9 @@ public actor Agent {
                     }
                     batchIndex = subBatchEnd
                 }
+            }
+            for call in allowedCalls {
+                loopTracker.recordExecuted(call)
             }
             // Emit "Tool execution aborted" for any tools that were skipped
             // because the abort signal fired between batches.

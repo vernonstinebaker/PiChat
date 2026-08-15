@@ -58,6 +58,18 @@ public struct AgentConfig: Sendable {
     /// context — no user-turn replay and no tool re-execution. Nil disables.
     public var streamRetryPolicy: RetryPolicy?
 
+    /// Consecutive-occurrence count at which a repeated identical tool call
+    /// earns a one-shot steering message. Values <= 1 disable the warn stage.
+    public var loopWarnThreshold: Int
+
+    /// Consecutive-occurrence count at which a repeated identical tool call is
+    /// refused (vetoed) with an explanatory tool result. Values <= 1 disable
+    /// the veto stage.
+    public var loopVetoThreshold: Int
+
+    /// Consecutive vetoes of the same signature before the run ends gracefully.
+    public var loopBreakerVetoStreak: Int
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -76,7 +88,10 @@ public struct AgentConfig: Sendable {
         contextWindow: Int? = nil,
         compactionTriggerFraction: Double = 0.8,
         streamingBatchInterval: Duration = .milliseconds(16),
-        streamRetryPolicy: RetryPolicy? = .standard
+        streamRetryPolicy: RetryPolicy? = .standard,
+        loopWarnThreshold: Int = 2,
+        loopVetoThreshold: Int = 3,
+        loopBreakerVetoStreak: Int = 2
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -96,6 +111,9 @@ public struct AgentConfig: Sendable {
         self.compactionTriggerFraction = min(1.0, max(0.0, compactionTriggerFraction))
         self.streamingBatchInterval = streamingBatchInterval
         self.streamRetryPolicy = streamRetryPolicy
+        self.loopWarnThreshold = loopWarnThreshold
+        self.loopVetoThreshold = loopVetoThreshold
+        self.loopBreakerVetoStreak = loopBreakerVetoStreak
     }
 }
 

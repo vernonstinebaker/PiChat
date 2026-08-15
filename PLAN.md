@@ -4,7 +4,7 @@
 >
 > - Plan created: 2026-08-15
 > - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [ ] 12 [ ] 13 [ ] 14 [ ] 15 [ ] 16
+> - Progress: [x] 12 [ ] 13 [ ] 14 [ ] 15 [ ] 16
 > - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
 >   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
 >   document embeds every design detail needed.**
@@ -63,7 +63,7 @@ against PiChat's minimalism.
 
 ---
 
-## Phase 12 — Graduated loop detection (flagship) `[ ]`
+## Phase 12 — Graduated loop detection (flagship) `[x]`
 
 **Goal.** Replace the hard-stop duplicate-tool-call guard with a graduated
 warn → veto → breaker tracker, so a local model that re-emits the same call gets
