@@ -1,6 +1,95 @@
 import Foundation
 
 extension Agent {
+    /// Applies graduated loop detection to a turn's tool calls: warn-level
+    /// repeats inject a one-shot steering message; veto-level repeats are
+    /// refused with an explanatory tool result; a tripped breaker closes the
+    /// run gracefully. Returns the calls still allowed to execute, or nil
+    /// when the breaker ended the run.
+    func applyLoopDetection(
+        allToolCalls: [ToolCall],
+        tracker: inout ToolLoopTracker,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) -> [ToolCall]? {
+        let observations = tracker.observe(calls: allToolCalls)
+
+        for observation in observations where observation.level == .warn {
+            guard tracker.shouldEmitWarning(key: observation.warningKey, count: observation.count) else {
+                continue
+            }
+            let steeringText = "Note: The tool \"\(observation.tool)\" has now been called "
+                + "\(observation.count) times with identical arguments and returned the same information. "
+                + "Do not repeat it again. Use a different tool, different arguments, or reply "
+                + "with what you already have."
+            queue.pushSteering(Message(
+                role: .user,
+                content: [.text(TextContent(text: steeringText))]
+            ))
+            agentLog.warning(
+                "Repeated tool call \(observation.tool) x\(observation.count); steering injected"
+            )
+        }
+
+        let vetoedKeys = Set(
+            observations
+                .filter { $0.level == .veto }
+                .map(\.warningKey)
+        )
+        let allowedCalls = allToolCalls.filter { !vetoedKeys.contains(ToolLoopTracker.warningKey(for: $0)) }
+        let vetoedCalls = allToolCalls.filter { vetoedKeys.contains(ToolLoopTracker.warningKey(for: $0)) }
+
+        var trippedBreaker = false
+        for call in vetoedCalls {
+            let repeatCount = observations
+                .first { $0.warningKey == ToolLoopTracker.warningKey(for: call) }?
+                .count ?? 0
+            let refusalReason = "this exact call was already made \(repeatCount) times"
+            let refusedText = "Error: Tool call refused — \(refusalReason). Change approach: "
+                + "use a different tool, different arguments, or produce your final answer."
+            let refusedMessage = Message(
+                role: .tool,
+                content: [.text(TextContent(text: refusedText))],
+                toolCallID: call.id,
+                toolName: call.name
+            )
+            messages.append(refusedMessage)
+            continuation.yield(.toolExecutionEnd(
+                toolCallID: call.id,
+                toolName: call.name,
+                result: .failure(ToolError.executionFailed(
+                    ToolApprovalDenialError(reason: refusalReason)
+                ))
+            ))
+            continuation.yield(.messageStart(refusedMessage))
+            continuation.yield(.messageEnd(refusedMessage))
+
+            if tracker.recordVetoed(call) != nil {
+                trippedBreaker = true
+            }
+        }
+
+        if trippedBreaker {
+            let previousResults = recentToolResults(for: allToolCalls)
+            let resultSummary = previousResults.isEmpty
+                ? ""
+                : "\n\nPrevious tool result:\n" + previousResults.joined(separator: "\n\n")
+            let breakerText = "I already used that tool and did not get new information back. "
+                + "I will stop here instead of repeating the same tool call."
+                + resultSummary
+            let breakerMessage = Message(
+                role: .assistant,
+                content: [.text(TextContent(text: breakerText))]
+            )
+            messages.append(breakerMessage)
+            continuation.yield(.messageStart(breakerMessage))
+            continuation.yield(.messageEnd(breakerMessage))
+            agentLog.warning("Loop breaker tripped; ending run gracefully")
+            return nil
+        }
+
+        return allowedCalls
+    }
+
     func checkSoftHandoff(
         turnIndex: Int,
         didSendSoftHandoff: Bool

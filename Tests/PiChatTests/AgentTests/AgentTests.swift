@@ -988,16 +988,62 @@ struct AgentTests {
         )
 
         var assistantMessages: [Message] = []
+        var steeringMessages: [Message] = []
+        var refusedToolResults: [Message] = []
         for try await event in agent.run(input: "Read Package.swift") {
-            if case let .messageEnd(message) = event, message.role == .assistant {
+            switch event {
+            case let .messageEnd(message) where message.role == .assistant:
                 assistantMessages.append(message)
+            case let .messageEnd(message) where message.role == .user:
+                steeringMessages.append(message)
+            case let .messageEnd(message) where message.role == .tool:
+                refusedToolResults.append(message)
+            default:
+                break
             }
         }
 
         let executedArguments = await executed.value
-        #expect(executedArguments.count == 1)
+        // Graduated semantics: occurrence 1 executes, occurrence 2 warns and executes,
+        // occurrence 3 is vetoed, occurrence 4 is vetoed again and trips the breaker.
+        #expect(executedArguments.count == 2)
+        #expect(
+            steeringMessages.contains { $0.contentText.contains("identical arguments") },
+            "Warn steering message must be injected"
+        )
+        #expect(
+            refusedToolResults.contains { $0.contentText.contains("refused") },
+            "Vetoed calls must receive a refused tool result"
+        )
         #expect(assistantMessages.last?.contentText.contains("stop here instead of repeating") == true)
         #expect(assistantMessages.last?.contentText.contains("Package name: PiChat") == true)
+    }
+
+    @Test func `vetoed tool call never executes and run ends gracefully`() async throws {
+        let provider = DuplicateToolLoopProvider()
+        let executed = Locked<[String]>([])
+        let readTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads files")
+        ) { call in
+            await executed.withLock { $0.append(call.argumentsJSON) }
+            return "ok"
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool]),
+            config: AgentConfig(maxToolIterations: 10)
+        )
+
+        var sawAgentEnd = false
+        for try await event in agent.run(input: "Read Package.swift") {
+            if case .agentEnd = event {
+                sawAgentEnd = true
+            }
+        }
+
+        let executedArguments = await executed.value
+        #expect(executedArguments.count == 2, "Executes twice (warn), then vetoes")
+        #expect(sawAgentEnd, "Breaker must close the run gracefully, not throw")
     }
 
     @Test func `agent sends soft handoff at threshold`() async throws {
