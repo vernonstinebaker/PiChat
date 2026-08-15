@@ -4,7 +4,7 @@
 >
 > - Plan created: 2026-08-15
 > - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [x] 12 [x] 13 [x] 14 [ ] 15 [ ] 16
+> - Progress: [x] 12 [x] 13 [x] 14 [x] 15 [ ] 16
 > - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
 >   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
 >   document embeds every design detail needed.**
@@ -280,7 +280,7 @@ bit the user as the "Agnes" 503 `model_not_found` incident.)
 
 ---
 
-## Phase 15 — Error-signature tool-output truncation `[ ]`
+## Phase 15 — Error-signature tool-output truncation `[x]`
 
 **Goal.** When a tool result must be truncated, keep the first error-marker line visible
 ("error signature") so failing logs / stack traces remain diagnosable for the model.
