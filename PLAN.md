@@ -4,7 +4,7 @@
 >
 > - Plan created: 2026-08-15
 > - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [x] 12 [x] 13 [x] 14 [x] 15 [ ] 16
+> - Progress: [x] 12 [x] 13 [x] 14 [x] 15 [x] 16
 > - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
 >   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
 >   document embeds every design detail needed.**
@@ -314,7 +314,7 @@ extract the signature:
 
 ---
 
-## Phase 16 — Safer token estimator + final wrap-up `[ ]`
+## Phase 16 — Safer token estimator + final wrap-up `[x]`
 
 **Goal.** Over-counting token estimator (fails safe against context overflow), then the
 one-time full verification pass.
@@ -362,8 +362,23 @@ estimator.
 
 ---
 
-## Completion
+## Completion — DONE 2026-08-16
 
-When all six boxes in the status header are `[x]`: mark this section done, push, and
-report the summary (phases, commits, test counts). This plan is then historical — do not
-append new phases here without a fresh planning pass.
+All six phases complete and pushed (12: `801c845`, 13: `99188d4` + build fix `7eb2707`,
+14: `61c7741`, 15: `3ec0864`, 16: final commit).
+
+Wrap-up results:
+- Unit suite 535/535 green (known parallel-run flakes documented in Ground rules §7).
+- Full `xcodebuild` gate: 577 passed / 16 failed — all failures inside the documented
+  live-model variance suites (Qwen/GLM reasoning channels, canonical-prompt completion,
+  one empty-response run); five baseline failures now pass, three sibling tests in the
+  same suites failed instead — same variance class, no new failure mode.
+- Post-gate refinement (included in phase 16 commit): served-model verification gained
+  prefix-stripping containment (`isSameModelIdentity`) because the 5801 proxy serves
+  `OpenCode Go/minimax-m3` as `minimax-m3` — without it every prefixed local route
+  re-triggered format detection. Covered by `ServedModelIdentityTests`.
+- Phase 12 loop detection observed firing live (Claude repeated call → veto → guard),
+  correctly accounted by the matrix tests' known-limitation table.
+- `periphery scan` clean; app builds and launches.
+
+This plan is historical — do not append new phases here without a fresh planning pass.

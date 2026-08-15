@@ -1,5 +1,18 @@
 import Foundation
 
+/// Served-vs-requested model identity check. Proxies routinely strip or add
+/// provider prefixes (`OpenCode Go/minimax-m3` served as `minimax-m3`), so
+/// either string containing the other counts as the same model; only a
+/// genuinely different model identity re-triggers format detection.
+func isSameModelIdentity(_ served: String, requested: String) -> Bool {
+    let servedLower = served.lowercased()
+    let requestedLower = requested.lowercased()
+    if servedLower == requestedLower {
+        return true
+    }
+    return servedLower.contains(requestedLower) || requestedLower.contains(servedLower)
+}
+
 extension Agent {
     /// Applies graduated loop detection to a turn's tool calls: warn-level
     /// repeats inject a one-shot steering message; veto-level repeats are

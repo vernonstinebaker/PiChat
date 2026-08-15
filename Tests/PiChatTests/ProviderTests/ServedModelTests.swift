@@ -155,3 +155,23 @@ struct ServedModelAgentTests {
         #expect(servedFormat.requiresReasoningContent != requestedFormat.requiresReasoningContent)
     }
 }
+
+
+// MARK: - Proxy prefix stripping must not trigger re-detection
+
+struct ServedModelIdentityTests {
+    @Test func `prefix stripped served model is same identity`() {
+        #expect(isSameModelIdentity("minimax-m3", requested: "OpenCode Go/minimax-m3"))
+        #expect(isSameModelIdentity("minimax-m3", requested: "Openrouter/minimax/minimax-m3"))
+        #expect(isSameModelIdentity("GLM-4.7-Flash-MLX-6bit", requested: "lmstudio-community/GLM-4.7-Flash-MLX-6bit"))
+    }
+
+    @Test func `different model is different identity`() {
+        #expect(!isSameModelIdentity("z.AI/glm-4.7-flash", requested: "gemma-3-12b"))
+        #expect(!isSameModelIdentity("minimax-m3", requested: "minimax-m2"))
+    }
+
+    @Test func `case insensitive equality is same identity`() {
+        #expect(isSameModelIdentity("MiniMax-M3", requested: "minimax-m3"))
+    }
+}

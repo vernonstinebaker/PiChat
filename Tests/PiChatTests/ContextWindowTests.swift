@@ -35,8 +35,8 @@ struct ModelFormatConfigContextWindowTests {
 
 struct SessionCompactorContextWindowTests {
     private func makeMessages(tokenCount: Int, role: MessageRole = .user) -> [Message] {
-        // ~4 chars per token heuristic; produce messages that sum to tokenCount tokens
-        let text = String(repeating: "x", count: tokenCount * 4)
+        // chars arm of estimateTokens dominates for dense text: chars / 3.6
+        let text = String(repeating: "x", count: Int(Double(tokenCount) * 3.6))
         return [Message(role: role, content: [.text(TextContent(text: text))])]
     }
 
