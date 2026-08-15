@@ -4,7 +4,7 @@
 >
 > - Plan created: 2026-08-15
 > - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [x] 12 [x] 13 [ ] 14 [ ] 15 [ ] 16
+> - Progress: [x] 12 [x] 13 [x] 14 [ ] 15 [ ] 16
 > - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
 >   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
 >   document embeds every design detail needed.**
@@ -232,7 +232,7 @@ calls) with `AgentConfig(maxToolIterations: 3)`:
 
 ---
 
-## Phase 14 — Served-model verification `[ ]`
+## Phase 14 — Served-model verification `[x]`
 
 **Goal.** Detect when the server actually served a different model than requested
 (proxy re-routes, hot-swaps) — re-run format detection and log a loud warning instead of

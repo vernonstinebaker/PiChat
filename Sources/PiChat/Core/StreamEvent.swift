@@ -19,6 +19,7 @@ public enum StreamEvent: Sendable {
     case toolCallEnd
     case usage(ChatUsage)
     case done(finishReason: FinishReason)
+    case servedModel(String)
     case error(Error)
 }
 
@@ -43,6 +44,8 @@ extension StreamEvent: CustomStringConvertible {
             "usage(\(u.totalTokens) tokens)"
         case let .done(reason):
             "done(\(reason.rawValue))"
+        case let .servedModel(model):
+            "servedModel(\"\(model)\")"
         case let .error(e):
             "error(\(e.localizedDescription))"
         }

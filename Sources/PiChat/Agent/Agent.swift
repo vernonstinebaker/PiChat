@@ -180,7 +180,7 @@ public actor Agent {
             }
         }
         var turnIndex = 0
-        let format = ModelFormatConfig.detect(for: provider.modelID)
+        var format = ModelFormatConfig.detect(for: provider.modelID)
         var loopTracker = ToolLoopTracker(
             warnThreshold: config.loopWarnThreshold,
             vetoThreshold: config.loopVetoThreshold,
@@ -318,6 +318,14 @@ public actor Agent {
                             break
                         case let .usage(usage):
                             continuation.yield(.usageUpdate(usage))
+                        case let .servedModel(served):
+                            let requestedModelID = provider.modelID
+                            if served.compare(requestedModelID, options: .caseInsensitive) != .orderedSame {
+                                agentLog.warning(
+                                    "Server served model \(served) but \(requestedModelID) was requested; re-detecting format config"
+                                )
+                                format = ModelFormatConfig.detect(for: served)
+                            }
                         case let .done(reason):
                             streamDone = true
                             if reason == .toolCalls {
