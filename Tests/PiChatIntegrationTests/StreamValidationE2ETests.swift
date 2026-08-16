@@ -72,7 +72,7 @@ struct StreamValidationE2ETests {
     @Test
     func `qwen produces content response`() async throws {
         let (content, reasoning) = try await streamModel(
-            "mlx-community/Qwen3.6-27B-8bit",
+            "mlx-community/Qwen3.8-27B-4bit",
             prompt: "Say hello in one short sentence."
         )
         print("Qwen: reasoning=\(reasoning.count) content=\(content.count)")
@@ -84,7 +84,7 @@ struct StreamValidationE2ETests {
         let models = [
             "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
             "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
-            "mlx-community/Qwen3.6-27B-8bit"
+            "mlx-community/Qwen3.8-27B-4bit"
         ]
         for model in models {
             let (content, reasoning) = try await streamModel(model, prompt: "Hi", thinkingEnabled: true)

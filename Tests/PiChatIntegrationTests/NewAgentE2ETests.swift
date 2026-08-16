@@ -406,7 +406,7 @@ struct CanonicalPromptE2ETests {
 
     @Test func `canonical prompt qwen 36 local`() async throws {
         try await withLiveServerLock {
-            let modelID = "mlx-community/Qwen3.6-27B-8bit"
+            let modelID = "mlx-community/Qwen3.8-27B-4bit"
             let (tools, content) = try await runCanonical(modelID: modelID)
             print("[\(modelID)] tools executed: \(tools)")
             print("[\(modelID)] final response: \(content.prefix(300))")

@@ -5,7 +5,7 @@ import Testing
 private let localModels = [
     "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
     "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
-    "mlx-community/Qwen3.6-27B-8bit"
+    "mlx-community/Qwen3.8-27B-4bit"
 ]
 
 struct PiChatE2ETests {
@@ -118,7 +118,7 @@ struct PiChatE2ETests {
     @Test
     func `qwen native tool calling`() async throws {
         try await withLiveServerLock {
-            let model = "mlx-community/Qwen3.6-27B-8bit"
+            let model = "mlx-community/Qwen3.8-27B-4bit"
             let provider = try liveOpenAIProvider(modelID: model, endpointKind: .local)
 
             let registry = ToolRegistry(tools: [ShellTool()])

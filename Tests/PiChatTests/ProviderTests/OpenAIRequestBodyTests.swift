@@ -20,7 +20,7 @@ struct OpenAIRequestBodyTests {
     @Test
     func `request body forces reasoning for required reasoning model`() throws {
         let body = OpenAIRequestBody(
-            model: "mlx-community/Qwen3.6-27B-8bit",
+            model: "mlx-community/Qwen3.8-27B-4bit",
             messages: [Message(role: .user, content: [.text(TextContent(text: "Hi"))])],
             tools: [],
             options: StreamOptions(thinkingEnabled: false),

@@ -117,7 +117,7 @@ func liveEndpointKind(for modelID: String) -> LiveTestEndpointKind {
     }
 
     let localProxyPrefixes: [String] = [
-        "lmstudio-community/", "mlx-community/", "prism-ml/",
+        "AtomicChat/", "lmstudio-community/", "mlx-community/", "prism-ml/",
         "Openrouter/", "infini-ai/", "z.AI/",
         "OpenCode Go/", "Nvidia/", "Xiaomi MiMo/"
     ]

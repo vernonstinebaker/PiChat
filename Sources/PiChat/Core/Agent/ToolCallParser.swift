@@ -33,43 +33,252 @@ public enum ToolCallParser {
             var searchText = text[...]
 
             while let start = searchText.range(of: pattern) {
-                guard let end = searchText[start.upperBound...].range(of: endPattern) else { break }
-                let jsonStr = String(searchText[start.upperBound ..< end.lowerBound])
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-
-                if let data = jsonStr.data(using: .utf8) {
-                    struct RawCall: Decodable {
-                        let name: String
-                        let arguments: [String: JSONValue]?
-                        let filePath: String?
-                        let command: String?
-                    }
-                    if let raw = try? JSONDecoder().decode(RawCall.self, from: data) {
-                        let args: String
-                        if let dict = raw.arguments {
-                            args = (try? String(data: JSONEncoder().encode(dict), encoding: .utf8)) ?? "{}"
-                        } else {
-                            var flat: [String: String] = [:]
-                            if let fp = raw.filePath {
-                                flat["filePath"] = fp
-                            }
-                            if let cmd = raw.command {
-                                flat["command"] = cmd
-                            }
-                            args = (try? String(data: JSONEncoder().encode(flat), encoding: .utf8)) ?? "{}"
-                        }
-                        calls.append(ToolCall(
-                            id: "call_\(UUID().uuidString.prefix(8))",
-                            name: raw.name,
-                            argumentsJSON: args
-                        ))
-                    }
+                // A missing closing tag (verified on the GLM-4.7 local route,
+                // finish_reason=stop) is treated as closing at end of stream.
+                let body: String
+                if let end = searchText[start.upperBound...].range(of: endPattern) {
+                    body = String(searchText[start.upperBound ..< end.lowerBound])
+                    searchText = searchText[end.upperBound...]
+                } else {
+                    body = String(searchText[start.upperBound...])
+                    searchText = searchText[searchText.endIndex...]
                 }
-                searchText = searchText[end.upperBound...]
+                let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+
+                if let call = parseJSONBodyCall(trimmedBody) {
+                    calls.append(call)
+                } else if pattern != "<tool>", let call = parseBareNameCall(trimmedBody) {
+                    calls.append(call)
+                } else if pattern != "<tool>", let call = parseFunctionNameCall(trimmedBody) {
+                    calls.append(call)
+                }
             }
         }
 
+        calls.append(contentsOf: parseGemmaSpecialTokenCalls(from: text))
+        calls.append(contentsOf: parseAtemCalls(from: text))
+
         return calls
+    }
+
+    /// Parses gemma-4's `<|tool_call>call:name{json-ish args}<tool_call|>` —
+    /// the opening token is `<|tool_call>` (no closing bar) and the terminator
+    /// is `<tool_call|`; the body uses `call:name{key:"value"}` syntax.
+    private static func parseGemmaSpecialTokenCalls(from text: String) -> [ToolCall] {
+        var calls: [ToolCall] = []
+        var searchText = text[...]
+        let open = "<|tool_call>"
+        let close = "<tool_call|"
+        while let start = searchText.range(of: open) {
+            let body: String
+            if let end = searchText[start.upperBound...].range(of: close) {
+                body = String(searchText[start.upperBound ..< end.lowerBound])
+                searchText = searchText[end.upperBound...]
+            } else {
+                body = String(searchText[start.upperBound...])
+                searchText = searchText[searchText.endIndex...]
+            }
+            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("call:") else { continue }
+            let callBody = String(trimmed.dropFirst("call:".count))
+            guard let braceOpen = callBody.firstIndex(of: "{") else { continue }
+            let name = String(callBody[..<braceOpen]).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let argsString = String(callBody[braceOpen...])
+            calls.append(makeCall(name: name, arguments: parseLooseJSONPairs(argsString)))
+        }
+        return calls
+    }
+
+    /// Parses Muse-Glimmer's XML-namespaced
+    /// `<atem:invoke name="..."><atem:parameter name="k">v</atem:parameter>`.
+    private static func parseAtemCalls(from text: String) -> [ToolCall] {
+        var calls: [ToolCall] = []
+        var searchText = text[...]
+        let invoke = "<atem:invoke"
+        while let start = searchText.range(of: invoke) {
+            let remainder = searchText[start.upperBound...]
+            guard
+                let nameOpen = remainder.range(of: "name=\""),
+                let nameClose = remainder.range(
+                    of: "\"",
+                    range: nameOpen.upperBound ..< remainder.endIndex
+                ) else { break }
+            let name = String(remainder[nameOpen.upperBound ..< nameClose.lowerBound])
+            guard !name.isEmpty else {
+                searchText = remainder[nameClose.upperBound...]
+                continue
+            }
+
+            var arguments: [String: String] = [:]
+            var rest = remainder[nameClose.upperBound...]
+            while
+                let paramOpen = rest.range(of: "<atem:parameter"),
+                let paramNameOpen = rest.range(of: "name=\"", range: paramOpen.upperBound ..< rest.endIndex),
+                let paramNameClose = rest.range(of: "\"", range: paramNameOpen.upperBound ..< rest.endIndex),
+                let paramTagClose = rest.range(of: ">", range: paramNameClose.upperBound ..< rest.endIndex)
+            {
+                let key = String(rest[paramNameOpen.upperBound ..< paramNameClose.lowerBound])
+                // A stream cut at max_tokens can end inside the closing tag —
+                // treat end of stream as the parameter terminator.
+                let value: String
+                if
+                    let paramClose = rest.range(
+                        of: "</atem:parameter>",
+                        range: paramTagClose.upperBound ..< rest.endIndex
+                    )
+                {
+                    value = String(rest[paramTagClose.upperBound ..< paramClose.lowerBound])
+                    rest = rest[paramClose.upperBound...]
+                } else {
+                    value = String(rest[paramTagClose.upperBound...])
+                    rest = rest[rest.endIndex...]
+                }
+                var cleanedValue = value
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                // Drop a trailing truncated tag fragment (e.g. "</atem" cut at
+                // max_tokens): everything after the last '<' when no '>' follows.
+                if
+                    let lastOpen = cleanedValue.lastIndex(of: "<"),
+                    !cleanedValue[lastOpen...].contains(">")
+                {
+                    cleanedValue = String(cleanedValue[..<lastOpen])
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                if !key.isEmpty, !cleanedValue.isEmpty {
+                    arguments[key] = cleanedValue
+                }
+                if rest.isEmpty {
+                    break
+                }
+            }
+
+            if let invokeClose = rest.range(of: "</atem:invoke>") {
+                rest = rest[invokeClose.upperBound...]
+            }
+            searchText = rest
+            calls.append(makeCall(name: name, arguments: arguments))
+        }
+        return calls
+    }
+
+    /// Extracts `key:"value"` (or `key:value`) pairs from a brace-delimited
+    /// body that may not be strict JSON (gemma quotes arrive as `<|"|>`-free
+    /// but may contain unquoted or trailing characters).
+    private static func parseLooseJSONPairs(_ body: String) -> [String: String] {
+        guard let innerStart = body.firstIndex(of: "{") else { return [:] }
+        var inner = body[innerStart...]
+        if let close = inner.firstIndex(of: "}") {
+            inner = body[innerStart ..< close]
+        }
+        var pairs: [String: String] = [:]
+        for pair in inner.dropFirst().split(separator: ",") {
+            let cleaned = pair.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let colon = cleaned.firstIndex(of: ":") else { continue }
+            let key = cleaned[..<colon]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            let value = cleaned[cleaned.index(after: colon)...]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            if !key.isEmpty {
+                pairs[key] = value
+            }
+        }
+        return pairs
+    }
+
+    private static func makeCall(name: String, arguments: [String: String]) -> ToolCall {
+        let args = (try? String(data: JSONEncoder().encode(arguments), encoding: .utf8)) ?? "{}"
+        return ToolCall(
+            id: "call_\(UUID().uuidString.prefix(8))",
+            name: name,
+            argumentsJSON: args
+        )
+    }
+
+    private static func parseJSONBodyCall(_ body: String) -> ToolCall? {
+        guard let data = body.data(using: .utf8) else { return nil }
+        struct RawCall: Decodable {
+            let name: String
+            let arguments: [String: JSONValue]?
+            let filePath: String?
+            let command: String?
+        }
+        guard let raw = try? JSONDecoder().decode(RawCall.self, from: data) else { return nil }
+        if let dict = raw.arguments {
+            let args = (try? String(data: JSONEncoder().encode(dict), encoding: .utf8)) ?? "{}"
+            return ToolCall(
+                id: "call_\(UUID().uuidString.prefix(8))",
+                name: raw.name,
+                argumentsJSON: args
+            )
+        }
+        var flat: [String: String] = [:]
+        if let fp = raw.filePath {
+            flat["filePath"] = fp
+        }
+        if let cmd = raw.command {
+            flat["command"] = cmd
+        }
+        return makeCall(name: raw.name, arguments: flat)
+    }
+
+    /// Parses `name<arg_key>k</arg_key><arg_value>v</arg_value>` bodies — the
+    /// format several local models emit natively.
+    private static func parseBareNameCall(_ body: String) -> ToolCall? {
+        guard let firstArg = body.range(of: "<arg_key>") else { return nil }
+        let name = body[..<firstArg.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("<") else { return nil }
+
+        var arguments: [String: String] = [:]
+        var rest = body[firstArg.lowerBound...]
+        while
+            let keyOpen = rest.range(of: "<arg_key>"),
+            let keyClose = rest.range(of: "</arg_key>", range: keyOpen.upperBound ..< rest.endIndex),
+            let valueOpen = rest.range(of: "<arg_value>", range: keyClose.upperBound ..< rest.endIndex),
+            let valueClose = rest.range(of: "</arg_value>", range: valueOpen.upperBound ..< rest.endIndex)
+        {
+            let key = rest[keyOpen.upperBound ..< keyClose.lowerBound]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = String(rest[valueOpen.upperBound ..< valueClose.lowerBound])
+            if !key.isEmpty {
+                arguments[key] = value
+            }
+            rest = rest[valueClose.upperBound...]
+        }
+        guard !arguments.isEmpty else { return nil }
+        return makeCall(name: name, arguments: arguments)
+    }
+
+    /// Parses `<function=name><parameter=key>value</parameter>` bodies — the
+    /// Qwen local-route format (frequently without the closing `</tool_call>`).
+    private static func parseFunctionNameCall(_ body: String) -> ToolCall? {
+        guard let fnOpen = body.range(of: "<function=") else { return nil }
+        guard
+            let fnClose = body.range(of: ">", range: fnOpen.upperBound ..< body.endIndex) else { return nil }
+        let name = String(body[fnOpen.upperBound ..< fnClose.lowerBound])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !name.contains("<") else { return nil }
+
+        var arguments: [String: String] = [:]
+        var rest = body[fnClose.upperBound...]
+        while
+            let paramOpen = rest.range(of: "<parameter="),
+            let paramTagClose = rest.range(of: ">", range: paramOpen.upperBound ..< rest.endIndex),
+            let paramClose = rest.range(of: "</parameter>", range: paramTagClose.upperBound ..< rest.endIndex)
+        {
+            let key = rest[paramOpen.upperBound ..< paramTagClose.lowerBound]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let value = rest[paramTagClose.upperBound ..< paramClose.lowerBound]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !key.isEmpty {
+                arguments[key] = value
+            }
+            rest = rest[paramClose.upperBound...]
+        }
+        guard !arguments.isEmpty else { return nil }
+        return makeCall(name: name, arguments: arguments)
     }
 
     public static func stripToolCalls(from text: String) -> String {
@@ -97,6 +306,34 @@ public enum ToolCallParser {
                 // No closing tag - strip from <tool> to end
                 result.removeSubrange(start.lowerBound ..< result.endIndex)
                 break
+            }
+        }
+        // Unclosed <tool_call> at end of stream: the call was parsed, so strip
+        // from the marker to end.
+        while let start = result.range(of: "<tool_call>") {
+            if let end = result.range(of: "</tool_call>", range: start.upperBound ..< result.endIndex) {
+                result.removeSubrange(start.lowerBound ..< end.upperBound)
+            } else {
+                result.removeSubrange(start.lowerBound ..< result.endIndex)
+                break
+            }
+        }
+        // gemma special-token calls and Muse-Glimmer atem calls
+        for (open, close) in [("<|tool_call>", "<tool_call|>"), ("<atem:function_calls>", "</atem:function_calls>")] {
+            while let start = result.range(of: open) {
+                if let end = result.range(of: close, range: start.upperBound ..< result.endIndex) {
+                    result.removeSubrange(start.lowerBound ..< end.upperBound)
+                } else {
+                    result.removeSubrange(start.lowerBound ..< result.endIndex)
+                    break
+                }
+            }
+        }
+        if let start = result.range(of: "<atem:invoke") {
+            if let end = result.range(of: "</atem:invoke>", range: start.upperBound ..< result.endIndex) {
+                result.removeSubrange(start.lowerBound ..< end.upperBound)
+            } else {
+                result.removeSubrange(start.lowerBound ..< result.endIndex)
             }
         }
         return result.trimmingCharacters(in: .whitespacesAndNewlines)

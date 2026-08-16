@@ -25,7 +25,7 @@ struct SystemPromptTests {
 
     @Test @MainActor
     func `think instruction not injected for qwen 3`() {
-        let prompt = renderedPrompt(modelID: "mlx-community/Qwen3.6-27B-8bit")
+        let prompt = renderedPrompt(modelID: "mlx-community/Qwen3.8-27B-4bit")
         #expect(
             !prompt.contains("<think>"),
             "Qwen3 uses native reasoning_content, should not get think instruction"
@@ -68,7 +68,7 @@ struct SystemPromptTests {
         // Confirmed via live curl: Qwen3.x emits reasoning_content chunks followed by
         // content chunks when include_reasoning: true is sent.  Both flags must be true
         // so the thinking bubble is populated and the system prompt hint is suppressed.
-        let format = ModelFormatConfig.detect(for: "mlx-community/Qwen3.6-27B-8bit")
+        let format = ModelFormatConfig.detect(for: "mlx-community/Qwen3.8-27B-4bit")
         #expect(format.supportsReasoningContent, "Qwen3.x emits reasoning_content when include_reasoning is set")
         #expect(
             format.requiresReasoningContent,
