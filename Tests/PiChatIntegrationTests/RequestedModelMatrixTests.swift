@@ -97,7 +97,7 @@ private let requestedKnownReasoningLimitations: [String: String] = [
     "mlx-community/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-4bit":
         "local route emits content only; no reasoning_content channel",
     "mlx-community/Qwen3.6-27B-4bit":
-        "model files missing on server (safetensors shard absent) — restore the model or remove it from the proxy",
+        "local route emits content only; no reasoning_content channel",
     "mlx-community/Qwen3.8-27B-4bit":
         "local route emits no reasoning_content; reasoning arrives as inline <think> tags or plain content"
 ]
@@ -105,8 +105,6 @@ private let requestedKnownReasoningLimitations: [String: String] = [
 private let requestedKnownLocalOutputLimitations: [String: String] = [
     "mlx-community/Muse-Glimmer-30B-4bit":
         "tool-prompt responses are unstable server-side — intermittently empty streams or truncated atem markup",
-    "mlx-community/Qwen3.6-27B-4bit":
-        "model files missing on server (safetensors shard absent) — restore the model or remove it from the proxy",
     "mlx-community/diffusiongemma-26B-A4B-it-4bit":
         "local serving path advertises the model but can complete streams without output",
     "mlx-community/gemma-4-12B-it-8bit":
