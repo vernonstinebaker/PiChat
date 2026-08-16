@@ -202,7 +202,7 @@ final class StreamingMockProvider: Provider {
 
 final class CompatibilityThinkingProvider: Provider {
     let name = "compat"
-    let modelID = "mlx-community/Qwen3.6-27B-8bit"
+    let modelID = "mlx-community/Qwen3.8-27B-4bit"
 
     func stream(
         model: String,

@@ -10,7 +10,7 @@ struct IntegrationTests {
     private let preferredLocalModels = [
         "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
         "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
-        "mlx-community/Qwen3.6-27B-8bit"
+        "mlx-community/Qwen3.8-27B-4bit"
     ]
 
     @Test

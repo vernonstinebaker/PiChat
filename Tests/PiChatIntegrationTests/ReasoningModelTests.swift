@@ -46,7 +46,7 @@ struct ReasoningModelTests {
 
     @Test
     func `qwen returns reasoning in plain text`() async throws {
-        let model = "mlx-community/Qwen3.6-27B-8bit"
+        let model = "mlx-community/Qwen3.8-27B-4bit"
         let (content, reasoning) = try await streamModel(model, prompt: "What is 2+2?")
         print("Qwen: reasoning=\(reasoning.count) content=\(content.count)")
         #expect(content.count > 0, "Qwen returns response")
@@ -57,7 +57,7 @@ struct ReasoningModelTests {
         let localModels = [
             "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit",
             "lmstudio-community/GLM-4.7-Flash-MLX-6bit",
-            "mlx-community/Qwen3.6-27B-8bit"
+            "mlx-community/Qwen3.8-27B-4bit"
         ]
         var sawTransientLiveFailure = false
 

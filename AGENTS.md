@@ -103,13 +103,26 @@ models route through `.local` (`localhost:5801`).
   - GLM-4.x (`z.AI/glm-4.*`) — reasoning_content (inverted) + native tool calls
   - Kimi-K2.6 (`Openrouter/moonshotai/kimi-k2.6`) — no reasoning_content via OpenRouter
   - MiMo-V2.5-Pro (`Xiaomi MiMo/mimo-v2.5-pro`) — reasoning_content + native tool calls
-- **Local models** (MLX / lmstudio-community / prism-ml — all dynamic, fetched from server)
-  - GLM-4.x (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — reasoning_content + native tool calls
-  - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + native tool calls
-  - Qwen3.x (`mlx-community/Qwen3.*`) — reasoning_content + native tool calls
-  - Gemma 4.x (`gemma-4-*`) — local routes do not emit reasoning_content; remote/proxy thinking routes may
-    emit reasoning_content
-   - Gemma 2/3 (`gemma-2-*`, `gemma-3-*`) — no reasoning_content, XML tool calls
+- **Local models** (verified 2026-08-16; all dynamic, fetched from server)
+  - Canonical local test set: `AtomicChat/ornith-9b-MLX-8bit`, all
+    `lmstudio-community/*`, `mlx-community/Muse-Glimmer-30B-4bit`,
+    `mlx-community/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-4bit`,
+    `mlx-community/Qwen3.6-27B-4bit`, `mlx-community/Qwen3.8-27B-4bit`,
+    `mlx-community/gemma-4-12B-it-8bit`, `mlx-community/gemma-4-31b-it-4bit`,
+    `prism-ml/Ternary-Bonsai-8B-mlx-2bit`.  `om0*` voice models are excluded.
+  - GLM-4.7-Flash (`lmstudio-community/GLM-4.7-Flash-MLX-6bit`) — prompt-dependent
+    reasoning_content; tool calls arrive as unclosed `<tool_call>name<arg_key>…`
+    markup in content (parsed client-side), not native tool_calls deltas
+  - Phi-4 (`lmstudio-community/Phi-4-*-MLX-*`) — reasoning_content + tool calls
+  - Qwen3.8 (`mlx-community/Qwen3.8-27B-4bit`) — no reasoning_content; tool calls
+    arrive as unclosed `<tool_call><function=name><parameter=key>…` markup
+  - Muse-Glimmer (`mlx-community/Muse-Glimmer-30B-4bit`) — prompt-dependent
+    reasoning_content
+  - Nemotron local routes — content only, no reasoning_content
+  - Qwen3.6-27B-4bit — currently broken server-side (safetensors shard missing);
+    restore the model or remove it from the proxy
+  - Gemma 4.x (`gemma-4-*`) — local routes do not emit reasoning_content
+  - Gemma 2/3 (`gemma-2-*`, `gemma-3-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
 
 ### Running the model regression suite
