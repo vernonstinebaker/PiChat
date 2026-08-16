@@ -119,8 +119,9 @@ models route through `.local` (`localhost:5801`).
   - Muse-Glimmer (`mlx-community/Muse-Glimmer-30B-4bit`) — prompt-dependent
     reasoning_content
   - Nemotron local routes — content only, no reasoning_content
-  - Qwen3.6-27B-4bit — currently broken server-side (safetensors shard missing);
-    restore the model or remove it from the proxy
+  - Qwen3.6 (`mlx-community/Qwen3.6-27B-4bit`) — no reasoning_content; tool calls
+    arrive as `<tool_call><function=name><parameter=key>…` markup (restored from
+    upstream 2026-08-16 after shard corruption)
   - Gemma 4.x (`gemma-4-*`) — local routes do not emit reasoning_content
   - Gemma 2/3 (`gemma-2-*`, `gemma-3-*`) — no reasoning_content, XML tool calls
   - Default fallback — no reasoning_content, XML tool calls
