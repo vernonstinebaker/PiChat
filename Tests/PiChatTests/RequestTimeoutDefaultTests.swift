@@ -40,6 +40,25 @@ struct RequestTimeoutDefaultTests {
         #expect(state.requestTimeout == 180.0)
     }
 
+    @Test func `OpenAIProvider local nil timeouts use 600 s request and resource`() throws {
+        let url = try #require(URL(string: "http://127.0.0.1:5801"))
+        let provider = OpenAIProvider(name: "local", modelID: "test", baseURL: url)
+        #expect(provider.timeoutInterval == DEFAULT_LOCAL_REQUEST_TIMEOUT)
+        #expect(provider.resourceTimeout == DEFAULT_LOCAL_REQUEST_TIMEOUT)
+    }
+
+    @Test func `OpenAIProvider explicit 60 s local request still keeps 600 s resource`() throws {
+        let url = try #require(URL(string: "http://127.0.0.1:5801"))
+        let provider = OpenAIProvider(
+            name: "local",
+            modelID: "test",
+            baseURL: url,
+            timeoutIntervalForRequest: 60
+        )
+        #expect(provider.timeoutInterval == 60)
+        #expect(provider.resourceTimeout == DEFAULT_LOCAL_REQUEST_TIMEOUT)
+    }
+
     @Test func `mdns and rfc1918 hosts are local`() throws {
         let mdns = try #require(URL(string: "http://a Mac.local:5801"))
         let lan = try #require(URL(string: "http://192.168.1.10:5801"))
