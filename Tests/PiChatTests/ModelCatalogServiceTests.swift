@@ -28,6 +28,28 @@ struct ModelCatalogServiceTests {
         #expect(catalog.remote == ["remote-a"])
     }
 
+    @Test func `fetch catalog keeps local when remote fails`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/catalog-partial"))
+        let localURL = baseURL.appendingPathComponent("models/local")
+        let remoteURL = baseURL.appendingPathComponent("models/remote")
+
+        CatalogURLProtocol.reset()
+        CatalogURLProtocol.enqueueJSON(url: localURL, body: #"{"data":[{"id":"local-only"}]}"#)
+        CatalogURLProtocol.enqueueJSON(url: remoteURL, body: "", status: 500)
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [CatalogURLProtocol.self]
+        let service = ModelCatalogService(session: URLSession(configuration: config))
+
+        let catalog = try await service.fetchCatalog(
+            for: ProviderProfile(name: "Test", kind: .openAICompatible, baseURL: baseURL.absoluteString),
+            authToken: nil
+        )
+
+        #expect(catalog.local == ["local-only"])
+        #expect(catalog.remote.isEmpty)
+    }
+
     @Test func `fetch catalog falls back to combined endpoint`() async throws {
         let baseURL = try #require(URL(string: "http://mock-host/catalog-fallback"))
         let localURL = baseURL.appendingPathComponent("models/local")

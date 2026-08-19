@@ -150,7 +150,7 @@ public final class ProviderService {
         return OpenAIProvider(
             name: profile.name,
             modelID: modelID,
-            baseURL: URL(string: profile.baseURL) ?? URL(string: "http://127.0.0.1:5801")!,
+            baseURL: URL(string: profile.baseURL) ?? PiChatDefaults.localBaseURL,
             authToken: authToken(for: profile.id),
             timeoutIntervalForRequest: requestTimeout
         )

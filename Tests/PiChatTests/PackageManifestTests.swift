@@ -1,4 +1,5 @@
 import Foundation
+@testable import PiChat
 import Testing
 
 struct PackageManifestTests {
@@ -14,5 +15,11 @@ struct PackageManifestTests {
         #expect(manifest.contains(#"name: "PiChat""#))
         #expect(manifest.contains("dependencies: [],\n            path: \"Sources/PiChat\""))
         #expect(manifest.contains(#".product(name: "Textual", package: "textual")"#))
+    }
+}
+
+struct PiChatDefaultsTests {
+    @Test func `local base URL matches the documented string`() {
+        #expect(PiChatDefaults.localBaseURL.absoluteString == PiChatDefaults.localBaseURLString)
     }
 }

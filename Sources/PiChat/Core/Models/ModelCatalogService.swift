@@ -41,23 +41,25 @@ public struct ModelCatalogService: Sendable {
         for profile: ProviderProfile,
         authToken: String?
     ) async throws -> ModelCatalog {
-        var local: [ModelEntry]?
-        var remote: [ModelEntry]?
+        async let localTask: [ModelEntry]? = try? await fetchModels(
+            baseURL: profile.baseURL,
+            path: "/models/local",
+            authToken: authToken
+        )
+        async let remoteTask: [ModelEntry]? = try? await fetchModels(
+            baseURL: profile.baseURL,
+            path: "/models/remote",
+            authToken: authToken
+        )
+        let local = await localTask
+        let remote = await remoteTask
 
-        do {
-            local = try await fetchModels(baseURL: profile.baseURL, path: "/models/local", authToken: authToken)
-        } catch {
-            local = nil
-        }
-
-        do {
-            remote = try await fetchModels(baseURL: profile.baseURL, path: "/models/remote", authToken: authToken)
-        } catch {
-            remote = nil
-        }
-
-        if let local, let remote, !local.isEmpty || !remote.isEmpty {
-            return makeCatalog(local: local, remote: remote)
+        if local != nil || remote != nil {
+            let localEntries = local ?? []
+            let remoteEntries = remote ?? []
+            if !localEntries.isEmpty || !remoteEntries.isEmpty {
+                return makeCatalog(local: localEntries, remote: remoteEntries)
+            }
         }
 
         let combinedPath = combinedModelsPath(for: profile.baseURL)

@@ -2,6 +2,24 @@
 import Testing
 
 struct MCPToolFilterTests {
+    @Test func `empty context still exposes built in tools`() async {
+        let read = CustomTool(
+            definition: ToolDefinition(name: "read", description: "Read a file"),
+            handler: { _ in "" }
+        )
+        let mcp = CustomTool(
+            definition: ToolDefinition(name: "vk__list", description: "List"),
+            handler: { _ in "" }
+        )
+        let agent = Agent(
+            provider: MCPFilterNoOpProvider(),
+            tools: ToolRegistry(tools: [read, mcp])
+        )
+        let names = await agent.filteredToolDefinitions(for: []).map(\.name)
+        #expect(names.contains("read"))
+        #expect(!names.contains("vk__list"))
+    }
+
     @Test func `exposes vikunja tools when user mentions vikunja MCP`() async {
         let vikunjaTool = CustomTool(
             definition: ToolDefinition(name: "vk__create_task", description: "Create a Vikunja task"),
