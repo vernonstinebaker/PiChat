@@ -12,6 +12,51 @@ public struct SSEEvent: Sendable, Equatable {
     }
 }
 
+public struct SSEFramer: Sendable {
+    private var event: String?
+    private var data = ""
+    private var id: String?
+
+    public init() {}
+
+    public mutating func ingest(line: String) -> SSEEvent? {
+        var line = line
+        if line.hasSuffix("\r") {
+            line.removeLast()
+        }
+        if line.isEmpty {
+            return flush()
+        }
+        if line.hasPrefix("data:") {
+            let value = line.hasPrefix("data: ") ? String(line.dropFirst(6)) : String(line.dropFirst(5))
+            if !data.isEmpty {
+                data += "\n"
+            }
+            data += value
+        } else if line.hasPrefix("event:") {
+            event = line.hasPrefix("event: ") ? String(line.dropFirst(7)) : String(line.dropFirst(6))
+                .trimmingCharacters(in: .whitespaces)
+        } else if line.hasPrefix("id:") {
+            id = line.hasPrefix("id: ") ? String(line.dropFirst(4)) : String(line.dropFirst(3))
+                .trimmingCharacters(in: .whitespaces)
+        }
+        return nil
+    }
+
+    public mutating func finish() -> SSEEvent? {
+        flush()
+    }
+
+    private mutating func flush() -> SSEEvent? {
+        guard !data.isEmpty || event != nil else { return nil }
+        let ev = SSEEvent(event: event, data: data, id: id)
+        event = nil
+        data = ""
+        id = nil
+        return ev
+    }
+}
+
 public enum SSESession {
     public static func stream(from data: Data) -> AsyncThrowingStream<SSEEvent, Error> {
         AsyncThrowingStream { continuation in
@@ -19,44 +64,15 @@ public enum SSESession {
                 continuation.finish()
                 return
             }
-            var currentEvent: String?
-            var currentData = ""
-            var currentID: String?
-
+            var framer = SSEFramer()
             for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
-                let lineStr = String(line)
-                if lineStr.isEmpty {
-                    if !currentData.isEmpty || currentEvent != nil {
-                        continuation.yield(SSEEvent(
-                            event: currentEvent,
-                            data: currentData.hasSuffix("\n") ? String(currentData.dropLast()) : currentData,
-                            id: currentID
-                        ))
-                    }
-                    currentEvent = nil
-                    currentData = ""
-                    currentID = nil
-                    continue
-                }
-
-                if lineStr.hasPrefix("data: ") {
-                    let value = String(lineStr.dropFirst(6))
-                    currentData += value + "\n"
-                } else if lineStr.hasPrefix("event: ") {
-                    currentEvent = String(lineStr.dropFirst(7))
-                } else if lineStr.hasPrefix("id: ") {
-                    currentID = String(lineStr.dropFirst(4))
+                if let event = framer.ingest(line: String(line)) {
+                    continuation.yield(event)
                 }
             }
-
-            if !currentData.isEmpty || currentEvent != nil {
-                continuation.yield(SSEEvent(
-                    event: currentEvent,
-                    data: currentData.hasSuffix("\n") ? String(currentData.dropLast()) : currentData,
-                    id: currentID
-                ))
+            if let event = framer.finish() {
+                continuation.yield(event)
             }
-
             continuation.finish()
         }
     }

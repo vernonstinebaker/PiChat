@@ -266,6 +266,43 @@ struct OpenAIProviderFinishReasonTests {
     {"id":"chatcmpl-test4","object":"chat.completion","created":1,"model":"m","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"call_4","type":"function","function":{"name":"read","arguments":"{\\"filePath\\":\\"/tmp/Package.swift\\"}"}}]}}]}
     """
 
+    @Test func `cancelled stream does not emit done`() async throws {
+        let baseURL = try #require(URL(string: "http://mock-host/cancel-stream"))
+        let url = baseURL.appendingPathComponent("chat/completions")
+        SSEURLProtocol.reset()
+        SSEURLProtocol.enqueueSSE(url: url, body: """
+        data: {"object":"chat.completion.chunk","id":"c1","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"hi"}}]}
+
+        """)
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SSEURLProtocol.self]
+        let provider = OpenAIProvider(modelID: "m", baseURL: baseURL, sessionConfiguration: config)
+
+        let task = Task {
+            var events: [StreamEvent] = []
+            for try await event in provider.stream(
+                model: "m",
+                messages: [Message(role: .user, content: [.text(TextContent(text: "hi"))])],
+                tools: [],
+                options: StreamOptions()
+            ) {
+                events.append(event)
+                if case .textDelta = event {
+                    break
+                }
+            }
+            return events
+        }
+        let events = try await task.value
+        #expect(!events.contains {
+            if case .done = $0 {
+                return true
+            }
+            return false
+        })
+        #expect(SSEURLProtocol.requests.count == 1)
+    }
+
     @Test func `open AI provider applies custom headers to request`() async throws {
         let baseURL = try #require(URL(string: "http://mock-host/custom-headers"))
         let url = baseURL.appendingPathComponent("chat/completions")

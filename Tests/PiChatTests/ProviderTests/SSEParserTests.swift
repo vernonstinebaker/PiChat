@@ -57,4 +57,26 @@ struct SSEParserTests {
             #expect(events[0].data == "{\"status\": \"ok\"}")
         }
     }
+
+    @Test func `framer joins multi-line data`() {
+        var framer = SSEFramer()
+        #expect(framer.ingest(line: "data: {") == nil)
+        #expect(framer.ingest(line: "data: \"a\":1") == nil)
+        #expect(framer.ingest(line: "data: }") == nil)
+        let event = framer.ingest(line: "")
+        #expect(event?.data == "{\n\"a\":1\n}")
+    }
+
+    @Test func `framer strips crlf`() {
+        var framer = SSEFramer()
+        #expect(framer.ingest(line: "data: hi\r") == nil)
+        let event = framer.ingest(line: "\r")
+        #expect(event?.data == "hi")
+    }
+
+    @Test func `framer finish flushes trailing event`() {
+        var framer = SSEFramer()
+        #expect(framer.ingest(line: "data: leftover") == nil)
+        #expect(framer.finish()?.data == "leftover")
+    }
 }
