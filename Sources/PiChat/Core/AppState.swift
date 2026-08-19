@@ -6,12 +6,6 @@ public enum MCPServerHealthState: Sendable, Equatable {
     case unhealthy
 }
 
-private struct SessionFile {
-    let id: UUID
-    let date: Date
-    let url: URL
-}
-
 @MainActor
 @Observable
 public final class AppState {
@@ -174,9 +168,9 @@ public final class AppState {
             provider: provider,
             tools: ToolRegistry(tools: tools),
             config: AgentConfig(
-                systemPrompt: defaultSystemPrompt,
-                temperature: temperature,
-                maxTokens: maxTokens,
+                systemPrompt: session.systemPrompt.isEmpty ? defaultSystemPrompt : session.systemPrompt,
+                temperature: session.temperature,
+                maxTokens: session.maxTokens,
                 compactionEnabled: true,
                 contextWindow: resolvedWindow
             ),
@@ -184,9 +178,9 @@ public final class AppState {
         )
         let viewModel = AgentViewModel(
             agent: agent,
-            systemPrompt: defaultSystemPrompt,
-            temperature: temperature,
-            maxTokens: maxTokens,
+            systemPrompt: session.systemPrompt.isEmpty ? defaultSystemPrompt : session.systemPrompt,
+            temperature: session.temperature,
+            maxTokens: session.maxTokens,
             providerProfileID: profileID
         )
         viewModel.compactionEnabled = true
@@ -406,7 +400,7 @@ public extension AppState {
         let session = AgentSession(id: UUID(), title: sessionData.title)
         session.restore(from: sessionData)
         sessionService.sessions.append(session)
-        try? await persistenceIO.saveSessionData(session.snapshot())
+        saveSession(session)
         return session
     }
 }
@@ -421,6 +415,9 @@ public extension AppState {
             providerService.selectedProviderProfileID = viewModel.providerProfileID
             providerService.lastUsedProviderProfileID = viewModel.providerProfileID
         }
+        session.temperature = viewModel.temperature
+        session.maxTokens = viewModel.maxTokens
+        session.systemPrompt = viewModel.systemPrompt
         session.messages = viewModel.messages.map(ChatMessage.init)
         if
             let firstUserMessage = session.messages.first(where: { $0.role == "user" }),
@@ -551,37 +548,21 @@ extension AppState {
         do {
             try SessionStore.saveSync(data)
         } catch {
-            // Fall back to async write if synchronous fails
-            Task { try? await persistenceIO.saveSessionData(data) }
+            agentLog.error("Session save failed: \(error.localizedDescription)")
         }
     }
 
     func loadSessions() {
-        guard
-            let manifests = try? FileManager.default.contentsOfDirectory(
-                at: sessionPersistenceDir(),
-                includingPropertiesForKeys: [.contentModificationDateKey]
-            ) else { return }
-        let sessionFiles = manifests.compactMap { url -> SessionFile? in
-            guard url.pathExtension == "json" else { return nil }
-            let idString = url.deletingPathExtension().lastPathComponent
-            guard let id = UUID(uuidString: idString) else { return nil }
-            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            return SessionFile(id: id, date: attrs?.contentModificationDate ?? Date(), url: url)
-        }.sorted { $0.date > $1.date }
-
         var loaded: [AgentSession] = []
-        for file in sessionFiles {
-            guard
-                let data = try? Data(contentsOf: file.url),
-                let sessionData = try? JSONDecoder().decode(SessionData.self, from: data) else
-            {
-                try? FileManager.default.removeItem(at: file.url)
-                continue
+        for manifest in SessionStore.listSessions() {
+            if let sessionData = SessionStore.load(manifest.id) {
+                let session = AgentSession(id: manifest.id, title: sessionData.title)
+                session.restore(from: sessionData)
+                loaded.append(session)
+            } else {
+                agentLog.error("Quarantining unreadable session file \(manifest.fileURL.lastPathComponent)")
+                SessionStore.quarantineCorrupt(url: manifest.fileURL)
             }
-            let session = AgentSession(id: file.id, title: sessionData.title)
-            session.restore(from: sessionData)
-            loaded.append(session)
         }
         sessionService.sessions = loaded
     }

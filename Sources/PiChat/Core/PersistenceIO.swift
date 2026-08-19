@@ -41,48 +41,4 @@ public actor PersistenceIO {
         }
         return string
     }
-
-    // MARK: - Session persistence
-
-    private var sessionDir: URL {
-        get throws {
-            let dir = SessionStore.sessionDir()
-            try createDirectory(at: dir)
-            return dir
-        }
-    }
-
-    public func saveSessionData(_ data: SessionData) throws {
-        let json = try JSONEncoder().encode(data)
-        let url = try sessionDir.appendingPathComponent("\(data.id).json")
-        try writeData(json, to: url)
-    }
-
-    public func loadSessionData(id: UUID) throws -> SessionData? {
-        let url = try sessionDir.appendingPathComponent("\(id.uuidString).json")
-        guard fileExists(at: url) else { return nil }
-        let data = try readData(from: url)
-        return try JSONDecoder().decode(SessionData.self, from: data)
-    }
-
-    public func deleteSessionFile(id: UUID) throws {
-        let url = try sessionDir.appendingPathComponent("\(id.uuidString).json")
-        try deleteFile(at: url)
-    }
-
-    public func listSessionFiles() throws -> [SessionManifest] {
-        let dir = try sessionDir
-        let files = try contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])
-        return files.compactMap { url in
-            guard url.pathExtension == "json" else { return nil }
-            let idString = url.deletingPathExtension().lastPathComponent
-            guard let id = UUID(uuidString: idString) else { return nil }
-            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            return SessionManifest(
-                id: id,
-                fileURL: url,
-                modifiedAt: attrs?.contentModificationDate ?? Date()
-            )
-        }.sorted { $0.modifiedAt > $1.modifiedAt }
-    }
 }

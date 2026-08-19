@@ -2,135 +2,113 @@ import Foundation
 @testable import PiChat
 import Testing
 
-struct JSONLSessionStoreTests {
-    @Test func `persisted config properties`() {
-        let config = PersistedSessionConfig(
-            model: "gpt-4",
-            provider: "openai",
-            temperature: 0.7,
-            maxTokens: 4096,
-            thinkingEnabled: true
-        )
-        #expect(config.model == "gpt-4")
-        #expect(config.provider == "openai")
-        #expect(config.temperature == 0.7)
-        #expect(config.maxTokens == 4096)
-        #expect(config.thinkingEnabled == true)
+@Suite(.serialized)
+struct DiskSessionStoreTests {
+    private func isolatedDir() -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("session-store-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        SessionStore.directoryOverride = dir
+        return dir
     }
 
-    @Test func `persisted session codable round trip`() throws {
-        let original = PersistedSession(
-            id: UUID(),
-            title: "Test",
-            messages: [
-                Message(role: .user, content: [.text(TextContent(text: "Hello"))])
-            ],
-            config: PersistedSessionConfig(model: "m", provider: "p")
-        )
-        let data = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(PersistedSession.self, from: data)
-        #expect(original.id == decoded.id)
-        #expect(original.title == decoded.title)
-        #expect(original.messages.count == decoded.messages.count)
-    }
-
-    @Test func `jsonl store create and list`() async throws {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let store = JSONLSessionStore(directory: tmpDir)
-        let listed = try await store.listSessions()
-        #expect(listed.isEmpty)
-    }
-
-    @Test func `jsonl store write and read`() async throws {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let store = JSONLSessionStore(directory: tmpDir)
-        let session = PersistedSession(
-            id: UUID(),
-            title: "My Session",
-            messages: [
-                Message(role: .user, content: [.text(TextContent(text: "Hi"))]),
-                Message(role: .assistant, content: [.text(TextContent(text: "Hello"))])
-            ],
-            config: PersistedSessionConfig(model: "gpt-4", provider: "openai")
-        )
-
-        try await store.writeSession(session)
-
-        let loaded = try await store.readSession(id: session.id)
-        #expect(loaded != nil)
-        #expect(loaded?.title == "My Session")
-        #expect(loaded?.messages.count == 2)
-    }
-
-    @Test func `jsonl store list after write`() async throws {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let store = JSONLSessionStore(directory: tmpDir)
-        let session = PersistedSession(
-            id: UUID(),
-            title: "Test List",
-            messages: [
-                Message(role: .user, content: [.text(TextContent(text: "A"))])
-            ],
-            config: PersistedSessionConfig(model: "m", provider: "p")
-        )
-
-        try await store.writeSession(session)
-        let list = try await store.listSessions()
-        #expect(list.count == 1)
-        #expect(list[0].title == "Test List")
-    }
-
-    @Test func `jsonl store delete`() async throws {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let store = JSONLSessionStore(directory: tmpDir)
-        let session = PersistedSession(
-            id: UUID(),
-            title: "To Delete",
-            messages: [],
-            config: PersistedSessionConfig(model: "m", provider: "p")
-        )
-
-        try await store.writeSession(session)
-        try await store.deleteSession(id: session.id)
-
-        let loaded = try await store.readSession(id: session.id)
-        #expect(loaded == nil)
-    }
-
-    @Test func `jsonl store overwrite`() async throws {
-        let tmpDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-jsonl-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tmpDir) }
-
-        let store = JSONLSessionStore(directory: tmpDir)
+    @Test func `write and read round trip`() throws {
+        let dir = isolatedDir()
+        defer {
+            SessionStore.directoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
         let id = UUID()
-        let first = PersistedSession(
-            id: id, title: "First",
-            messages: [],
-            config: PersistedSessionConfig(model: "m", provider: "p")
+        let data = SessionData(
+            id: id.uuidString,
+            title: "My Session",
+            createdAt: 1,
+            updatedAt: 2,
+            messages: [MessageData(from: ChatMessage(id: id, role: "user", content: "Hi"))],
+            selectedModel: "m",
+            selectedProviderID: "p",
+            thinkingEnabled: false,
+            temperature: 1.5,
+            maxTokens: 4096,
+            systemPrompt: "Be brief."
         )
-        try await store.writeSession(first)
+        try SessionStore.saveSync(data)
+        let loaded = SessionStore.load(id)
+        #expect(loaded?.title == "My Session")
+        #expect(loaded?.messages.count == 1)
+        #expect(loaded?.messages.first?.id == id)
+        #expect(loaded?.temperature == 1.5)
+        #expect(loaded?.maxTokens == 4096)
+        #expect(loaded?.systemPrompt == "Be brief.")
+        #expect(loaded?.selectedProviderID == "p")
+    }
 
-        let second = PersistedSession(
-            id: id, title: "Second",
+    @Test func `old files without systemPrompt default`() throws {
+        let json = """
+        {"id":"00000000-0000-0000-0000-000000000001","title":"Old","createdAt":0,"updatedAt":0,"messages":[],"selectedModel":"m","thinkingEnabled":false,"temperature":0.7,"maxTokens":8192}
+        """
+        let decoded = try JSONDecoder().decode(SessionData.self, from: Data(json.utf8))
+        #expect(decoded.systemPrompt == "You are a helpful assistant.")
+    }
+
+    @Test func `quarantine moves unreadable files`() throws {
+        let dir = isolatedDir()
+        defer {
+            SessionStore.directoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let badID = UUID()
+        let badURL = dir.appendingPathComponent("\(badID.uuidString).json")
+        try Data("{not json".utf8).write(to: badURL)
+        SessionStore.quarantineCorrupt(url: badURL)
+        #expect(!FileManager.default.fileExists(atPath: badURL.path))
+        let dest = dir.appendingPathComponent("Corrupt").appendingPathComponent(badURL.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: dest.path))
+    }
+
+    @Test func `removing a saved session leaves no file`() throws {
+        let dir = isolatedDir()
+        defer {
+            SessionStore.directoryOverride = nil
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let id = UUID()
+        try SessionStore.saveSync(SessionData(
+            id: id.uuidString,
+            title: "To Delete",
+            createdAt: 0,
+            updatedAt: 0,
             messages: [],
-            config: PersistedSessionConfig(model: "m", provider: "p")
-        )
-        try await store.writeSession(second)
+            selectedModel: "m",
+            thinkingEnabled: false,
+            temperature: 0.7,
+            maxTokens: 8192
+        ))
+        SessionStore.delete(id)
+        #expect(SessionStore.load(id) == nil)
+    }
+}
 
-        let loaded = try await store.readSession(id: id)
-        #expect(loaded?.title == "Second")
+@MainActor
+struct AgentSessionRestoreTests {
+    @Test func `restore replaces messages`() {
+        let session = AgentSession(title: "S")
+        session.messages = [ChatMessage(role: "user", content: "old")]
+        let data = SessionData(
+            id: session.id.uuidString,
+            title: "S",
+            createdAt: 0,
+            updatedAt: 0,
+            messages: [MessageData(from: ChatMessage(role: "user", content: "new"))],
+            selectedModel: "m",
+            thinkingEnabled: false,
+            temperature: 0.2,
+            maxTokens: 100,
+            systemPrompt: "prompt"
+        )
+        session.restore(from: data)
+        #expect(session.messages.count == 1)
+        #expect(session.messages[0].content == "new")
+        #expect(session.systemPrompt == "prompt")
+        #expect(session.temperature == 0.2)
     }
 }
