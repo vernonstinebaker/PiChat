@@ -92,14 +92,14 @@ Model IDs use the provider-prefixed format served by the local 5801 proxy
 models route through `.local` (`localhost:5801`).
 
 - **US models** (OpenRouter / x.ai / Anthropic)
-  - Grok 4.3 (`Openrouter/x-ai/grok-4.3`) — reasoning_content + native tool calls
-  - Grok 4.20 (`Openrouter/x-ai/grok-4.20`) — reasoning_content + native tool calls
+  - Grok 4.3 (`Openrouter/x-ai/grok-4.3`) — OpenRouter does not pass `include_reasoning`; no reasoning_content on this route
+  - Grok 4.20 (`Openrouter/x-ai/grok-4.20`) — same as 4.3 via OpenRouter
   - Claude Sonnet 4.6 (`Openrouter/anthropic/claude-sonnet-4.6`) — no reasoning_content, native tool calls
 - **Chinese models** (various providers via local proxy)
   - MiniMax-M3 (`Nvidia/minimaxai/minimax-m3`, `OpenCode Go/minimax-m3`, `Openrouter/minimax/minimax-m3`) — no reasoning_content via these proxy routes
   - DeepSeek-v4-flash (`Openrouter/deepseek/deepseek-v4-flash`) — native tool calls
   - DeepSeek-v4-pro (`OpenCode Go/deepseek-v4-pro`) — reasoning_content + native tool calls
-  - GLM-5.1 (`z.AI/glm-5.1`) — no reasoning_content, native tool calls
+  - GLM-5.1 (`z.AI/glm-5.1`) — reasoning_content + native tool calls when `include_reasoning` is sent
   - GLM-4.x (`z.AI/glm-4.*`) — reasoning_content (inverted) + native tool calls
   - Kimi-K2.6 (`Openrouter/moonshotai/kimi-k2.6`) — no reasoning_content via OpenRouter
   - MiMo-V2.5-Pro (`Xiaomi MiMo/mimo-v2.5-pro`) — reasoning_content + native tool calls

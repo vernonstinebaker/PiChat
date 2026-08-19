@@ -14,224 +14,62 @@ public struct ModelFormatConfig: Sendable {
     public static func detect(for modelID: String) -> ModelFormatConfig {
         let lower = modelID.lowercased()
         let contextWindow = detectContextWindow(for: lower)
-
-        // GLM-5.1 — reasoning_content + native tool calls (same as GLM-4/5).
-        // Previously did not support reasoning_content, but the live model now emits it
-        // when include_reasoning: true is sent.
-        if lower.contains("glm-5.1") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-
-        // GLM-5 (non-5.1) — reasoning_content + native tool calls, same as GLM-4.
-        // GLM-5.1 is checked first above and returns early, so "glm-5" won't match it.
-        if lower.contains("glm-5") || lower.contains("glm5") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-
-        if lower.contains("phi-4") || lower.contains("phi4") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("qwen3.") || lower.contains("qwen3-") {
-            // Qwen3.x is a thinking-first model family: all variants produce `reasoning_content`
-            // followed by `content` when `include_reasoning: true` is sent.  Always request it
-            // so the thinking bubble is populated and the system prompt hint is suppressed.
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("glm-4") || lower.contains("glm4") || lower.contains("z.ai/glm") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true, // answer arrives via reasoning_content (inverted)
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("openrouter") && lower.contains("kimi") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("kimi") {
-            // Kimi and K2.6 models route thinking via reasoning_content channel.
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // DeepSeek-flash (direct API) — reasoning_content + native tool calls.
-        // The direct api.deepseek.com endpoint returns reasoning_content for flash models
-        // when include_reasoning: true is sent. Proxy routes (OpenCode Go, OpenRouter, etc.)
-        // may not pass include_reasoning through, so those fall through to the generic
-        // flash check below.
-        if lower.hasPrefix("deepseek/") && lower.contains("flash") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // DeepSeek-flash (proxy routes) — no reasoning_content, native tool calls
-        if lower.contains("deepseek") && lower.contains("flash") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // Non-flash DeepSeek models (R1, V3, V3.x, V4, etc.) — reasoning + native tool calls.
-        // Flash variants and local R1-Distill MLX models are handled above/below and
-        // return early, so this is safe to be broad.
-        // Local MLX R1-Distill models use <think> tags, not reasoning_content.
-        if lower.contains("deepseek") && lower.contains("r1") && lower.contains("distill") && lower.contains("mlx") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("deepseek") && !lower.contains("flash") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // MiniMax via infini-ai — proxy returns thinking via ৷ tags, not reasoning_content
-        // (infini-ai proxy doesn't forward include_reasoning to upstream)
-        if lower.contains("infini-ai") && lower.contains("minimax") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // MiniMax via OpenCode Go / OpenRouter — proxy doesn't pass include_reasoning,
-        // so reasoning_content is not returned. Direct routes do return reasoning_content.
-        if (lower.contains("opencode go") || lower.contains("openrouter")) && lower.contains("minimax") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // MiniMax provider route on the local proxy rejects include_reasoning.
-        if lower.hasPrefix("nvidia/minimaxai/") || lower.hasPrefix("minimaxai/") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // MiniMax (direct/Pro) — reasoning_content + native tool calls
-        if lower.contains("minimax") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // Grok (x.ai) — reasoning_content + native tool calls when accessed directly.
-        // OpenRouter does not pass include_reasoning, so Grok via OpenRouter has no reasoning_content.
-        if lower.contains("openrouter") && lower.contains("grok") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // Grok (direct/x.ai) — reasoning_content + native tool calls
-        if lower.contains("grok") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // Claude / Sonnet (Anthropic via OpenRouter) — no reasoning_content, native tool calls
-        if lower.contains("claude") || lower.contains("sonnet") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // MiMo (OpenCode Go) — reasoning_content + native tool calls
-        if lower.contains("mimo") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // Nemotron (Nvidia) — reasoning model, but OpenRouter does not pass
-        // include_reasoning so reasoning_content is not returned via that route.
-        // Local MLX Nemotron models emit reasoning via .thinking blocks.
-        if lower.contains("openrouter"), lower.contains("nemotron") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        if lower.contains("nemotron") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // Local Gemma-4 MLX routes currently stream plain content, not `reasoning_content`.
-        if
-            lower.contains("gemma-4"),
-            lower.hasPrefix("mlx-community/")
-            || lower.hasPrefix("lmstudio-community/")
-            || lower.hasPrefix("prism-ml/")
-        {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
-        // Gemma-4 remote/proxy thinking models — reasoning_content + native tool calls
-        if lower.contains("gemma-4") {
-            return ModelFormatConfig(
-                supportsReasoningContent: true,
-                requiresReasoningContent: true,
-                contextWindow: contextWindow
-            )
-        }
-        // Gemma-2, Gemma-3, Gemma-3n — no reasoning_content, XML tool calls
-        if lower.contains("gemma") {
-            return ModelFormatConfig(
-                supportsReasoningContent: false,
-                requiresReasoningContent: false,
-                contextWindow: contextWindow
-            )
-        }
+        let rule = formatRules.first { $0.match(lower) }
         return ModelFormatConfig(
-            supportsReasoningContent: false,
-            requiresReasoningContent: false,
+            supportsReasoningContent: rule?.supports ?? false,
+            requiresReasoningContent: rule?.requires ?? false,
             contextWindow: contextWindow
         )
     }
+
+    private struct FormatRule: Sendable {
+        let match: @Sendable (String) -> Bool
+        let supports: Bool
+        let requires: Bool
+    }
+
+    /// Order is significant — first match wins. Keep GLM-5.1 before GLM-5,
+    /// OpenRouter+kimi before generic kimi, etc.
+    private static let formatRules: [FormatRule] = [
+        FormatRule(match: { $0.contains("glm-5.1") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("glm-5") || $0.contains("glm5") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("phi-4") || $0.contains("phi4") }, supports: true, requires: false),
+        FormatRule(match: { $0.contains("qwen3.") || $0.contains("qwen3-") }, supports: true, requires: true),
+        FormatRule(
+            match: { $0.contains("glm-4") || $0.contains("glm4") || $0.contains("z.ai/glm") },
+            supports: true, requires: true
+        ),
+        FormatRule(match: { $0.contains("openrouter") && $0.contains("kimi") }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("kimi") }, supports: true, requires: true),
+        FormatRule(match: { $0.hasPrefix("deepseek/") && $0.contains("flash") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("deepseek") && $0.contains("flash") }, supports: false, requires: false),
+        FormatRule(match: {
+            $0.contains("deepseek") && $0.contains("r1") && $0.contains("distill") && $0.contains("mlx")
+        }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("deepseek") && !$0.contains("flash") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("infini-ai") && $0.contains("minimax") }, supports: false, requires: false),
+        FormatRule(match: {
+            ($0.contains("opencode go") || $0.contains("openrouter")) && $0.contains("minimax")
+        }, supports: false, requires: false),
+        FormatRule(
+            match: { $0.hasPrefix("nvidia/minimaxai/") || $0.hasPrefix("minimaxai/") },
+            supports: false,
+            requires: false
+        ),
+        FormatRule(match: { $0.contains("minimax") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("openrouter") && $0.contains("grok") }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("grok") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("claude") || $0.contains("sonnet") }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("mimo") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("openrouter") && $0.contains("nemotron") }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("nemotron") }, supports: true, requires: true),
+        FormatRule(match: {
+            $0.contains("gemma-4")
+                && ($0.hasPrefix("mlx-community/") || $0.hasPrefix("lmstudio-community/") || $0.hasPrefix("prism-ml/"))
+        }, supports: false, requires: false),
+        FormatRule(match: { $0.contains("gemma-4") }, supports: true, requires: true),
+        FormatRule(match: { $0.contains("gemma") }, supports: false, requires: false)
+    ]
 
     /// Detect context window size from a model ID.
     /// Scans for patterns like "32k", "200k", "8k" (number followed by k) and returns the value in tokens.

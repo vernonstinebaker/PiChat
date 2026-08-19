@@ -563,7 +563,7 @@ private extension AgentChatView {
         guard let providerProfile = selectedProviderProfile else { return }
         let catalog = try? await ModelCatalogService().fetchCatalog(
             for: providerProfile,
-            authToken: appState.cachedAuthToken(for: providerProfile.id)
+            authToken: appState.providerService.authToken(for: providerProfile.id)
         )
         guard
             let catalog,

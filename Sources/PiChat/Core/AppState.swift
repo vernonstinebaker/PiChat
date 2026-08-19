@@ -71,12 +71,12 @@ public final class AppState {
 
     public func refreshModelCatalogs() async {
         for profile in providerService.providerProfiles {
-            let token = providerService.cachedAuthToken(for: profile.id)
+            let token = providerService.authToken(for: profile.id)
             do {
                 let catalog = try await ModelCatalogService().fetchCatalog(for: profile, authToken: token)
                 cachedModelCatalogs[profile.id] = catalog
             } catch {
-                cachedModelCatalogs.removeValue(forKey: profile.id)
+                agentLog.error("Catalog refresh failed for \(profile.id): \(error.localizedDescription)")
             }
         }
     }
@@ -143,7 +143,7 @@ public final class AppState {
             )
 
         if !subAgentDefinitions.isEmpty {
-            let fallbackURL = URL(string: "http://127.0.0.1:5801")!
+            let fallbackURL = PiChatDefaults.localBaseURL
             let subAgentTool = SubAgentTool(
                 definitions: subAgentDefinitions,
                 providerFactory: { @MainActor @Sendable [weak self, modelID, session] in
@@ -522,7 +522,7 @@ extension AppState {
         }
         requestTimeout = defaults.double(forKey: "requestTimeout")
         if requestTimeout == 0 {
-            let baseURL = URL(string: providerBaseURL) ?? URL(string: "http://127.0.0.1:5801")!
+            let baseURL = URL(string: providerBaseURL) ?? PiChatDefaults.localBaseURL
             requestTimeout = resolveProviderRequestTimeout(baseURL: baseURL)
         }
         if

@@ -16,7 +16,11 @@ extension Agent {
         guard !allTools.isEmpty else { return [] }
 
         let context = ToolMatchContext(messages: requestMessages)
-        guard !context.isEmpty else { return [] }
+        guard !context.isEmpty else {
+            return allTools.compactMap { tool in
+                tool.definition.name.contains("__") ? nil : tool.definition
+            }
+        }
 
         let asksForInventory = context.latestUserText.isToolInventoryRequest
         let definitions = allTools.map(\.definition)
