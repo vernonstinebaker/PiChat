@@ -211,9 +211,7 @@ private func requestedAgentProbe(_ modelID: String) async throws
     let provider = try liveOpenAIProvider(
         modelID: modelID,
         endpointKind: liveEndpointKind(for: modelID),
-        name: "requested-matrix",
-        timeoutIntervalForRequest: 300,
-        timeoutIntervalForResource: 600
+        name: "requested-matrix"
     )
     let registry = ToolRegistry(tools: [ReadTool()])
     let agent = Agent(
@@ -242,7 +240,9 @@ private func requestedAgentProbe(_ modelID: String) async throws
         case let .messageEnd(msg) where msg.role == .assistant:
             finalContent = msg.contentText
             reasoningContent = msg.content.compactMap { block in
-                if case let .thinking(content) = block { return content.thinking }
+                if case let .thinking(content) = block {
+                    return content.thinking
+                }
                 return nil
             }.joined(separator: "")
         default:
@@ -259,9 +259,7 @@ private func requestedCanonicalAgentProbe(_ modelID: String) async throws
     let provider = try liveOpenAIProvider(
         modelID: modelID,
         endpointKind: liveEndpointKind(for: modelID),
-        name: "requested-canonical",
-        timeoutIntervalForRequest: 300,
-        timeoutIntervalForResource: 600
+        name: "requested-canonical"
     )
     let registry = ToolRegistry(tools: [
         ReadTool(workingDirectory: requestedMatrixWorkingDir),
@@ -295,13 +293,17 @@ private func requestedCanonicalAgentProbe(_ modelID: String) async throws
             // the model's final summary — capturing that reasoning would mask a missing terminal
             // response (e.g. deepseek-v4-pro calls read then produces an empty second turn).
             let hasToolCalls = msg.content.contains {
-                if case .toolCall = $0 { return true }
+                if case .toolCall = $0 {
+                    return true
+                }
                 return false
             }
             if !hasToolCalls {
                 finalContent = msg.contentText
                 reasoningContent = msg.content.compactMap { block in
-                    if case let .thinking(content) = block { return content.thinking }
+                    if case let .thinking(content) = block {
+                        return content.thinking
+                    }
                     return nil
                 }.joined(separator: "")
             }

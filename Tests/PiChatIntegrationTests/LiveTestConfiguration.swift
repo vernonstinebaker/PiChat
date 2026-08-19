@@ -148,8 +148,8 @@ func liveOpenAIProvider(
     endpointKind: LiveTestEndpointKind,
     name: String = "live-test",
     api: String = "openai-completions",
-    timeoutIntervalForRequest: TimeInterval = 60,
-    timeoutIntervalForResource: TimeInterval = 300
+    timeoutIntervalForRequest: TimeInterval? = nil,
+    timeoutIntervalForResource: TimeInterval? = nil
 ) throws -> OpenAIProvider {
     guard let endpoint = liveTestEndpoint(endpointKind) else {
         throw URLError(.badURL)
@@ -173,7 +173,7 @@ func liveStreamChat(
     messages: [Message],
     maxTokens: Int? = nil,
     thinkingEnabled: Bool = false,
-    timeoutIntervalForRequest: TimeInterval = 60
+    timeoutIntervalForRequest: TimeInterval? = nil
 ) async throws -> (content: String, reasoning: String) {
     let provider = try liveOpenAIProvider(
         modelID: modelID,

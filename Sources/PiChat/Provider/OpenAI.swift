@@ -47,7 +47,8 @@ public final class OpenAIProvider: Provider {
     public let headers: [String: String]
 
     private let session: URLSession
-    private let timeoutInterval: TimeInterval
+    let timeoutInterval: TimeInterval
+    let resourceTimeout: TimeInterval
     private let retryPolicy: RetryPolicy
     private let decoder = JSONDecoder()
 
@@ -79,12 +80,13 @@ public final class OpenAIProvider: Provider {
         self.retryPolicy = retryPolicy
         let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         timeoutInterval = resolvedTimeout
-        let resourceTimeout = timeoutIntervalForResource
+        let resolvedResource = timeoutIntervalForResource
             ?? max(resolvedTimeout, isLocalProviderURL(baseURL) ? DEFAULT_LOCAL_REQUEST_TIMEOUT : resolvedTimeout)
+        resourceTimeout = resolvedResource
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
             c.timeoutIntervalForRequest = resolvedTimeout
-            c.timeoutIntervalForResource = resourceTimeout
+            c.timeoutIntervalForResource = resolvedResource
             return c
         }()
         session = URLSession(configuration: config)

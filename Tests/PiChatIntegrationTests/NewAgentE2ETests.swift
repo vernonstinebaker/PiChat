@@ -163,7 +163,10 @@ struct NewAgentE2ETests {
 
         abort.abort()
         let events = try await task.value
-        #expect(events.contains(where: { if case .agentEnd = $0 { return true }
+        #expect(events.contains(where: {
+            if case .agentEnd = $0 {
+                return true
+            }
             return false
         }))
     }
@@ -274,9 +277,7 @@ struct CanonicalPromptE2ETests {
         let provider = try liveOpenAIProvider(
             modelID: modelID,
             endpointKind: liveEndpointKind(for: modelID),
-            name: "canonical-test",
-            timeoutIntervalForRequest: 300,
-            timeoutIntervalForResource: 600
+            name: "canonical-test"
         )
         let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
         let config = AgentConfig(
@@ -311,9 +312,7 @@ struct CanonicalPromptE2ETests {
         let provider = try liveOpenAIProvider(
             modelID: modelID,
             endpointKind: liveEndpointKind(for: modelID),
-            name: "canonical-test",
-            timeoutIntervalForRequest: 300,
-            timeoutIntervalForResource: 600
+            name: "canonical-test"
         )
         let registry = ToolRegistry(tools: [ReadTool(), WriteTool(), ShellTool()])
         let config = AgentConfig(
@@ -385,7 +384,9 @@ struct CanonicalPromptE2ETests {
 
             print("[\(modelID)] timeline assistant entries: \(actualAssistantEntries)")
             #expect(!run.entries.filter {
-                if case .toolCall = $0 { return true }
+                if case .toolCall = $0 {
+                    return true
+                }
                 return false
             }.isEmpty, "\(modelID) should produce tool call entries in the timeline")
             #expect(
