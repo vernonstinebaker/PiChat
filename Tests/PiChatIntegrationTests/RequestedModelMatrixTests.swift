@@ -58,7 +58,8 @@ private let requestedLocalModelPrefixes: [String] = [
 /// om0* voice models are out of scope for agent testing.
 private let requestedLocalModelExclusions: [String] = [
     "mlx-community/om0",
-    "mlx-community/om_"
+    "mlx-community/om_",
+    "mlx-community/om-"
 ]
 
 /// Fetch all local models dynamically from the server at test time.
@@ -74,6 +75,10 @@ private func requestedFetchLocalModelCases() async throws -> [RequestedModelCase
 // MARK: — Known limitations for canonical prompt tests
 
 private let requestedKnownCanonicalLimitations: [String: String] = [
+    "mlx-community/gemma-4-12B-it-8bit":
+        "executes tool calls but loops on the identical read instead of progressing to write/shell",
+    "mlx-community/gemma-4-31b-it-4bit":
+        "executes read and shell but does not reliably complete the write step or produce a final answer",
     "mlx-community/Muse-Glimmer-30B-4bit":
         "tool-prompt responses are unstable server-side — intermittently empty streams or truncated atem markup",
     "lmstudio-community/Phi-4-mini-reasoning-MLX-4bit":
