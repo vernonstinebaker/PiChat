@@ -7,7 +7,7 @@
 >   22 (async process + MCP framing) → 23 (stream correctness) →
 >   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
 >   27 (dead-code / wrap-up gates)
-> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [ ] 25 [ ] 26 [ ] 27
+> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [x] 25 [ ] 26 [ ] 27
 > - Origin: full-repo audit after phases 12–18 (parent + three explore
 >   agents). Verdict: the agent loop is already production-grade for local
 >   models; the app is **not** the most optimized or best possible
@@ -905,7 +905,7 @@ exists as a pure helper with tests. Chat mode shows `liveResponse`.
 
 ---
 
-## Phase 25 — One session persistence path `[ ]`
+## Phase 25 — One session persistence path `[x]`
 
 **Goal.** Sessions read and write through a single type. Delete the
 unused JSONL façade. Stop double-writing.
@@ -1235,6 +1235,6 @@ pass picks them up, they get a new PLAN.md with a new phase series
 - [x] 22 Async process wait + MCP Content-Length
 - [x] 23 SSE framer, cancel-safe stream, index-keyed tool calls
 - [x] 24 Live UI isolation + chat-mode live bubble
-- [ ] 25 Single SessionStore, persist settings, quarantine corrupt
+- [x] 25 Single SessionStore, persist settings, quarantine corrupt
 - [ ] 26 Table-driven format config, docs, catalog auth
 - [ ] 27 Dead code / CLI / MCP parallel default / wrap-up gates

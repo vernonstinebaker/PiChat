@@ -23,6 +23,20 @@ public enum SessionStore {
         return session
     }
 
+    public static func quarantineCorrupt(url: URL) {
+        let destDir = sessionDir().appendingPathComponent("Corrupt")
+        do {
+            try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+            let dest = destDir.appendingPathComponent(url.lastPathComponent)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
+            }
+            try FileManager.default.moveItem(at: url, to: dest)
+        } catch {
+            agentLog.error("Failed to quarantine session \(url.lastPathComponent): \(error.localizedDescription)")
+        }
+    }
+
     public static func delete(_ id: UUID) {
         let url = Self.sessionDir().appendingPathComponent("\(id.uuidString).json")
         try? FileManager.default.removeItem(at: url)
@@ -84,6 +98,7 @@ public struct SessionData: Codable, Sendable {
     public var thinkingEnabled: Bool
     public var temperature: Double
     public var maxTokens: Int
+    public var systemPrompt: String
 
     public init(
         id: String,
@@ -95,7 +110,8 @@ public struct SessionData: Codable, Sendable {
         selectedProviderID: String = "",
         thinkingEnabled: Bool,
         temperature: Double,
-        maxTokens: Int
+        maxTokens: Int,
+        systemPrompt: String = "You are a helpful assistant."
     ) {
         self.id = id
         self.title = title
@@ -107,6 +123,43 @@ public struct SessionData: Codable, Sendable {
         self.thinkingEnabled = thinkingEnabled
         self.temperature = temperature
         self.maxTokens = maxTokens
+        self.systemPrompt = systemPrompt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, createdAt, updatedAt, messages, selectedModel
+        case selectedProviderID, thinkingEnabled, temperature, maxTokens, systemPrompt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        createdAt = try container.decode(Double.self, forKey: .createdAt)
+        updatedAt = try container.decode(Double.self, forKey: .updatedAt)
+        messages = try container.decode([MessageData].self, forKey: .messages)
+        selectedModel = try container.decode(String.self, forKey: .selectedModel)
+        selectedProviderID = try container.decodeIfPresent(String.self, forKey: .selectedProviderID) ?? ""
+        thinkingEnabled = try container.decodeIfPresent(Bool.self, forKey: .thinkingEnabled) ?? false
+        temperature = try container.decodeIfPresent(Double.self, forKey: .temperature) ?? 0.7
+        maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens) ?? 8192
+        systemPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt)
+            ?? "You are a helpful assistant."
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(title, forKey: .title)
+        try container.encode(createdAt, forKey: .createdAt)
+        try container.encode(updatedAt, forKey: .updatedAt)
+        try container.encode(messages, forKey: .messages)
+        try container.encode(selectedModel, forKey: .selectedModel)
+        try container.encode(selectedProviderID, forKey: .selectedProviderID)
+        try container.encode(thinkingEnabled, forKey: .thinkingEnabled)
+        try container.encode(temperature, forKey: .temperature)
+        try container.encode(maxTokens, forKey: .maxTokens)
+        try container.encode(systemPrompt, forKey: .systemPrompt)
     }
 }
 
@@ -191,7 +244,8 @@ public extension AgentSession {
             selectedProviderID: selectedProviderID,
             thinkingEnabled: false,
             temperature: temperature,
-            maxTokens: maxTokens
+            maxTokens: maxTokens,
+            systemPrompt: systemPrompt
         )
     }
 
@@ -200,11 +254,9 @@ public extension AgentSession {
         updatedAt = Date(timeIntervalSince1970: data.updatedAt)
         selectedModel = data.selectedModel
         selectedProviderID = data.selectedProviderID
-        // data.thinkingEnabled is kept in SessionData for Codable backward-compat but ignored at runtime
         temperature = data.temperature
         maxTokens = data.maxTokens
-        for msg in data.messages {
-            messages.append(msg.toChatMessage())
-        }
+        systemPrompt = data.systemPrompt
+        messages = data.messages.map { $0.toChatMessage() }
     }
 }

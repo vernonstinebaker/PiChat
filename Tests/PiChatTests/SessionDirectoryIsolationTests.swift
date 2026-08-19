@@ -66,7 +66,7 @@ struct SessionDirectoryIsolationTests {
         #expect(resolved.path == expected?.path)
     }
 
-    @Test func `persistence IO session dir uses override`() async throws {
+    @Test func `persistence IO session dir uses override`() throws {
         let dir = makeTmpDir()
         defer {
             SessionStore.directoryOverride = nil
@@ -75,7 +75,6 @@ struct SessionDirectoryIsolationTests {
 
         SessionStore.directoryOverride = dir
 
-        let io = PersistenceIO()
         let data = SessionData(
             id: UUID().uuidString,
             title: "PIOT Test",
@@ -88,10 +87,10 @@ struct SessionDirectoryIsolationTests {
             temperature: 0.7,
             maxTokens: 8192
         )
-        try? await io.saveSessionData(data)
+        try SessionStore.saveSync(data)
         let savedFile = dir.appendingPathComponent("\(data.id).json")
         #expect(FileManager.default.fileExists(atPath: savedFile.path))
-        try? await io.deleteSessionFile(id: try #require(UUID(uuidString: data.id)))
+        try SessionStore.delete(#require(UUID(uuidString: data.id)))
     }
 
     @Test func `app state cleans up override`() {

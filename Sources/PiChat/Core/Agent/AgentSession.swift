@@ -11,6 +11,7 @@ public final class AgentSession {
     public var selectedProviderID: String = ""
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
+    public var systemPrompt: String = "You are a helpful assistant."
     public var messages: [ChatMessage] = []
     public var maxMessages: Int = 1000
 

@@ -395,13 +395,13 @@ public final class OpenAIProvider: Provider {
     ) {
         guard let raw = data.data(using: .utf8) else { return }
 
-        if let errorResp = try? self.decoder.decode(StreamErrorResponse.self, from: raw) {
+        if let errorResp = try? decoder.decode(StreamErrorResponse.self, from: raw) {
             continuation.yield(.error(ProviderError.apiError(errorResp.error.message)))
             continuation.finish()
             return
         }
 
-        guard let chunk = try? self.decoder.decode(CompletionChunk.self, from: raw) else { return }
+        guard let chunk = try? decoder.decode(CompletionChunk.self, from: raw) else { return }
         if let servedModel = chunk.model, !servedModel.isEmpty {
             streamState.servedModel = servedModel
         }
