@@ -13,7 +13,7 @@ let provider = OpenAIProvider(
     authToken: nil
 )
 
-let tools: [any Tool] = [ReadTool(), WriteTool(), EditTool(), ShellTool()]
+let tools: [any Tool] = [ReadTool(), GrepTool(), WriteTool(), EditTool(), ShellTool()]
 let agent = Agent(
     provider: provider,
     tools: ToolRegistry(tools: tools)

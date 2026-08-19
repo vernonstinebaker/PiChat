@@ -138,6 +138,7 @@ public final class AppState {
         let mcpTools = mcpService.mcpActiveTools
         var tools: [any Tool] = [
             ReadTool(workingDirectory: workdir),
+            GrepTool(workingDirectory: workdir),
             WriteTool(workingDirectory: workdir),
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
