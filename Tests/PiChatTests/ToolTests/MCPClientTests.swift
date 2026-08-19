@@ -32,10 +32,57 @@ func enqueueFetchTools(tools: [[String: Any]], url: URL = URL(string: "http://te
         makeHTTP(200, url: url),
         jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
     )
+    enqueueInitializedAck(url: url)
     MockURLProtocol.enqueue(makeHTTP(200, url: url), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": tools]]))
 }
 
+func enqueueInitializedAck(url: URL = URL(string: "http://test.mcp")!) {
+    MockURLProtocol.enqueue(makeHTTP(200, url: url), Data())
+}
+
+private let rubyReadMCP = """
+def read_mcp
+  header = STDIN.gets
+  return nil if header.nil?
+  if header.start_with?('Content-Length:')
+    length = header[/\\d+/].to_i
+    while (line = STDIN.gets)
+      break if line.strip.empty?
+    end
+    JSON.parse(STDIN.read(length))
+  else
+    JSON.parse(header)
+  end
+end
+"""
+
 // MARK: - MCPToolInfo parsing
+
+struct MCPStdioCodecTests {
+    @Test func `encodes content length frame`() throws {
+        let data = try MCPStdioCodec.encode(.object(["ok": .bool(true)]))
+        let text = String(data: data, encoding: .utf8) ?? ""
+        #expect(text.hasPrefix("Content-Length:"))
+        #expect(text.contains("\r\n\r\n"))
+        #expect(text.contains("\"ok\""))
+    }
+
+    @Test func `extracts content length payload`() throws {
+        var buffer = try MCPStdioCodec.encode(.object(["id": .int(1)]))
+        let payload = MCPStdioCodec.extract(from: &buffer)
+        #expect(payload != nil)
+        #expect(buffer.isEmpty)
+        let json = try #require(payload.flatMap { String(data: $0, encoding: .utf8) })
+        #expect(json.contains("\"id\""))
+    }
+
+    @Test func `extracts ndjson fallback`() {
+        var buffer = Data("{\"id\":2}\n leftover".utf8)
+        let payload = MCPStdioCodec.extract(from: &buffer)
+        #expect(String(data: payload ?? Data(), encoding: .utf8) == "{\"id\":2}")
+        #expect(String(data: buffer, encoding: .utf8) == " leftover")
+    }
+}
 
 struct MCPToolInfoParseTests {
     @Test func `parses full tool JSON`() {
@@ -108,6 +155,7 @@ struct MCPToolInfoParseTests {
                     ]
                 ])
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(
                 makeHTTP(),
                 jsonData([
@@ -146,6 +194,7 @@ struct MCPToolInfoParseTests {
                     ]
                 ])
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(
                 makeHTTP(),
                 jsonData([
@@ -176,6 +225,7 @@ struct MCPToolInfoParseTests {
                     "result": ["protocolVersion": "2024-11-05", "capabilities": [:] as [String: Any]]
                 ])
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [] as [Any]]]))
             MockURLProtocol.enqueue(
                 makeHTTP(),
@@ -208,6 +258,7 @@ struct MCPToolInfoParseTests {
                     "result": ["protocolVersion": "2024-11-05", "capabilities": [:] as [String: Any]]
                 ])
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(makeHTTP(), jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": [] as [Any]]]))
             MockURLProtocol.enqueue(
                 makeHTTP(),
@@ -248,6 +299,19 @@ struct MCPToolInfoParseTests {
             #expect(tools.count == 2)
             #expect(tools[0].name == "read_file")
             #expect(tools[1].name == "write_file")
+        }
+
+        @Test func `fetch tools posts initialized notification`() async throws {
+            MockURLProtocol.reset()
+            enqueueFetchTools(tools: [])
+            let client = try MCPClient(url: #require(URL(string: "http://test.mcp")), session: mockSession())
+            _ = try await client.fetchTools()
+            #expect(MockURLProtocol.requests.count == 3)
+            #expect(
+                MockURLProtocol.requests.contains {
+                    $0.value(forHTTPHeaderField: "X-MCP-Notification") == "notifications/initialized"
+                }
+            )
         }
 
         @Test func `fetch tools returns empty for empty list`() async throws {
@@ -306,7 +370,7 @@ struct MCPToolInfoParseTests {
 
             _ = try await client.fetchTools()
 
-            #expect(MockURLProtocol.requests.count == 2)
+            #expect(MockURLProtocol.requests.count == 3)
             #expect(MockURLProtocol.requests
                 .allSatisfy { $0.value(forHTTPHeaderField: "Authorization") == "Bearer test-token" })
             #expect(MockURLProtocol.requests.allSatisfy { $0.value(forHTTPHeaderField: "X-Custom") == "value" })
@@ -326,6 +390,7 @@ struct MCPToolInfoParseTests {
                     ]
                 ])
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(
                 makeHTTP(),
                 jsonData([
@@ -344,9 +409,9 @@ struct MCPToolInfoParseTests {
             let tools = try await client.fetchTools()
 
             #expect(tools.count == 1)
-            #expect(MockURLProtocol.requests.count == 2)
+            #expect(MockURLProtocol.requests.count == 3)
             #expect(MockURLProtocol.requests[0].value(forHTTPHeaderField: "mcp-session-id") == nil)
-            #expect(MockURLProtocol.requests[1].value(forHTTPHeaderField: "mcp-session-id") == "session-123")
+            #expect(MockURLProtocol.requests[2].value(forHTTPHeaderField: "mcp-session-id") == "session-123")
         }
 
         @Test func `fetch tools parses SSE payload without trailing blank line`() async throws {
@@ -360,6 +425,7 @@ struct MCPToolInfoParseTests {
                     """#.utf8
                 )
             )
+            enqueueInitializedAck()
             MockURLProtocol.enqueue(
                 makeHTTP(headers: ["Content-Type": "text/event-stream"]),
                 Data(
@@ -420,8 +486,8 @@ struct MCPToolInfoParseTests {
                 "require 'json'",
                 "$stdout.sync = true",
                 "abort('missing arg') unless ARGV == ['mcp']",
-                "STDIN.each_line do |line|",
-                "  message = JSON.parse(line)",
+                rubyReadMCP,
+                "while (message = read_mcp)",
                 "  case message['method']",
                 "  when 'initialize'",
                 "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'protocolVersion' => '2024-11-05', 'capabilities' => { 'tools' => {} }, 'serverInfo' => { 'name' => 'legacy', 'version' => '1.0.0' } } })",
@@ -452,8 +518,8 @@ struct MCPToolInfoParseTests {
                 "$stdout.sync = true",
                 "$stderr.sync = true",
                 "STDERR.write('x' * 1_000_000)",
-                "STDIN.each_line do |line|",
-                "  message = JSON.parse(line)",
+                rubyReadMCP,
+                "while (message = read_mcp)",
                 "  case message['method']",
                 "  when 'initialize'",
                 "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'protocolVersion' => '2024-11-05', 'capabilities' => { 'tools' => {} }, 'serverInfo' => { 'name' => 'noisy', 'version' => '1.0.0' } } })",
@@ -482,8 +548,8 @@ struct MCPToolInfoParseTests {
                 "#!/usr/bin/env ruby",
                 "require 'json'",
                 "$stdout.sync = true",
-                "STDIN.each_line do |line|",
-                "  message = JSON.parse(line)",
+                rubyReadMCP,
+                "while (message = read_mcp)",
                 "  case message['method']",
                 "  when 'initialize'",
                 "    puts JSON.dump({ 'jsonrpc' => '2.0', 'id' => message['id'], 'result' => { 'protocolVersion' => '2024-11-05', 'capabilities' => { 'tools' => {} }, 'serverInfo' => { 'name' => 'resilient', 'version' => '1.0.0' } } })",
@@ -520,8 +586,8 @@ struct MCPToolInfoParseTests {
                 "counter = File.exist?(counter_file) ? File.read(counter_file).to_i : 0",
                 "File.write(counter_file, (counter + 1).to_s)",
                 "initialized = false",
-                "STDIN.each_line do |line|",
-                "  message = JSON.parse(line)",
+                rubyReadMCP,
+                "while (message = read_mcp)",
                 "  case message['method']",
                 "  when 'initialize'",
                 "    initialized = true",

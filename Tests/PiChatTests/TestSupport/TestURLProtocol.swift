@@ -7,6 +7,7 @@ private final class URLProtocolState {
     var responses: [String: [(HTTPURLResponse, Data)]] = [:]
     var requests: [URLRequest] = []
     var capturedRequestBodies: [String: String] = [:]
+    var capturedRequestBodiesList: [String] = []
     var capturedHeaders: [String: [String: String]] = [:]
     let lock = NSLock()
 }
@@ -18,7 +19,9 @@ private enum StateStorage {
     static func `for`<T>(_ type: T.Type) -> URLProtocolState {
         stateLock.withLock {
             let id = ObjectIdentifier(T.self)
-            if let state = states[id] { return state }
+            if let state = states[id] {
+                return state
+            }
             let state = URLProtocolState()
             states[id] = state
             return state
@@ -76,6 +79,7 @@ final class TestURLProtocol<T>: URLProtocol, @unchecked Sendable {
             s.responses = [:]
             s.requests = []
             s.capturedRequestBodies = [:]
+            s.capturedRequestBodiesList = []
             s.capturedHeaders = [:]
         }
     }
@@ -90,6 +94,11 @@ final class TestURLProtocol<T>: URLProtocol, @unchecked Sendable {
     static var requests: [URLRequest] {
         let s = state
         return s.lock.withLock { s.requests }
+    }
+
+    static var capturedBodies: [String] {
+        let s = state
+        return s.lock.withLock { s.capturedRequestBodiesList }
     }
 
     static func capturedRequestBody(for url: URL) -> String? {
@@ -119,6 +128,7 @@ final class TestURLProtocol<T>: URLProtocol, @unchecked Sendable {
             s.requests.append(request)
             if let bodyString = requestBodyString() {
                 s.capturedRequestBodies[key] = bodyString
+                s.capturedRequestBodiesList.append(bodyString)
             }
             s.capturedHeaders[key] = request.allHTTPHeaderFields ?? [:]
         }

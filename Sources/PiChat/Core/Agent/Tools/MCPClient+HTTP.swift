@@ -17,7 +17,7 @@ extension MCPClient {
         let data = try JSONEncoder().encode(body)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = httpRequestTimeout
+        request.timeoutInterval = timeout(for: method)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         applyHTTPHeaders(headers, to: &request)
@@ -48,6 +48,34 @@ extension MCPClient {
             throw MCPClientError.rpcError(err.code, err.message)
         }
         return decoded.result ?? .null
+    }
+
+    func timeout(for method: String) -> TimeInterval {
+        method == "tools/call" ? 120 : httpRequestTimeout
+    }
+
+    func httpNotification(
+        url: URL,
+        headers: [String: String],
+        method: String
+    ) async throws {
+        let body: JSONValue = .object([
+            "jsonrpc": .string("2.0"),
+            "method": .string(method)
+        ])
+        let data = try JSONEncoder().encode(body)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = httpRequestTimeout
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue(method, forHTTPHeaderField: "X-MCP-Notification")
+        applyHTTPHeaders(headers, to: &request)
+        if let httpSessionID, !httpSessionID.isEmpty {
+            request.setValue(httpSessionID, forHTTPHeaderField: "mcp-session-id")
+        }
+        request.httpBody = data
+        _ = try await session.data(for: request)
     }
 
     func applyHTTPHeaders(_ headers: [String: String], to request: inout URLRequest) {

@@ -151,6 +151,7 @@ private func makeSession() -> URLSession {
             makeHTTP(200, url: url),
             jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
         )
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), Data())
         ValidationURLProtocol.enqueue(
             makeHTTP(200, url: url),
             jsonData([
@@ -243,6 +244,7 @@ private func makeSession() -> URLSession {
             makeHTTP(200, url: url),
             jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
         )
+        ValidationURLProtocol.enqueue(makeHTTP(200, url: url), Data())
         ValidationURLProtocol.enqueue(
             makeHTTP(200, url: url),
             jsonData([
