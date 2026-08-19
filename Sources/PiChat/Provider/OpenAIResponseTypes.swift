@@ -288,6 +288,7 @@ struct ChunkDelta: Decodable {
 
 struct ToolCallDelta: Decodable {
     let id: String?
+    let index: Int?
     let function: ToolCallFunctionDelta?
 }
 

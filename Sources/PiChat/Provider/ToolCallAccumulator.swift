@@ -8,13 +8,19 @@ struct AccumulatedToolCall {
 
 struct ToolCallAccumulator {
     private var calls: [String: AccumulatedToolCall] = [:]
-    private var orderedIds: [String] = []
+    private var orderedKeys: [String] = []
+    private var lastIndex = 0
 
     init() {}
 
     mutating func update(from delta: ToolCallDelta) {
-        let key = delta.id ?? ""
+        let index = delta.index ?? lastIndex
+        lastIndex = index
+        let key = "i:\(index)"
         if var call = calls[key] {
+            if let id = delta.id, !id.isEmpty, call.id.isEmpty {
+                call.id = id
+            }
             if let name = delta.function?.name, !name.isEmpty, call.name.isEmpty {
                 call.name = name
             }
@@ -23,7 +29,7 @@ struct ToolCallAccumulator {
             }
             calls[key] = call
         } else {
-            orderedIds.append(key)
+            orderedKeys.append(key)
             calls[key] = AccumulatedToolCall(
                 id: delta.id ?? "",
                 name: delta.function?.name ?? "",
@@ -33,6 +39,9 @@ struct ToolCallAccumulator {
     }
 
     func finalize() -> [AccumulatedToolCall] {
-        orderedIds.compactMap { calls[$0] }
+        orderedKeys.compactMap { key in
+            guard let call = calls[key], !call.name.isEmpty else { return nil }
+            return call
+        }
     }
 }

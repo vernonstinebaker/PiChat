@@ -28,8 +28,13 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
         lock.withLock { callCount }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
 
     override func startLoading() {
         let attempt = Self.lock.withLock {
@@ -89,10 +94,10 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
     private func makeProvider() throws -> OpenAIProvider {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ScriptedRetryURLProtocol.self]
-        return OpenAIProvider(
+        return try OpenAIProvider(
             name: "retry-test",
             modelID: "test-model",
-            baseURL: try #require(URL(string: "http://retry.local")),
+            baseURL: #require(URL(string: "http://retry.local")),
             sessionConfiguration: config,
             retryPolicy: RetryPolicy(maxAttempts: 3, baseDelay: 0.01, maxDelay: 0.02)
         )
@@ -109,7 +114,9 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
         for try await event in provider.stream(
             model: "test-model", messages: [], tools: [], options: StreamOptions()
         ) {
-            if case let .textDelta(text) = event { receivedText += text }
+            if case let .textDelta(text) = event {
+                receivedText += text
+            }
         }
 
         #expect(ScriptedRetryURLProtocol.currentCallCount() == 2)
@@ -118,7 +125,7 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
 
     @Test func `retries 503 until exhausted then throws`() async throws {
         ScriptedRetryURLProtocol.reset([
-            .httpStatus(503, headers: [:]),
+            .httpStatus(503, headers: [:])
         ])
         let provider = try makeProvider()
 
@@ -142,7 +149,7 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
 
     @Test func `does not retry 401`() async throws {
         ScriptedRetryURLProtocol.reset([
-            .httpStatus(401, headers: [:]),
+            .httpStatus(401, headers: [:])
         ])
         let provider = try makeProvider()
 
@@ -162,7 +169,7 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
     @Test func `retries connection refused then succeeds`() async throws {
         ScriptedRetryURLProtocol.reset([
             .urlError(.cannotConnectToHost),
-            .success(sse: Self.successSSE),
+            .success(sse: Self.successSSE)
         ])
         let provider = try makeProvider()
 
@@ -170,7 +177,9 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
         for try await event in provider.stream(
             model: "test-model", messages: [], tools: [], options: StreamOptions()
         ) {
-            if case let .textDelta(text) = event { receivedText += text }
+            if case let .textDelta(text) = event {
+                receivedText += text
+            }
         }
 
         #expect(ScriptedRetryURLProtocol.currentCallCount() == 2)
@@ -180,7 +189,7 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
     @Test func `mid-stream failure is not retried at provider level`() async throws {
         let partialSSE = "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"partial\"},\"finish_reason\":null}]}\n\n"
         ScriptedRetryURLProtocol.reset([
-            .successThenDrop(sse: partialSSE),
+            .successThenDrop(sse: partialSSE)
         ])
         let provider = try makeProvider()
 

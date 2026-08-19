@@ -39,4 +39,16 @@ struct RequestTimeoutDefaultTests {
 
         #expect(state.requestTimeout == 180.0)
     }
+
+    @Test func `mdns and rfc1918 hosts are local`() throws {
+        let mdns = try #require(URL(string: "http://vdsmini.local:5801"))
+        let lan = try #require(URL(string: "http://192.168.1.10:5801"))
+        let ten = try #require(URL(string: "http://10.0.0.5:5801"))
+        let remote = try #require(URL(string: "https://api.openai.com"))
+        #expect(isLocalProviderURL(mdns))
+        #expect(isLocalProviderURL(lan))
+        #expect(isLocalProviderURL(ten))
+        #expect(!isLocalProviderURL(remote))
+        #expect(resolveProviderRequestTimeout(baseURL: mdns) == DEFAULT_LOCAL_REQUEST_TIMEOUT)
+    }
 }

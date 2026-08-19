@@ -12,8 +12,13 @@ private final class ServedModelURLProtocol: URLProtocol, @unchecked Sendable {
         lock.withLock { self.sse = sse }
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
 
     override func startLoading() {
         let body = Self.lock.withLock { Self.sse }
@@ -37,10 +42,10 @@ private final class ServedModelURLProtocol: URLProtocol, @unchecked Sendable {
     private func makeProvider() throws -> OpenAIProvider {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [ServedModelURLProtocol.self]
-        return OpenAIProvider(
+        return try OpenAIProvider(
             name: "served-model-test",
             modelID: "requested-model",
-            baseURL: try #require(URL(string: "http://served.local")),
+            baseURL: #require(URL(string: "http://served.local")),
             sessionConfiguration: config
         )
     }
@@ -155,7 +160,6 @@ struct ServedModelAgentTests {
         #expect(servedFormat.requiresReasoningContent != requestedFormat.requiresReasoningContent)
     }
 }
-
 
 // MARK: - Proxy prefix stripping must not trigger re-detection
 

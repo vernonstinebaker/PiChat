@@ -10,11 +10,26 @@ public let DEFAULT_LOCAL_REQUEST_TIMEOUT: TimeInterval = 600
 /// Returns `true` when the URL targets a local/loopback inference server.
 public func isLocalProviderURL(_ url: URL) -> Bool {
     guard let host = url.host?.lowercased() else { return false }
-    return host == "localhost"
+    if
+        host == "localhost"
         || host == "127.0.0.1"
         || host.hasPrefix("127.")
         || host == "::1"
         || host == "0.0.0.0"
+        || host.hasSuffix(".local")
+    {
+        return true
+    }
+    if host.hasPrefix("10.") || host.hasPrefix("192.168.") {
+        return true
+    }
+    if host.hasPrefix("172.") {
+        let parts = host.split(separator: ".")
+        if parts.count >= 2, let second = Int(parts[1]), (16 ... 31).contains(second) {
+            return true
+        }
+    }
+    return false
 }
 
 /// Resolve the appropriate request timeout for a provider base URL.
@@ -34,6 +49,7 @@ public final class OpenAIProvider: Provider {
     private let session: URLSession
     private let timeoutInterval: TimeInterval
     private let retryPolicy: RetryPolicy
+    private let decoder = JSONDecoder()
 
     private struct ChunkStreamState {
         var finishReason: String?
@@ -51,7 +67,7 @@ public final class OpenAIProvider: Provider {
         authToken: String? = nil,
         headers: [String: String] = [:],
         timeoutIntervalForRequest: TimeInterval? = nil,
-        timeoutIntervalForResource: TimeInterval = 300,
+        timeoutIntervalForResource: TimeInterval? = nil,
         sessionConfiguration: URLSessionConfiguration? = nil,
         retryPolicy: RetryPolicy = .standard
     ) {
@@ -63,10 +79,12 @@ public final class OpenAIProvider: Provider {
         self.retryPolicy = retryPolicy
         let resolvedTimeout = timeoutIntervalForRequest ?? resolveProviderRequestTimeout(baseURL: baseURL)
         timeoutInterval = resolvedTimeout
+        let resourceTimeout = timeoutIntervalForResource
+            ?? max(resolvedTimeout, isLocalProviderURL(baseURL) ? DEFAULT_LOCAL_REQUEST_TIMEOUT : resolvedTimeout)
         let config = sessionConfiguration ?? {
             let c = URLSessionConfiguration.default
             c.timeoutIntervalForRequest = resolvedTimeout
-            c.timeoutIntervalForResource = timeoutIntervalForResource
+            c.timeoutIntervalForResource = resourceTimeout
             return c
         }()
         session = URLSession(configuration: config)
@@ -93,73 +111,55 @@ public final class OpenAIProvider: Provider {
                     var streamState = ChunkStreamState()
                     var resolvedToolCalls: [AccumulatedToolCall]?
                     var normalizer = ThinkTagStreamNormalizer(modelID: model)
+                    var byteBuffer = Data()
+                    byteBuffer.reserveCapacity(4096)
+                    var framer = SSEFramer()
+                    var cancelled = false
 
-                    var byteBuffer: [UInt8] = []
-                    var lineBuffer = ""
-                    var sseBuffer = ""
+                    func handleSSEEvent(_ event: SSEEvent) -> Bool {
+                        if event.data == "[DONE]" {
+                            return true
+                        }
+                        processChunk(
+                            data: event.data,
+                            accumulator: &toolAccumulator,
+                            streamState: &streamState,
+                            normalizer: &normalizer,
+                            continuation: continuation
+                        )
+                        return false
+                    }
 
                     outerLoop: for try await byte in bytes {
                         if Task.isCancelled {
+                            cancelled = true
                             break
                         }
 
                         if byte == UInt8(ascii: "\n") {
-                            if let line = String(bytes: byteBuffer, encoding: .utf8) {
-                                lineBuffer = line
-                            }
-                            byteBuffer = []
-
-                            if lineBuffer.hasPrefix("data: ") {
-                                let rawData = String(lineBuffer.dropFirst(6))
-                                let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
-                                if data == "[DONE]" {
-                                    break outerLoop
-                                }
-                            }
-
-                            if lineBuffer.isEmpty {
-                                if sseBuffer.hasPrefix("data: ") {
-                                    let rawData = String(sseBuffer.dropFirst(6))
-                                    sseBuffer = ""
-                                    // Strip CRLF in case the server uses \r\n line endings.
-                                    let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
-                                    if data == "[DONE]" {
-                                        break outerLoop
-                                    }
-                                    processChunk(
-                                        data: data,
-                                        accumulator: &toolAccumulator,
-                                        streamState: &streamState,
-                                        normalizer: &normalizer,
-                                        continuation: continuation
-                                    )
-                                }
-                                sseBuffer = ""
-                            } else {
-                                sseBuffer = lineBuffer
-                                lineBuffer = ""
+                            let line = String(data: byteBuffer, encoding: .utf8) ?? ""
+                            byteBuffer.removeAll(keepingCapacity: true)
+                            if let event = framer.ingest(line: line), handleSSEEvent(event) {
+                                break outerLoop
                             }
                         } else {
                             byteBuffer.append(byte)
                         }
                     }
 
-                    // Handle any trailing buffered chunk (stream ended without final newline)
-                    if !byteBuffer.isEmpty, let line = String(bytes: byteBuffer, encoding: .utf8) {
-                        sseBuffer = line
+                    if cancelled || Task.isCancelled {
+                        continuation.finish()
+                        return
                     }
-                    if sseBuffer.hasPrefix("data: ") {
-                        let rawData = String(sseBuffer.dropFirst(6))
-                        let data = rawData.hasSuffix("\r") ? String(rawData.dropLast()) : rawData
-                        if data != "[DONE]" {
-                            processChunk(
-                                data: data,
-                                accumulator: &toolAccumulator,
-                                streamState: &streamState,
-                                normalizer: &normalizer,
-                                continuation: continuation
-                            )
+
+                    if !byteBuffer.isEmpty {
+                        let line = String(data: byteBuffer, encoding: .utf8) ?? ""
+                        if let event = framer.ingest(line: line), handleSSEEvent(event) {
+                            // [DONE] in trailing line
                         }
+                    }
+                    if let event = framer.finish(), event.data != "[DONE]" {
+                        _ = handleSSEEvent(event)
                     }
 
                     for emission in normalizer.finish() {
@@ -395,13 +395,13 @@ public final class OpenAIProvider: Provider {
     ) {
         guard let raw = data.data(using: .utf8) else { return }
 
-        if let errorResp = try? JSONDecoder().decode(StreamErrorResponse.self, from: raw) {
+        if let errorResp = try? self.decoder.decode(StreamErrorResponse.self, from: raw) {
             continuation.yield(.error(ProviderError.apiError(errorResp.error.message)))
             continuation.finish()
             return
         }
 
-        guard let chunk = try? JSONDecoder().decode(CompletionChunk.self, from: raw) else { return }
+        guard let chunk = try? self.decoder.decode(CompletionChunk.self, from: raw) else { return }
         if let servedModel = chunk.model, !servedModel.isEmpty {
             streamState.servedModel = servedModel
         }
@@ -431,6 +431,10 @@ public final class OpenAIProvider: Provider {
             }
         }
 
+        if let usage = chunk.usage {
+            streamState.usage = usage
+        }
+
         if let finishReason = choice.finishReason {
             // Store for post-stream finalization; do not emit tool calls or .done here
             // because Pattern A fallback requires an async network call.
@@ -439,9 +443,6 @@ public final class OpenAIProvider: Provider {
             // with finish_reason:"stop" immediately after the tool_calls chunk.
             if streamState.finishReason == nil || finishReason != "stop" {
                 streamState.finishReason = finishReason
-            }
-            if let usage = chunk.usage {
-                streamState.usage = usage
             }
         }
     }
