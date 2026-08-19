@@ -56,7 +56,9 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("hello?")
-        let observed = await waitForCondition { vm.messages.count == 2 }
+        let observed = await waitForCondition {
+            !vm.isStreaming && vm.messages.count == 2
+        }
 
         #expect(observed)
         #expect(vm.messages[0].role == .user)
@@ -346,13 +348,18 @@ final class StreamingMockProvider: Provider {
         options: StreamOptions
     ) -> AsyncThrowingStream<StreamEvent, Error> {
         AsyncThrowingStream { continuation in
-            continuation.yield(.start)
-            continuation.yield(.textDelta("Th"))
-            continuation.yield(.textDelta("ere is just said "))
-            continuation.yield(.textDelta("\"hello?\""))
-            continuation.yield(.textDelta(" - this is a simple greeting."))
-            continuation.yield(.done(finishReason: .stop))
-            continuation.finish()
+            Task {
+                continuation.yield(.start)
+                continuation.yield(.textDelta("Th"))
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                continuation.yield(.textDelta("ere is just said "))
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                continuation.yield(.textDelta("\"hello?\""))
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                continuation.yield(.textDelta(" - this is a simple greeting."))
+                continuation.yield(.done(finishReason: .stop))
+                continuation.finish()
+            }
         }
     }
 }
