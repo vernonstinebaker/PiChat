@@ -27,6 +27,9 @@ struct AgentChatView: View {
     @State private var showChatSettings = false
     @State private var showFolderPicker = false
     @State private var conversationMode: ConversationMode = .agent
+    @State private var frozenRuns: [AgentTimelineRun] = []
+    @State private var lastFrozenCount = 0
+    @State private var lastFrozenStreaming = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,6 +41,7 @@ struct AgentChatView: View {
         }
         .onAppear {
             loadSelectedSession()
+            refreshFrozenRuns()
         }
         .task(id: appState.sessionService.selectedSession?.id) {
             await validateAndAutoSelectModel()
@@ -102,24 +106,33 @@ private extension AgentChatView {
             ScrollView {
                 LazyVStack(spacing: 20) {
                     if let vm = viewModel {
-                        let runs = timelineRuns(for: vm)
-                        let visibleMessages = displayedMessages(for: vm)
+                        let visibleMessages = ChatTranscriptLayout.frozenMessages(
+                            vm.messages,
+                            isStreaming: vm.isStreaming,
+                            streamingID: vm.streamingMessageID
+                        )
                         if visibleMessages.isEmpty, !vm.isStreaming {
                             emptyState
                         }
 
                         if conversationMode == .agent {
-                            ForEach(Array(runs.enumerated()), id: \.element.id) { runIndex, run in
+                            ForEach(Array(frozenRuns.enumerated()), id: \.element.id) { runIndex, run in
                                 TimelineRunView(
                                     run: run,
-                                    isMostRecentRun: runIndex == runs.indices.last
+                                    isMostRecentRun: runIndex == frozenRuns.indices.last && !vm.isStreaming
                                 )
                                 .id(run.id)
+                            }
+                            if vm.isStreaming {
+                                liveAssistantFooter(vm: vm)
                             }
                         } else {
                             ForEach(visibleMessages) { message in
                                 MessageBubble(message: message)
                                     .id(message.id)
+                            }
+                            if vm.isStreaming {
+                                liveAssistantFooter(vm: vm)
                             }
                         }
                     } else {
@@ -137,16 +150,16 @@ private extension AgentChatView {
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: viewModel?.messages.count ?? 0) { _, _ in
-                scrollToBottom(proxy: proxy)
+                refreshFrozenRuns()
+                withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
             }
-            .onChange(of: viewModel?.currentReasoning) { _, _ in
-                scrollToBottom(proxy: proxy)
-            }
-            .onChange(of: viewModel?.currentResponse) { _, _ in
-                scrollToBottom(proxy: proxy)
-            }
-            .onChange(of: viewModel?.currentToolName) { _, _ in
-                scrollToBottom(proxy: proxy)
+            .onChange(of: viewModel?.isStreaming ?? false) { _, isStreaming in
+                refreshFrozenRuns()
+                if isStreaming {
+                    proxy.scrollTo("streaming", anchor: .bottom)
+                } else {
+                    withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
+                }
             }
         }
     }
@@ -450,28 +463,53 @@ private extension AgentChatView {
         }
     }
 
-    private func shortModelName(_ id: String) -> String {
-        id.components(separatedBy: "/").last ?? id
+    private func liveAssistantFooter(vm: AgentViewModel) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !vm.liveThinking.isEmpty {
+                ThinkingBubble(
+                    content: vm.liveThinking,
+                    copyText: vm.liveThinking,
+                    collapsible: !vm.liveResponse.isEmpty
+                )
+            }
+            if !vm.liveResponse.isEmpty {
+                AssistantTextBubble(text: vm.liveResponse, isLive: true)
+            }
+            if let tool = vm.currentToolName {
+                Label(tool, systemImage: "wrench.and.screwdriver")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func scrollToBottom(proxy: ScrollViewProxy) {
-        withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
-    }
-
-    private func timelineRuns(for vm: AgentViewModel) -> [AgentTimelineRun] {
-        AgentTimelineBuilder.build(
-            from: vm.messages,
+    private func refreshFrozenRuns() {
+        guard let vm = viewModel else {
+            frozenRuns = []
+            lastFrozenCount = 0
+            lastFrozenStreaming = false
+            return
+        }
+        let count = vm.messages.count
+        guard
+            ChatTranscriptLayout.shouldRefreshFrozenRuns(
+                previousCount: lastFrozenCount,
+                count: count,
+                wasStreaming: lastFrozenStreaming,
+                isStreaming: vm.isStreaming
+            ) else { return }
+        lastFrozenCount = count
+        lastFrozenStreaming = vm.isStreaming
+        frozenRuns = ChatTranscriptLayout.frozenTimelineRuns(
+            messages: vm.messages,
             isStreaming: vm.isStreaming,
-            currentToolName: vm.currentToolName,
-            lastError: vm.lastError
+            streamingID: vm.streamingMessageID
         )
     }
 
-    private func displayedMessages(for vm: AgentViewModel) -> [Message] {
-        guard vm.isStreaming, let streamingMessageID = vm.streamingMessageID else {
-            return vm.messages
-        }
-        return vm.messages.filter { $0.id != streamingMessageID }
+    private func shortModelName(_ id: String) -> String {
+        id.components(separatedBy: "/").last ?? id
     }
 
     private func loadSelectedSession() {
@@ -487,6 +525,8 @@ private extension AgentChatView {
         if !cached.modelID.isEmpty {
             appState.modelName = cached.modelID
         }
+        lastFrozenCount = -1
+        refreshFrozenRuns()
     }
 
     private func updateSelectedModel(_ modelID: String) {
