@@ -1,384 +1,1240 @@
-# PLAN.md — Local-Model Agent-Loop Robustness (Phases 12–16)
+# PLAN.md — Make PiChat Fast, Honest, and Production-Grade (Phases 19–27)
 
 > **Status header — update this block in every phase commit.**
 >
-> - Plan created: 2026-08-15
-> - Phases: 12 (loop detection) → 13 (max-cap closure) → 14 (served-model check) → 15 (truncation signature) → 16 (token estimator)
-> - Progress: [x] 12 [x] 13 [x] 14 [x] 15 [x] 16
-> - Origin: robustness review of `atomic-agent` (a llama-server-native TS agent) against PiChat.
->   The reference snapshot lived at `/tmp/atomic-agent-inspect` — **do not depend on it; this
->   document embeds every design detail needed.**
+> - Plan created: 2026-08-19
+> - Phases: 19 (lifecycle + compaction) → 20 (file-tool hygiene) → 21 (grep) →
+>   22 (async process + MCP framing) → 23 (stream correctness) →
+>   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
+>   27 (dead-code / wrap-up gates)
+> - Progress: [ ] 19 [ ] 20 [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25 [ ] 26 [ ] 27
+> - Origin: full-repo audit after phases 12–18 (parent + three explore
+>   agents). Verdict: the agent loop is already production-grade for local
+>   models; the app is **not** the most optimized or best possible
+>   implementation. Beyond unwired subsystems and hot paths, there are
+>   concrete correctness bugs: `EditTool.replaceAll` can hang, Stop can
+>   finalize a cancelled stream as success, `clear`/`restore` do not reset
+>   `Agent.messages`, and chat mode hides the live reply.
 
-> **Historical archive**: this file previously tracked the post-WWDC 2026 plan (phases
-> 1–32 complete; 33–38 drafted but superseded by later work — structured tool-call
-> parsing shipped as `Core/Agent/ToolCallParser.swift`, connection resilience evolved
-> through retry phases 6/8, FoundationModels provider shipped experimental). That plan is
-> retired; nothing in it is pending.
+> **Historical archive**: phases 1–18 are complete and pushed. The previous
+> PLAN.md tracked phases 12–16 (loop detection, max-iter close, served-model
+> check, truncation signatures, token estimator). Phases 17–18 (local tool-call
+> formats + Qwen3.6 restore) shipped without being added here. Do not re-open
+> 1–18 unless a regression appears. This document is the next plan, not an
+> append.
 
-## Why these five
+---
 
-PiChat targets local models, which repeat tool calls, hit iteration caps silently, get
-silently re-routed by proxies, and drown the model in truncated logs. Phases 12–16 close
-those five gaps. They were chosen over atomic-agent's other machinery (GBNF grammar
-constraining, KV slot pinning, memory/recall) because those are llama-server-native or
-against PiChat's minimalism.
+## Verdict (read this first)
+
+PiChat is a serious local-first agent, not a prototype. The core loop already
+has graduated loop detection, soft handoff, max-iteration closure, mid-stream
+resume, Pattern-A tool-call fallback, served-model re-detection, MCP keyword
+filtering, parallel tool batches with abort, and a client-side tool-call parser
+that covers GLM/Qwen/Gemma/atem markup. Swift 6 complete concurrency is on.
+The framework/app split is real: `Package.swift` excludes `App/` and `UI/`,
+and no SwiftUI import exists outside those folders.
+
+It is **not** the most optimized or best possible implementation, for
+four classes of gap:
+
+1. **Correctness bugs in shipped paths.** `EditTool.replaceAll` infinite-loops
+   when `newString` contains `oldString` (or `oldString` is empty).
+   `OpenAIProvider.stream` treats cancel as success (Pattern-A fallback +
+   `.done`). `AgentViewModel.clear` / `restoreSession` never reset
+   `Agent.messages`. `stop()` then `send()` races `isRunning`. Chat mode
+   filters out the in-flight assistant. Session settings (prompt / temp /
+   max tokens) are not persisted. Corrupt session files are deleted on
+   launch. Catalog refresh uses `cachedAuthToken` and often fetches unauthed.
+2. **Finished machinery the app never turns on.** Compaction,
+   `toolApprovalHandler`, `LatencyTracker`, `MemoryPressureManager`.
+   `AgentViewModel.send` rebuilds a stripped `AgentConfig` and wipes the rest.
+3. **Hot paths that fight local-MLX latency.** `waitUntilExit()` on the
+   cooperative pool. Per-byte SSE + two `JSONDecoder()`s per event.
+   Timeline + Markdown rebuild on every token. `ToolCallAccumulator` keys
+   only on `id` and drops standard OpenAI `index` deltas.
+4. **Product and architecture drift.** Three session stores. Dual
+   `ChatMessage`/`Message`. README lies (branching, macOS 15). Scheduler
+   names `grep` but the tool does not exist. MCP stdio is NDJSON, not
+   Content-Length.
+
+This plan closes those gaps in TDD phases that fit Pi-style minimalism.
+It does **not** add GBNF, KV-cache pinning, a second provider protocol, or
+hand-holding validation. Trust the model; fix the bugs; make the existing
+seams actually run; make the hot path cheap.
+
+---
+
+## Current baseline (do not regress)
+
+Recorded 2026-08-19 by reading the tree on `main` (`034c5aa` plus one dirty
+file — see Resume protocol).
+
+| Area | State | Do not redo |
+|---|---|---|
+| Agent loop | `Sources/PiChat/Agent/Agent.swift` `runLoop` — loop tracker, soft handoff, max-iter synthetic close, vision retry, mid-stream resume | Phases 12–16 |
+| Tool-call parse | `Core/Agent/ToolCallParser.swift` — JSON, `<tool_call>`, Qwen `<function=`, Gemma `<\|tool_call>`, atem | Phase 17 |
+| Streaming provider | `Provider/OpenAI.swift` — retry on connect, Pattern-A non-stream fallback, think-tag normalizer, served-model | Phases 6, 8, 14 |
+| Parallel tools | `Tool/Scheduler.swift` + `Agent.runLoop` task group, `maxConcurrentTools` | Keep |
+| MCP | keyword index + reconnect | Phases 51–55 |
+| Compaction | `Tool/SessionCompactor.swift` + `SessionSummarizer` — **default off** | Wire in 19, do not rewrite |
+| Truncation | `ToolOutputTruncator` 1 MB / 2000 lines + error signature | Phase 15 |
+| Token estimate | over-count `max(chars/3.6, words×1.4)` | Phase 16 |
+| Tests | ~535 unit, live matrix in `RequestedModelMatrixTests.swift` | Keep green |
+
+Known pre-existing live-suite variance (do not chase unless a phase
+introduces a *new* failure mode): Qwen/GLM reasoning-channel flake,
+canonical-prompt completion on small local models, `RealMCPUITests`
+expecting a `vikunja` server, catalog-model live drift. Documented in
+the old Ground rules §6 and the matrix known-limitation tables.
+
+Known unit flake: `Session directory isolation` under full parallel
+`swift test --filter PiChatTests`. Passes in isolation. Rerun before
+investigating.
+
+---
+
+## Findings the phases address (evidence)
+
+Citations are signatures, not frozen line numbers. Locate by name.
+
+### A. Unwired subsystems (high)
+
+- `AgentConfig.compactionEnabled` defaults to `false`
+  (`Sources/PiChat/Agent/Config.swift`). The only call sites that set
+  `true` are tests (`SessionSummarizerTests`, `AgentTests`).
+- `AgentViewModel.send` builds:
+
+  ```swift
+  let currentConfig = AgentConfig(
+      systemPrompt: rendered,
+      temperature: temperature,
+      maxTokens: maxTokens,
+      contextWindow: contextWindow
+  )
+  await agent.applyConfig(currentConfig)
+  ```
+
+  That **resets** loop thresholds, compaction, streaming batch interval, and
+  stream-retry policy to defaults every send. `applyConfig` replaces the
+  whole struct (`Agent.applyConfig`).
+- `toolApprovalHandler` is implemented in `Agent.runLoop` and tested, but
+  no UI or AppState ever sets it. **Out of scope this plan** (trust-the-model).
+- `LatencyTracker` and `MemoryPressureManager` have tests only
+  (`Tests/PiChatTests/PerformanceTests.swift`). No production call site.
+
+### B. File tools blow the context window (high)
+
+- `ReadTool.execute` is `String(contentsOf:)` of the entire file. No
+  `offset` / `limit`. A 2 MB source file becomes a tool result, then gets
+  truncated at 1 MB / 2000 lines — still huge for a 32k local window.
+- `EditTool` `replaceAll` is a `while result.range(of:)` loop (quadratic
+  on many hits).
+- `WriteTool` / `ReadTool` / `EditTool` accept any absolute path. That is
+  a product decision (trust the model), **not** a bug. Do not add a jail
+  unless a later plan says so.
+- `ToolScheduler.defaultToolEffects` already lists `"grep": [.read]`,
+  `"find": [.read]`, `"ls": [.read]` — but those tools do not exist. The
+  model is forced through `shell` for search.
+
+### C. Blocking process I/O (high)
+
+- `ShellTool.execute` → `process.waitUntilExit()` inside
+  `withTaskCancellationHandler` (`Core/Agent/Tools/ShellTool.swift`).
+  This blocks a Swift concurrency thread for the lifetime of the child.
+- `MCPClient+Stdio` does the same when `availableData` is empty and the
+  process is still running.
+- Shell has no timeout; a hung `sleep 3600` occupies a tool slot until
+  abort.
+
+### D. Stream hot path (medium–high)
+
+- `OpenAIProvider.stream` walks bytes one at a time, rebuilds `[UInt8]`
+  per line (`byteBuffer = []`), and keeps only the last non-empty line in
+  `sseBuffer` (last-line-wins, not SSE spec). Multi-line `data:` and
+  `event:`/`id:` are dropped. `SSESession` exists and is unused by
+  OpenAI.
+- `processChunk` does `JSONDecoder().decode` twice per event (error
+  envelope then `CompletionChunk`).
+- `AgentViewModel` is `@MainActor` but still wraps every event in
+  `await MainActor.run { handleEvent }` — extra hop, not the main cost.
+- `handleEvent(.messageUpdate)` linear-scans `messages` by id and
+  replaces the whole `Message` (content array copy) ~every 16 ms
+  (`streamingBatchInterval`).
+
+### E. Streaming UI (medium–high)
+
+- `AgentChatView.messagesArea` calls `timelineRuns(for:)` and
+  `displayedMessages(for:)` in `body`. `AgentTimelineBuilder.build`
+  walks every message on every `currentResponse` change.
+- Four `onChange` handlers (`messages.count`, `currentReasoning`,
+  `currentResponse`, `currentToolName`) each `scrollToBottom`.
+- `AssistantTextBubble` → `MarkdownView` → `StructuredText(markdown:)`
+  re-parses the full assistant string every token.
+- Image attachments exist in `MessageContent.image` and the OpenAI
+  request body; there is **no** composer drop/paste UI.
+
+### F. Persistence duplication (medium)
+
+- Live path: `AppState.saveSession` → `SessionStore.saveSync` (atomic
+  JSON). On failure, a `Task` writes the same payload via
+  `PersistenceIO.saveSessionData` to the same directory.
+- `JSONLSessionStore` (`Session/JSONLStore.swift`) is named JSONL, writes
+  JSON, and is only reached from `SessionIndex.scan` — unused by the app.
+- Three types: `SessionData`/`MessageData`, `ChatMessage`, `Message`.
+  Mapping lives in `AppState.swift` extensions. `ChatMessage.init(from:)`
+  (OpenAI-shaped JSON) drops ids (`id = UUID()`); session files go
+  through `MessageData` and keep ids.
+
+### G. Format config and docs (medium)
+
+- `ModelFormatConfig.detect` is a 270-line keyword chain. AGENTS.md still
+  says GLM-5.1 has no `reasoning_content`; the detector now returns
+  `supportsReasoningContent: true` / `requiresReasoningContent: true`.
+- Grok-via-OpenRouter is `supportsReasoningContent: false` in code;
+  AGENTS.md lists Grok 4.3/4.20 as `reasoning_content + native tool
+  calls` with OpenRouter IDs.
+- README: macOS 15+, Xcode 16+, "branching support", default model
+  "Qwen3.6-27B (8-bit)". Reality: macOS 26, no fork/branch API, CLI
+  default `mlx-community/Qwen3.6-27B-8bit`, matrix uses 4-bit.
+- `FoundationModelsProvider` concatenates `contentText` and ignores
+  tools. Experimental leftover; do not surface it as a real provider.
+- Force-unwraps in production: `URL(string: "http://127.0.0.1:5801")!`
+  in `ProviderService.makeProvider` and `AppState.makeAgentViewModel`
+  (sub-agent fallback). AGENTS.md forbids this outside tests.
+
+### H. Lifecycle and stream-correctness bugs (critical / high)
+
+Found on the second audit pass; these outrank compaction.
+
+- `EditTool.replaceAll` (`EditTool.swift`): `while result.range(of: oldString)`
+  never terminates if `oldString` is empty or `newString` contains
+  `oldString` (`"a"` → `"aa"`). **Zero** Read/Write/Edit unit tests today.
+- `OpenAIProvider.stream`: `Task.isCancelled` only `break`s the byte loop,
+  then still flushes SSE, runs Pattern-A non-streaming fallback, and emits
+  `.done(.stop)`. Stop can persist a truncated reply as a completed turn
+  or fire a second full generation.
+- `AgentViewModel.clear()` wipes VM messages only. `Agent` has no `reset`.
+  Next `send` appends onto the old actor transcript. `restoreSession` is
+  the same: UI-only. Rebuild-from-`session.messages` then
+  `restoreSession(existing.messages)` can split Agent vs VM if MCP
+  rebuilds without a sync.
+- `stop()` sets `isStreaming = false` and cancels without waiting for
+  `isRunning` to clear. Immediate `send` hits `"Agent is already running"`.
+- Abort mid-stream `return`s without appending the partial assistant
+  (the unexpected-end path at the bottom of `streamLoop` does append).
+- `ToolCallAccumulator.update` keys on `delta.id ?? ""`. Standard OpenAI
+  chunks send `id` once, then `{index:0, function:{arguments:"…"}}`. Those
+  land as a second empty-name call. Mitigation is a full non-stream retry
+  (`hasSuffix("}")`); untested for the incremental-id-omitted case.
+- `timeoutIntervalForResource` defaults to 300s while local request
+  timeout is 600s. Generations >5 min die. Integration tests already
+  override this; production does not.
+- `isLocalProviderURL` is loopback-only. Hosts like `a Mac` / `orangepi`
+  get the 60s remote timeout.
+- Chat mode (`displayedMessages`) drops `streamingMessageID` and has no
+  live `currentResponse` bubble. Agent/timeline mode streams; chat does not.
+- `syncSession` does not copy `systemPrompt` / `temperature` / `maxTokens`.
+  Settings popover lies across process restart.
+- `loadSessions` `removeItem`s any JSON that fails decode. Silent data loss.
+- `AppState.refreshModelCatalogs` uses `cachedAuthToken` (empty at launch)
+  and deletes the catalog on failure. Settings path uses `authToken(for:)`
+  correctly.
+- `filteredToolDefinitions` returns `[]` when context is empty — hides
+  built-ins on image-only turns.
+- MCP stdio is `json\n` (NDJSON), not `Content-Length` framing. HTTP
+  initialize does not send `notifications/initialized`.
+- Unknown tools default to `[.write]` so two MCP reads serialize.
+- Artifact cache is write-only; the model cannot retrieve a redacted body.
+- `FoundationModelsProvider` is unused in `ProviderService` and would
+  reprint cumulative Apple snapshots as deltas.
+
+### I. Deliberately not in this plan
+
+- Workspace jail / path sandbox for tools (trust-the-model).
+- Tool-approval UI (handler exists; wiring it is a product change).
+- Session branching (README lie; a real fork is a later plan).
+- Image paste/drop UI (provider already accepts images).
+- New providers (Anthropic Messages, Gemini). `Provider` is the seam;
+  OpenAI-compatible is the product.
+- GBNF / llama-server slot pinning (wrong stack).
+- Rewriting `ToolCallParser` (phase 17 just made it work).
+- Making the live matrix fully green (variance is server-side).
+
+---
 
 ## Ground rules (binding for every phase)
 
-1. Follow `AGENTS.md` exactly: TDD (red → green → refactor), no force-unwraps outside test
-   fixtures, minimal comments, `@MainActor` only for ViewModels.
-2. **Red first**: write the failing test, run it, confirm the specific failure (compile
-   error naming the missing symbol, or the exact assertion). Only then implement.
-3. Fast gate loop per phase (run from repo root):
+1. Follow `AGENTS.md` exactly: TDD (red → green → refactor), no
+   force-unwraps outside test fixtures, minimal comments, `@MainActor`
+   only for ViewModels. PiChat framework: **zero SwiftUI imports**.
+2. **Red first**: write the failing test, run it, confirm the specific
+   failure. Only then implement.
+3. Fast gate loop per phase (repo root):
+
    ```bash
-   swift test --filter PiChatTests          # unit suite — must be fully green
-   swiftlint --strict                        # 0 violations
-   swiftformat --lint Sources                # 0 files need formatting (run `swiftformat Sources` if drift)
+   swift test --filter PiChatTests
+   swiftlint --strict
+   swiftformat --lint Sources
    ```
-4. `xcodegen generate` **whenever a file is added or renamed** (the Xcode project is
-   gitignored and must be regenerated; `swift test` does not need it, `xcodebuild` does).
-5. Commit per phase: `git commit -m "phase N: <summary>"` **including the updated
-   PLAN.md checkboxes and status header**, then `git push origin main`.
-6. The full `xcodebuild test` gate runs ONCE at the end (phase 16 wrap-up), not per phase:
-   the integration suites stream live models from the 5801 proxy (~50 min) and carry
-   **known pre-existing failures** (17 as of 2026-08-14: Qwen reasoning-channel flakiness,
-   `RealMCPUITests` expecting a `vikunja` server entry, catalog-model live variance).
-   These were verified identical on a pre-change baseline — do not chase them.
-7. Known flake: `Session directory isolation` occasionally fails when the whole unit suite
-   runs in parallel; it passes in isolation and on rerun. Rerun before investigating.
 
-## Resume protocol (cold start — an agent with no memory of prior sessions)
-
-1. `cd /Volumes/EnvoyUltra/Programming/Swift/PiChat && git status && git log --oneline -8`.
-2. Read this PLAN.md top to bottom. Cross-check the status header + checkboxes against
-   `git log` (each completed phase is one pushed commit `phase N: …`).
-3. Find the first unchecked phase. Read its spec below **and** the current state of every
-   file it lists (line numbers in this plan are advisory; locate code by the quoted
-   signatures). If an earlier phase is half-done (working tree dirty, unpushed commit),
-   finish or repair it first: run the fast gate loop, fix, commit, push.
-4. Execute the phase spec exactly: tests first, then implementation, then gates, then
-   commit + push with PLAN.md updated.
-5. If a spec step conflicts with the code you find (the codebase moved on), trust the
-   code, adapt minimally, and record the deviation in the phase's commit message.
+   If format drifts: `swiftformat Sources` then re-lint.
+4. `xcodegen generate` whenever a file is added or renamed (the Xcode
+   project is gitignored; `swift test` does not need it, `xcodebuild`
+   does).
+5. Commit per phase: `git commit -m "phase N: <summary>"` **including
+   this PLAN.md** (checkboxes + status header), then
+   `git push origin main`.
+6. Full `xcodebuild test` + `periphery scan` run **once** in phase 27,
+   not per phase. Live matrix (~50 min) has documented variance — do
+   not chase it. Any *new* unit failure is a blocker.
+7. Keep diffs scoped. Do not "while I'm here" refactor adjacent files.
+   If a spec step conflicts with the code you find, trust the code,
+   adapt minimally, and record the deviation in the commit message.
+8. Do not enable tool approval, path jails, or new provider protocols
+   in these phases.
 
 ---
 
-## Phase 12 — Graduated loop detection (flagship) `[x]`
+## Resume protocol (cold start)
 
-**Goal.** Replace the hard-stop duplicate-tool-call guard with a graduated
-warn → veto → breaker tracker, so a local model that re-emits the same call gets
-steered back on track instead of killing the run.
+An agent with no memory of prior sessions must:
+
+1. `cd /Volumes/EnvoyUltra/Programming/Swift/PiChat && git status && git log --oneline -12`.
+2. Read this PLAN.md top to bottom. Cross-check the status header +
+   checkboxes against `git log` (completed phases are `phase N: …`
+   commits).
+3. **Dirty tree check.** As of plan creation, this uncommitted diff
+   existed:
+
+   ```
+   Tests/PiChatIntegrationTests/RequestedModelMatrixTests.swift
+   ```
+
+   It adds `mlx-community/om-` to local exclusions and records gemma-4
+   canonical-prompt limitations. It is **not** part of phases 19–25.
+   Handle it before phase 19:
+
+   - If still dirty and you agree with the table: commit it alone as
+     `chore: record gemma-4 canonical-prompt limitations and om- exclusion`.
+   - If you do not want it: `git restore` that file.
+   - Do not mix it into an unrelated phase.
+
+4. Find the first unchecked phase. Read its spec **and** the current
+   state of every file it lists (search by the quoted signatures).
+   If an earlier phase is half-done (dirty tree, unpushed commit),
+   finish or repair it first.
+5. Execute the phase spec exactly: tests first, implementation, fast
+   gates, commit + push with PLAN.md updated.
+6. If you are mid-phase and the session dies: the next agent starts at
+   step 1. Partial work in the working tree is the resume point.
+
+---
+
+## Phase 19 — Agent/VM lifecycle, then wire compaction `[ ]`
+
+**Goal.** VM and `Agent` share one history. Stop/clear/restore cannot
+diverge or race. Then: long sessions actually compact, and `send` no
+longer wipes loop/retry/compaction settings.
+
+**Why.** These are the highest-severity product bugs. Compaction is
+useless if `clear` leaves 200 messages on the actor, and `stop`+`send`
+is a daily gesture.
 
 **Files.**
-- NEW `Sources/PiChat/Agent/ToolLoopTracker.swift`
-- NEW `Tests/PiChatTests/AgentTests/ToolLoopTrackerTests.swift`
-- MODIFY `Sources/PiChat/Agent/Config.swift` (AgentConfig fields)
-- MODIFY `Sources/PiChat/Agent/Agent.swift` (runLoop integration; removes
-  `previousToolCallSignature`)
-- MODIFY `Tests/PiChatTests/AgentTests/AgentTests.swift` (update pinned duplicate-guard test)
+- MODIFY `Sources/PiChat/Agent/Agent.swift` (add `reset`)
+- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift`
+  (`clear`, `restoreSession`, `stop`, `send`)
+- MODIFY `Sources/PiChat/Agent/Config.swift` (`overlaying`)
+- MODIFY `Sources/PiChat/Core/AppState.swift`
+  (`makeAgentViewModel`, `SessionService.rebuildViewModel` seed)
+- MODIFY `Sources/PiChat/UI/ChatSettingsSheet.swift` — compaction toggle
+- MODIFY `Tests/PiChatTests/ViewModelTests.swift`
+- MODIFY `Tests/PiChatTests/AgentHistoryRestorationTests.swift`
+- MODIFY `Tests/PiChatTests/AgentTests/AbortTests.swift`
 
-**Design (self-contained).**
+**Design — do in this order (each step red then green).**
 
-`ToolLoopTracker` — a `Sendable` struct owned per-`runLoop` (created once before the
-turn loop, where `previousToolCallSignature` is declared today):
+### 19a. `Agent.reset`
 
 ```swift
-public struct ToolLoopObservation: Sendable, Equatable {
-    public enum Level: String, Sendable { case warn, veto, breaker }
-    public let level: Level
-    public let tool: String
-    public let count: Int              // consecutive-occurrence count for this signature
-    public let warningKey: String      // "<tool>|<argumentsJSON>" — dedup key for notices
+public func reset(messages: [Message] = []) {
+    self.messages = messages
+    queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
+    // do not touch config, tools, provider, artifactCache
 }
-
-public struct ToolLoopTracker: Sendable {
-    public init(warnThreshold: Int = 2, vetoThreshold: Int = 3, breakerVetoStreak: Int = 2)
-    public mutating func observe(calls: [ToolCall]) -> [ToolLoopObservation]
-    public mutating func recordExecuted(_ call: ToolCall)   // resets veto streak for that signature
-    // Returns the breaker observation when this veto reaches breakerVetoStreak; nil otherwise.
-    public mutating func recordVetoed(_ call: ToolCall) -> ToolLoopObservation?
-    public mutating func shouldEmitWarning(key: String, count: Int) -> Bool  // dedup: same key emits once per count
-}
 ```
 
-Semantics:
-- **Signature key**: `"\(name)\u{1F}\(argumentsJSON)"` — identical shape to today's
-  `currentToolCallSignature` element, applied per-call (not per-turn-array).
-- **Streak counting**: `observe` increments the consecutive count for each observed
-  call's key and resets all *other* keys' consecutive counts. First occurrence = 1.
-- **Levels** (defaults warn=2, veto=3, breaker=vetoStreak≥2):
-  - count ≥ warnThreshold → `.warn` (call still executes)
-  - count ≥ vetoThreshold → `.veto` (call is refused; see integration)
-  - `recordVetoed(call)` increments that key's veto streak; when the streak reaches
-    `breakerVetoStreak` it returns a `.breaker` observation (non-nil) — the caller ends
-    the run gracefully. `recordExecuted(call)` resets the key's veto streak (and its
-    consecutive count is already reset by the interleaving `observe` of other calls).
-- `observe` returns at most one observation per call, highest level wins.
-- Any threshold ≤ 1 disables that stage (emit nothing for it).
+Refuse to reset while `isRunning` (throw or return a `Bool`). Tests
+will cover the running case via `stop` waiting.
 
-**AgentConfig additions** (with defaults so all existing call sites compile):
-```swift
-public var loopWarnThreshold: Int        // default 2
-public var loopVetoThreshold: Int        // default 3
-public var loopBreakerVetoStreak: Int    // default 2
-```
+### 19b. VM lifecycle
 
-**Agent.runLoop integration** — replace the block that today reads
-`let currentToolCallSignature = allToolCalls.map { "\($0.name)\u{001F}\($0.argumentsJSON)" }`
-followed by `if currentToolCallSignature == previousToolCallSignature { … return }`
-and `previousToolCallSignature = currentToolCallSignature`:
+- `clear()`: `stop()` then `await agent.reset()` then wipe VM fields.
+  `clear` may need to become `async` or keep using `Task` but then
+  `send` must wait until reset finishes. Prefer making the existing
+  `streamTask` completion the single place that sets `isStreaming =
+  false`, and have `clear`/`restore` `await` that.
+- `restoreSession(id:messages:)`: `stop()`, `await agent.reset(messages:)`,
+  then set VM fields. Today it only assigns `self.messages`.
+- `SessionService.rebuildViewModel`: seed the new `Agent` from
+  `existing.messages`, not `session.messages` (or `syncSession` first).
+  The VM restore must match.
 
-1. `var loopTracker = ToolLoopTracker(...)` declared before the while loop (fed from the
-   three new config fields).
-2. After `parseToolCalls` yields non-empty `allToolCalls`:
-   `let observations = loopTracker.observe(calls: allToolCalls)`.
-3. **Warn**: for each `.warn`-level observation where
-   `loopTracker.shouldEmitWarning(key:obs.warningKey, count:obs.count)` is true, inject a
-   one-shot steering message via `queue.pushSteering(Message(role: .user, …))` (same
-   mechanism as `checkSoftHandoff` in `Agent+LoopHelpers.swift`), text:
-   `"Note: The tool \"<name>\" has now been called <N> times with identical arguments and returned the same information. Do not repeat it again. Use a different tool, different arguments, or reply with what you already have."`
-   Log via `agentLog.warning`.
-4. **Veto**: partition `allToolCalls` into `allowed` / `vetoed` (a call is vetoed when its
-   observation level is `.veto`). The existing batch scheduling runs over `allowed` only.
-   For each vetoed call:
-   - Append a tool-result message (role `.tool`, `toolCallID`/`toolName` set) with text:
-     `"Error: Tool call refused — this exact call was already made <N> times. Change approach: use a different tool, different arguments, or produce your final answer."`
-   - Yield `.messageStart`/`.messageEnd` for it, plus
-     `.toolExecutionEnd(toolCallID:toolName:result: .failure(ToolError.executionFailed(ToolApprovalDenialError(reason: …))))`
-     — mirror the existing tool-approval `deny` block in `Agent.swift` for the exact
-     message/event shape.
-   - `loopTracker.recordVetoed(call)`; if it returns a non-nil breaker observation:
-     append a final assistant message in the style of the old duplicate-guard
-     message (reuse the phrase "stop here instead of repeating", include the last tool
-     result summary via the existing `recentToolResults(for:)` helper), yield
-     `.messageStart`/`.messageEnd`, then `return` — graceful end, session stays usable.
-5. Executed calls: `loopTracker.recordExecuted(call)` once per call after its result is
-   handled (after the batch loop is simplest and sufficient).
-6. Delete `previousToolCallSignature` and its assignment entirely.
+### 19c. `stop` then `send` must not hit `isRunning`
 
-**Tests.**
+`stop()` today: abort, cancel, `isStreaming = false`, `streamTask = nil`.
+The actor is still in `runLoop`.
 
-`ToolLoopTrackerTests.swift` (pure unit):
-- `no observation for first occurrence`
-- `warn at second consecutive identical call`
-- `veto at third consecutive identical call`
-- `breaker after two consecutive vetoes of same signature`
-- `streak resets when a different call intervenes` (A, A, B, A → second A is occurrence 1)
-- `different arguments are different signatures`
-- `shouldEmitWarning dedups by key and count`
+Change:
 
-`AgentTests.swift` — update the existing pinned test (finds `DuplicateToolLoopProvider`,
-currently asserts `executedArguments.count == 1`): with defaults (warn=2, veto=3,
-breaker=2) and `maxToolIterations: 4` the new sequence is:
-- turn 1: occurrence 1 → executes (count 1)
-- turn 2: occurrence 2 → warn steering injected, call still executes (count 2)
-- turn 3: occurrence 3 → vetoed, refused tool-result appended (count stays 2)
-- turn 4: occurrence 4 → vetoed again → breaker → graceful assistant close, run ends
-New assertions: `executedArguments.count == 2`; a steering user message containing
-"identical arguments" appears; a `.tool`-role message containing "refused" exists; the
-last assistant message contains "stop here instead of repeating".
+- Leave `isStreaming == true` until the run `Task` actually exits
+  (the existing finishing `MainActor.run` already sets it false —
+  delete the eager `isStreaming = false` in `stop()`).
+- `send` already guards `!isStreaming`. That becomes sufficient **if**
+  `isStreaming` tracks `isRunning`.
+- Optional hardening: `send` `await agent.isIdle` if you add
+  `var isIdle: Bool { !isRunning }`.
 
-Also add one agent-level test asserting the refused call never executes (tool spy not
-called for vetoed signature) and the run still emits `agentEnd` (no thrown error).
+### 19d. Abort persists the partial assistant
 
-**Acceptance.** Fast gate loop green; updated + new tests passing;
-`previousToolCallSignature` gone from `Agent.swift`.
+In `runLoop`, the `if abort / Task.isCancelled { return }` inside the
+stream `for` must take the same path as “stream ended without `.done`”
+(lines that append `assistantMessage` when `emittedAssistantStart`).
+Extract a small `func persistPartialIfNeeded()` and call it on abort,
+cancel, and unexpected end.
 
-**Commit.** `phase 12: graduated loop detection replaces hard-stop duplicate guard`
+### 19e. Config overlay + compaction (original 19)
+
+Add `AgentConfig.overlaying(systemPrompt:temperature:maxTokens:contextWindow:compactionEnabled:)`
+that copies every other field.
+
+`AgentViewModel.send` uses `await agent.config.overlaying(...)`.
+Add `compactionEnabled: Bool = true` on the VM. Toggle in
+`ChatSettingsPopover` (`chat.compactionEnabled`).
+
+`AppState.makeAgentViewModel` constructs `AgentConfig` with
+`compactionEnabled: true` and a resolved `contextWindow`.
+
+Do **not** wire `toolApprovalHandler`, `LatencyTracker`, or
+`MemoryPressureManager`.
+
+**Tests (red first).**
+
+1. `send` → `clear` → `send` against a capturing stub: second request
+   must **not** contain the first user turn (`Agent.messages` after
+   clear is empty).
+2. `restoreSession` then `send`: provider sees the restored transcript,
+   not an empty one and not a stale pre-restore actor history.
+3. Abort during a 200 ms tool, `send` 1 ms later: no
+   `"Agent is already running"`; second run emits `agentStart`.
+4. Abort after two text deltas: `await agent.messages` contains that
+   text.
+5. `overlaying` copies `loopVetoThreshold` / `streamRetryPolicy`;
+   after VM `send`, those values are unchanged and
+   `compactionEnabled == true`.
+6. Existing `ViewModelTests.clear resets state` still passes, plus
+   the new agent-history assertion.
+
+**Acceptance.** Fast gate green. All six tests exist and pass. No
+eager `isStreaming = false` in `stop()` before the task ends.
+
+**Commit.** `phase 19: sync Agent/VM lifecycle and wire compaction`
 
 ---
 
-## Phase 13 — Graceful max-iteration closure `[x]`
+## Phase 20 — File-tool hygiene (offset/limit, size cap, linear replaceAll) `[ ]`
 
-**Goal.** When the tool-iteration cap is exhausted, always close the turn with a visible
-synthetic assistant message instead of silently ending.
+**Goal.** `read` can fetch a slice; huge files cannot drown a 32k
+window; `edit` replaceAll is linear.
 
-**Files.**
-- MODIFY `Sources/PiChat/Agent/Agent.swift`
-- MODIFY `Tests/PiChatTests/AgentTests/AgentTests.swift`
-
-**Design.** `runLoop`'s `while turnIndex < config.maxToolIterations` loop can end two
-ways: a `return` inside the body (early exits — leave untouched) or falling out of the
-while condition (cap reached — currently silent). Add directly after the while loop:
-
-```swift
-let closure = Message(
-    role: .assistant,
-    content: [.text(TextContent(text:
-        "Stopped: reached the maximum number of tool-call turns (\(config.maxToolIterations)) without a final answer."
-    ))]
-)
-messages.append(closure)
-trimMessagesIfNeeded()
-continuation.yield(.messageStart(closure))
-continuation.yield(.messageEnd(closure))
-agentLog.warning("Agent.run exhausted maxToolIterations (\(config.maxToolIterations))")
-```
-
-`runLoop` currently has no code after the while — verify by reading the function tail.
-Early `return` paths bypass this naturally; do not add flags.
-
-**Tests.** Using the existing `MultiTurnToolProvider(maxTurns: 100)` (always emits tool
-calls) with `AgentConfig(maxToolIterations: 3)`:
-- last assistant message contains
-  `"Stopped: reached the maximum number of tool-call turns (3)"`
-- `agentEnd` still emitted exactly once
-- negative: a run that ends with a normal text reply contains no closure text (add the
-  assertion to an existing happy-path test or a new one)
-
-**Acceptance.** Fast gate loop green.
-
-**Commit.** `phase 13: synthetic assistant close when tool-iteration cap is exhausted`
-
----
-
-## Phase 14 — Served-model verification `[x]`
-
-**Goal.** Detect when the server actually served a different model than requested
-(proxy re-routes, hot-swaps) — re-run format detection and log a loud warning instead of
-silently running with wrong reasoning/tool-call semantics. (This mismatch class recently
-bit the user as the "Agnes" 503 `model_not_found` incident.)
+**Why.** Local models + whole-file reads is the main context-blow
+failure mode after compaction. Truncation at 1 MB is far too late.
 
 **Files.**
-- MODIFY `Sources/PiChat/Provider/OpenAIResponseTypes.swift` (`CompletionChunk`)
-- MODIFY `Sources/PiChat/Core/StreamEvent.swift` (new case + description)
-- MODIFY `Sources/PiChat/Provider/OpenAI.swift` (capture + emit)
-- MODIFY `Sources/PiChat/Agent/Agent.swift` (consume; `format` must become `var`)
-- NEW `Tests/PiChatTests/ProviderTests/ServedModelTests.swift`
+- MODIFY `Sources/PiChat/Core/Agent/Tools/ReadTool.swift`
+- MODIFY `Sources/PiChat/Core/Agent/Tools/EditTool.swift`
+- NEW `Tests/PiChatTests/ToolTests/ReadToolTests.swift` (create if
+  absent; today only `ShellToolTests` exists under ToolTests)
+- MODIFY or NEW `Tests/PiChatTests/ToolTests/EditToolTests.swift`
 
 **Design.**
-1. `CompletionChunk` (currently `struct CompletionChunk: Decodable { let choices: [ChunkChoice]?; let usage: RawUsage? }`)
-   gains `let model: String?`.
-2. `StreamEvent` gains `case servedModel(String)`; update its
-   `CustomStringConvertible` switch with `case let .servedModel(model): "servedModel(\"\(model)\")"`.
-3. `OpenAIProvider.stream`: add `var servedModel: String?` to the private
-   `ChunkStreamState`; in `processChunk` set it from `chunk.model` when non-nil. Just
-   before yielding the final `.done`, emit `.servedModel(served)` once if captured.
-4. `Agent.runLoop` stream consumer: add `case let .servedModel(served):`. When
-   `served.compare(provider.modelID, options: .caseInsensitive) != .orderedSame`:
-   `agentLog.warning("Server served model \(served) but \(provider.modelID) was requested; re-detecting format config")`
-   and update the loop-local format: change `let format = …` to `var format = …` and
-   reassign `format = ModelFormatConfig.detect(for: served)` so subsequent turns send
-   the right `thinkingEnabled`. Non-fatal; no user-visible error event.
-5. Audit other `StreamEvent` consumers for exhaustive switches (`StreamEvent.description`
-   is the main one; `AgentViewModel.handleEvent` uses `default: break`).
 
-**Tests** (`ServedModelTests.swift`):
-- provider-level: scripted SSE whose data chunks carry `"model":"other-model"` → stream
-  yields `.servedModel("other-model")` exactly once, before `.done`
-- provider-level: chunks without a model field → no `.servedModel` event
-- agent-level: stub `Provider` that yields `.servedModel("z.AI/glm-4.7-flash")` then a
-  tool call, capturing `options.thinkingEnabled` per call — turn 2's captured value must
-  equal `ModelFormatConfig.detect(for: "z.AI/glm-4.7-flash").requiresReasoningContent`
-  and differ from the requested model's (request e.g. `gemma-3-12b` — no reasoning — so
-  the flip is observable). Note: the agent-level stub emits `.servedModel` directly, no
-  SSE needed.
+`ReadTool` schema gains optional:
 
-**Acceptance.** Fast gate loop green; `swift build` clean (exhaustive switches updated).
-
-**Commit.** `phase 14: verify served model matches request and re-detect format config`
-
----
-
-## Phase 15 — Error-signature tool-output truncation `[x]`
-
-**Goal.** When a tool result must be truncated, keep the first error-marker line visible
-("error signature") so failing logs / stack traces remain diagnosable for the model.
-
-**Files.**
-- MODIFY `Sources/PiChat/Tool/ToolOutputTruncator.swift`
-- MODIFY the existing truncator test file (locate under `Tests/PiChatTests/ToolTests/`;
-  if none exists, create `Tests/PiChatTests/ToolTests/ToolOutputTruncatorTests.swift`)
-
-**Design.** In `truncate(_:)`, when truncation triggers (over bytes or over lines), first
-extract the signature:
-- markers (case-insensitive substrings): `"error:"`, `"failed:"`,
-  `"traceback (most recent call last)"`, `"assertionerror"`, `"exception:"`
-- signature = first non-empty line containing any marker, trimmed, capped at 180 chars,
-  rendered as `"key: <line>"`
-- final output when a signature exists:
-  `"key: <line>\n\n" + <existing truncated body> + <existing truncation suffix>`
-- when no marker is present, output must remain byte-identical to today
-
-**Tests.**
-- no markers + over-limit → unchanged behavior (existing tests pin this; keep passing)
-- over-limit output containing `Traceback (most recent call last):` → result starts with
-  `key: ` and contains the traceback line plus the truncation suffix
-- first matching line wins when multiple markers appear
-- signature capped at 180 chars
-- markers match case-insensitively (`ERROR:`, `AssertionError`)
-
-**Acceptance.** Fast gate loop green; existing truncation tests untouched and passing.
-
-**Commit.** `phase 15: preserve error-signature line when truncating tool output`
-
----
-
-## Phase 16 — Safer token estimator + final wrap-up `[x]`
-
-**Goal.** Over-counting token estimator (fails safe against context overflow), then the
-one-time full verification pass.
-
-**Files.**
-- MODIFY `Sources/PiChat/Tool/SessionCompactor.swift` (`estimateTokens`)
-- MODIFY `Tests/PiChatTests/SessionCompactorTests.swift`
-
-**Design.** Replace the body of `public func estimateTokens(_ text: String) -> Int`
-(currently `text.utf8.count / 4`) with:
-```swift
-if text.isEmpty { return 0 }
-let chars = text.utf8.count
-let words = text.split(whereSeparator: \.isWhitespace).count
-return max(Int((Double(chars) / 3.6).rounded(.up)), Int(Double(words) * 1.4).rounded(.up))
+```json
+"offset": { "type": "integer", "description": "1-based line number to start at" },
+"limit":  { "type": "integer", "description": "Max lines to return" }
 ```
-Rationale: a deterministic over-estimator (~10–15% high) is safer for budget caps than an
-under-estimator; `max(chars/3.6, words×1.4)` handles dense code (few spaces) and prose
-alike, and stops under-counting CJK. Verify the three call sites tolerate larger
-estimates: both `SessionCompactor` compaction paths and the display meter in
-`UI/AgentChatView.swift` (`usedTokens` — cosmetic). If any compaction test threshold
-became unreachable because estimates grew, adjust the test's fixture size, not the
-estimator.
+
+Semantics (match typical coding-agent read tools):
+
+- Default `offset = 1`, default `limit = 200` (constant
+  `ReadTool.defaultLineLimit = 200`).
+- Files with ≤ `limit` lines and no explicit offset/limit still return
+  the whole file (no header noise).
+- When truncated, prefix:
+
+  ```
+  [Showing lines A–B of N]
+  ```
+
+  then the slice. If the file exceeds 512 KB **before** line slicing
+  (`ReadTool.maxReadBytes = 512_000`), still read but stop after
+  `maxReadBytes` of UTF-8 and append `\n… (truncated at maxReadBytes)`.
+- Missing file still returns the existing `"Error reading file: …"`
+  string (do not throw). Keep trust-the-model: absolute paths stay
+  legal.
+- Binary/non-UTF8: keep current `String(contentsOf:encoding:.utf8)`
+  error path.
+
+`EditTool.replaceAll`: the current while-range loop **hangs forever**
+when `oldString` is empty or when `newString` contains `oldString`
+(`"a"` → `"aa"`). Replace with a **single**
+`replacingOccurrences(of:with:)` (one left-to-right pass; expanding
+replacements are finite). Count via
+`content.components(separatedBy: oldString).count - 1` before
+replacing, or `ranges(of:)`. Empty `oldString` must return an error
+string, not hang. Do **not** refuse `newString.contains(oldString)` —
+that is over-validation; one-pass replace is enough.
+
+Do **not** add a path jail. Do **not** change WriteTool besides what
+tests require.
 
 **Tests.**
-- empty string → 0
-- dense no-space text: 3600 `'x'` chars → ≥ 1000 (chars arm wins)
-- prose of 100 single-char words (199 chars incl. spaces) → ≥ 140 (words arm wins)
-- regression guard: new estimate ≥ `utf8.count / 4` for representative samples including
-  1000 CJK characters (where `/4` badly under-counts)
 
-**Wrap-up (this phase, after the fast gates):**
-1. `xcodegen generate` (project current).
-2. Full gate:
-   `xcodebuild test -project PiChat.xcodeproj -scheme PiChatApp -destination 'platform=macOS' -enableCodeCoverage YES -resultBundlePath /tmp/PiChat.xcresult`
-   — expect the ~17 documented pre-existing live-model/MCP failures (Ground rules §6);
-   anything NEW must be triaged before push.
-3. `periphery scan` — no unused code.
-4. Launch the built app once
-   (`open <DerivedData>/Build/Products/Debug/PiChatApp.app`) and confirm the process
-   stays alive ~8s.
-5. Final commit `phase 16: over-counting token estimator; wrap-up gates` + push.
+Read:
 
-**Acceptance.** All gates green (modulo documented pre-existing failures), pushed.
+- fixture 250-line file, no args → first 200 lines + showing-header
+- fixture 50-line file, no args → exact contents, **no** header
+- `offset: 10, limit: 5` → lines 10–14, header names 10–14 of 50
+- file missing → starts with `"Error reading file:"`
+- explicit `limit` larger than file → whole file, no header
+
+Edit:
+
+- single occurrence
+- `replaceAll: true` on 1000 non-overlapping hits completes and reports
+  `1000`
+- `oldString: "a", newString: "aa"` on `"a"` completes (no hang) with
+  one replacement
+- missing `oldString` → error
+- empty `oldString` → error (new; this is the hang case)
+
+**Acceptance.** Fast gate green. Schema in `ReadTool.definition` includes
+offset/limit. No `while result.range(of: oldString)` in EditTool.
+
+**Commit.** `phase 20: read offset/limit and linear edit replaceAll`
 
 ---
 
-## Completion — DONE 2026-08-16
+## Phase 21 — Grep tool `[ ]`
 
-All six phases complete and pushed (12: `801c845`, 13: `99188d4` + build fix `7eb2707`,
-14: `61c7741`, 15: `3ec0864`, 16: final commit).
+**Goal.** One small composable `grep` tool so the model does not shell
+out to `rg`/`grep` for code search. Fits Pi-style: one purpose, no
+`find`/`ls` siblings (shell still covers those).
 
-Wrap-up results:
-- Unit suite 535/535 green (known parallel-run flakes documented in Ground rules §7).
-- Full `xcodebuild` gate: 577 passed / 16 failed — all failures inside the documented
-  live-model variance suites (Qwen/GLM reasoning channels, canonical-prompt completion,
-  one empty-response run); five baseline failures now pass, three sibling tests in the
-  same suites failed instead — same variance class, no new failure mode.
-- Post-gate refinement (included in phase 16 commit): served-model verification gained
-  prefix-stripping containment (`isSameModelIdentity`) because the 5801 proxy serves
-  `OpenCode Go/minimax-m3` as `minimax-m3` — without it every prefixed local route
-  re-triggered format detection. Covered by `ServedModelIdentityTests`.
-- Phase 12 loop detection observed firing live (Claude repeated call → veto → guard),
-  correctly accounted by the matrix tests' known-limitation table.
-- `periphery scan` clean; app builds and launches.
+**Why.** `ToolScheduler` already classifies `"grep"` as `.read`, so
+parallel greps will batch with reads automatically once the tool
+exists. This is the highest-value missing tool for a coding agent.
 
-This plan is historical — do not append new phases here without a fresh planning pass.
+**Files.**
+- NEW `Sources/PiChat/Core/Agent/Tools/GrepTool.swift`
+- NEW `Tests/PiChatTests/ToolTests/GrepToolTests.swift`
+- MODIFY `Sources/PiChat/Core/Agent/Tools/ToolProtocol.swift`
+  (`ToolRegistry.defaultTools` — add `GrepTool()`)
+- MODIFY `Sources/PiChat/Core/AppState.swift`
+  (`makeAgentViewModel` tools array — insert `GrepTool(workingDirectory:)`
+  next to Read)
+- MODIFY `Sources/PiChatCLI/main.swift` tools array the same way
+- `xcodegen generate` after adding the file (Sources glob should pick
+  it up; still regenerate)
+
+**Design.**
+
+```swift
+public struct GrepTool: Tool {
+    public let definition = ToolDefinition(
+        name: "grep",
+        description: "Search file contents with a regex. Returns matching lines with file:line prefixes.",
+        inputSchema: [
+            "type": "object",
+            "properties": [
+                "pattern": ["type": "string", "description": "Regular expression"],
+                "path":    ["type": "string", "description": "File or directory, relative to the project folder"],
+                "glob":    ["type": "string", "description": "Optional filename glob, e.g. *.swift"]
+            ],
+            "required": ["pattern"]
+        ]
+    )
+}
+```
+
+- Default path = `workingDirectory` or `"."`.
+- Use `Regex` / `NSRegularExpression` (Swift). Invalid pattern → error
+  string, do not throw.
+- Skip directories named `.git`, `.build`, `DerivedData`,
+  `*.xcuserstate` parents. Skip files > 1 MB.
+- Cap at 200 matches / 64 KB of output, then append
+  `… (truncated)`.
+- Each hit: `relative/path.swift:42: <line text>`.
+- Case-sensitive by default (add `caseInsensitive` only if a test
+  needs it — skip unless trivial).
+- Effects: already in `defaultToolEffects["grep"] = [.read]`. Do not
+  add find/ls tools.
+
+**Tests.**
+
+- temp dir with two `.swift` files; pattern `TODO` matches both with
+  line numbers
+- `glob: "*.md"` excludes the swift files
+- invalid regex → `"Error:` prefix
+- 300 matching lines → truncated with suffix
+- missing path uses workingDirectory
+
+**Acceptance.** Fast gate green. `ToolRegistry.defaultTools()` includes
+`grep`. AppState tool list includes it. Scheduler still batches grep
+with read (add a one-liner in `SchedulerTests` if not already implied).
+
+**Commit.** `phase 21: add grep tool for in-process code search`
+
+---
+
+## Phase 22 — Non-blocking process I/O + MCP wire hygiene `[ ]`
+
+**Goal.** `ShellTool` and MCP stdio never call `waitUntilExit()` on the
+cooperative thread pool; shell grows a timeout; MCP stdio speaks
+Content-Length with an NDJSON fallback; HTTP initialize sends
+`notifications/initialized`.
+
+**Why.** A 30-second `swift test` currently pins a concurrency thread.
+Spec-compliant MCP servers hang on NDJSON. Some HTTP MCP servers
+reject initialize without the notification.
+
+**Files.**
+- MODIFY `Sources/PiChat/Core/Agent/Tools/ShellTool.swift`
+- MODIFY `Sources/PiChat/Core/Agent/Tools/MCPClient+Stdio.swift`
+- MODIFY `Sources/PiChat/Core/Agent/Tools/MCPClient.swift`
+  (`ensureInitialized` — send `notifications/initialized` on HTTP too)
+- MODIFY `Tests/PiChatTests/ToolTests/ShellToolTests.swift`
+- MODIFY `Tests/PiChatTests/ToolTests/MCPClientTests.swift`
+
+**Design.**
+
+Replace:
+
+```swift
+try process.run()
+process.waitUntilExit()
+```
+
+with termination via `Process.terminationHandler` +
+`withCheckedContinuation` / `withTaskCancellationHandler`, or
+`process.executableURL` + an `AsyncStream` of `availableData` that
+finishes when `terminationHandler` fires. Keep the existing
+`CancellableProcess.terminate()` path.
+
+Add `timeoutSeconds` optional argument (schema), default **120**. On
+timeout: terminate, return
+`"Error: command timed out after 120s"`. Abort/cancel still maps to
+`ToolAbortError.aborted` as today.
+
+MCP stdio: when `availableData` is empty, **do not**
+`waitUntilExit()`. Either:
+
+- wait on a termination continuation with a timeout, or
+- treat empty `availableData` while `isRunning` as "no line yet" and
+  `await Task.yield()` / sleep 10 ms in a loop that also checks
+  `Task.isCancelled`.
+
+Empty `availableData` + `!isRunning` is EOF — keep throwing
+`makeStdioFailure()`.
+
+MCP framing: write `Content-Length: N\r\n\r\n<body>`. On read, if the
+first bytes are `Content-Length:`, parse that. If the first byte is
+`{`, fall back to NDJSON (current servers). HTTP `ensureInitialized`
+must send `notifications/initialized` after a successful `initialize`,
+matching stdio. Split timeouts: list/init 15s, `tools/call` 120s
+(or inherit `requestTimeout`).
+
+Unknown-tool scheduler default stays for phase 27 unless it is a
+one-line change here (`?? [.read, .network]`). Prefer leaving it
+so this phase stays about I/O.
+
+**Tests.**
+
+- `sleep 0.2; echo hi` returns `hi` (or containing `hi`) without
+  hanging
+- cancel mid-`sleep 10` → `ToolAbortError.aborted` within ~1 s
+  (existing cancel tests — keep them passing; tighten if they were
+  timing out)
+- `timeoutSeconds: 1` + `sleep 10` → timeout error string
+- grep the sources: `waitUntilExit` must not appear under
+  `Sources/PiChat` after this phase (`Scripts/render-app-icon.swift`
+  may keep it)
+- MCP: fixture that a Content-Length framed `tools/list` is parsed;
+  HTTP initialize test asserts `notifications/initialized` was POSTed
+
+**Acceptance.** Fast gate green. `rg waitUntilExit Sources/PiChat` is
+empty. HTTP initialize notification covered by a test.
+
+**Commit.** `phase 22: async process wait and MCP Content-Length framing`
+
+---
+
+## Phase 23 — SSE and decode hot path `[ ]`
+
+**Goal.** One SSE framer, reused decoder, no per-byte `[UInt8]`
+realloc, spec-correct event boundaries.
+
+**Why.** Token latency on local MLX is dominated by first-byte and
+per-token UI, but the provider also allocates a decoder and a new
+array per line. The current `sseBuffer = lineBuffer` last-line-wins
+logic is also wrong for any server that splits `data:`.
+
+**Files.**
+- MODIFY `Sources/PiChat/Provider/SSESession.swift` — become a
+  **stateful incremental** parser, not a `Data` → stream helper
+- MODIFY `Sources/PiChat/Provider/OpenAI.swift` — consume it
+- MODIFY `Tests/PiChatTests/ProviderTests/SSEParserTests.swift`
+- Keep OpenAI request/retry behavior unchanged
+
+**Design.**
+
+Promote `SSESession` (or a new `SSEFramer` if renaming is cleaner —
+prefer extending `SSESession` to avoid project.yml churn) to:
+
+```swift
+public struct SSEFramer: Sendable {
+    public init()
+    /// Feed one complete line (without the trailing `\n`). Empty line
+    /// flushes an event. Returns 0 or 1 events.
+    public mutating func ingest(line: String) -> SSEEvent?
+    /// Flush a trailing unterminated event at stream end.
+    public mutating func finish() -> SSEEvent?
+}
+```
+
+Rules (SSE spec subset we need):
+
+- `data: ` appends to data with `\n` between multi-data lines
+- `data:` (no space) is legal; treat like `data: ` with empty value
+  if cheap, otherwise keep the current `"data: "` prefix requirement
+  and document it
+- `event:` / `id:` stored
+- empty line dispatches
+- `[DONE]` is still detected by the OpenAI layer from `event.data`
+
+`OpenAIProvider.stream` byte loop:
+
+- accumulate into `Data` or `[UInt8]` with
+  `removeAll(keepingCapacity: true)` on newline
+- decode line as UTF-8
+- `framer.ingest(line:)`
+- on event, `processChunk`
+
+`processChunk`: hold a `JSONDecoder` on the provider (or a local
+`let decoder = JSONDecoder()` **outside** the byte loop, captured in
+the Task). Do not allocate per chunk.
+
+Do **not** change served-model, think-tag normalizer, or retry
+classification. Pattern-A fallback stays, but **must not run after
+cancel** (next section).
+
+### Cancel must not finalize
+
+After the byte loop in `OpenAIProvider.stream`, if `Task.isCancelled`:
+
+```swift
+continuation.finish()
+return
+```
+
+Do **not** flush leftover SSE into `processChunk`, do **not** run
+`fetchNonStreamingToolCalls`, do **not** emit `.done`. Stop is
+cancellation, not a successful turn.
+
+### ToolCallAccumulator keys by index
+
+`ToolCallDelta` must decode optional `index: Int?`. Accumulator:
+
+- primary key = `index` if present, else last-seen index, else `id`
+- merge name/args onto that slot
+- `finalize()` skips entries with empty name
+
+Add a unit test: first chunk `{id, name}`, later chunks
+`{index: 0, function: {arguments: "…"}}` only → one call with
+concatenated args. Stop using `hasSuffix("}")` as the empty-args
+signal if the accumulator is now complete.
+
+### Timeouts
+
+- `timeoutIntervalForResource` default = `max(timeoutIntervalForRequest, 600)`
+  for local URLs, and at least the request timeout for others.
+- `isLocalProviderURL`: also treat RFC1918 (`10.`, `192.168.`,
+  `172.16.`–`172.31.`) and `.local` mDNS hosts as local. That covers
+  `a Mac` / `orangepi` on the LAN.
+
+### Usage
+
+If cheap: send `stream_options: { include_usage: true }` and copy
+`usage` from any chunk, not only finish chunks.
+
+**Tests.**
+
+- existing SSE tests keep passing
+- multi-line `data:` joins with newline
+- CRLF (`\r` stripped) still works (OpenAI already strips)
+- trailing event without blank line is flushed by `finish()`
+- OpenAI-level: a scripted two-chunk stream still yields the same
+  `.textDelta` sequence (reuse `SSEParserTests` / `ServedModelTests`
+  fixtures)
+- **cancel during stream**: mock SSE that never ends; cancel the task;
+  expect no `.done` and no second HTTP request (Pattern-A)
+- **accumulator**: id-then-index-only deltas merge to one call
+- local URL `http://a Mac.local:5801` → 600s timeout
+
+**Acceptance.** Fast gate green. `JSONDecoder()` is not constructed
+inside `processChunk`. `sseBuffer = lineBuffer` overwrite is gone.
+Cancelled streams do not emit `.done`. Accumulator test passes.
+
+**Commit.** `phase 23: SSE framer, cancel-safe stream, index-keyed tool calls`
+
+---
+
+## Phase 24 — Streaming UI: parse and rebuild less `[ ]`
+
+**Goal.** During a stream, only the live assistant bubble updates;
+Markdown is throttled; the timeline is not rebuilt from scratch on
+every token.
+
+**Why.** This is the user-visible half of "prioritize low latency".
+`streamingBatchInterval` is 16 ms, but SwiftUI then re-parses
+Markdown and walks all messages.
+
+**Files.**
+- MODIFY `Sources/PiChat/UI/AgentChatView.swift`
+- MODIFY `Sources/PiChat/UI/MessageBubble.swift` /
+  `Sources/PiChat/UI/MarkdownView.swift`
+- MODIFY `Sources/PiChat/UI/AgentTimelineViews.swift` if the live row
+  needs a dedicated view
+- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift` only if
+  you add an incremental timeline hook — prefer keeping the VM dumb
+- Tests: `Tests/PiChatTests/MarkdownViewTests.swift`,
+  `Tests/PiChatTests/AgentTimelineTests.swift`,
+  `Tests/PiChatTests/ChatViewStateTests.swift`
+
+**Design.**
+
+1. **Live bubble isolation.** In agent mode, while `vm.isStreaming`,
+   render completed runs from a **cached** `[AgentTimelineRun]` that
+   updates only when `vm.messages.count` changes or `isStreaming`
+   flips false — not when `currentResponse` changes. The in-flight
+   assistant/reasoning is a separate view bound to
+   `vm.currentReasoning` / `vm.currentResponse` / `vm.currentToolName`
+   (these already exist).
+
+   **Chat mode is currently broken for live text.**
+   `displayedMessages` drops `streamingMessageID` and there is no live
+   bubble, so the user sees nothing until the stream ends. Fix: frozen
+   `ForEach(visibleMessages)` (excluding the in-flight id) **plus**
+   one live `AssistantTextBubble(text: vm.liveResponse)` and
+   `ThinkingBubble` for `vm.liveThinking`. Same split as agent mode.
+
+   Implementation sketch in `AgentChatView`:
+
+   ```swift
+   @State private var frozenRuns: [AgentTimelineRun] = []
+   ```
+
+   Update `frozenRuns` in `onChange(of: vm.messages.count)` and when
+   streaming ends. Body uses `frozenRuns` plus a live footer view.
+
+2. **Markdown throttle.** `MarkdownView` (or `AssistantTextBubble`)
+   should not feed `StructuredText` every 16 ms. Two acceptable
+   designs (pick one, test it):
+
+   - **A (simpler):** while the parent says `isLive: true`, render
+     `Text(content)` (or `Text` + monospaced) and only mount
+     `StructuredText` on `onChange(of: isLive)` when it becomes
+     false. Best latency, brief unstyled live text.
+   - **B:** debounce Markdown reparse to 100 ms using a
+     `@State parsed: String` updated on a `Task.sleep`. Slightly
+     nicer live look, more moving parts.
+
+   Prefer **A**. Collapsed thinking bubbles already hide most of the
+   live reasoning (`ThinkingBubble.isExpanded` defaults false) —
+   leave that.
+
+3. **Scroll.** Collapse the four `onChange` scroll hooks into one
+   `onChange(of: liveScrollToken)` where
+   `liveScrollToken` is `vm.messages.count` + a 100 ms-coalesced
+   flag for live text. Do not animate every token
+   (`withAnimation { scrollTo }` is expensive). Use
+   `proxy.scrollTo("streaming", anchor: .bottom)` without animation
+   while streaming; animate only on message-count change.
+
+4. Do not add image paste in this phase.
+
+**Tests.**
+
+- `AgentTimelineBuilder.build` still matches snapshots in
+  `AgentTimelineTests` — this phase is UI composition, not builder
+  semantics. If you cache in the view, add a small test that the
+  builder is only required when count changes: easiest as a
+  ViewModel/state test if you extract
+  `func frozenRuns(previous: [AgentTimelineRun], messages: [Message], isStreaming: Bool) -> [AgentTimelineRun]`.
+  Extracting a pure function is the TDD-friendly path — do that
+  rather than UI-testing the cache.
+- Markdown: a unit test around the chosen live-vs-final render helper
+  if you extract one (`liveMarkdownPreview(text:isLive:)` → `.plain`
+  vs `.markdown`). If the logic stays in the view, at least keep
+  `MarkdownViewTests` green.
+- Extract `displayedMessages(for:isStreaming:streamingID:)` (already
+  roughly exists) and test: when streaming, the in-flight id is
+  absent from the frozen list **and** a `liveResponse` string is
+  non-empty. Rename `ChatViewStateTests` if it still only constructs
+  `ImageAttachment` — that file is currently a stub.
+
+**Acceptance.** Fast gate green. While streaming, `StructuredText` is
+not in the live bubble's body (verify by reading the view: live path
+uses `Text`, finished path uses `MarkdownView`). Timeline cache
+exists as a pure helper with tests. Chat mode shows `liveResponse`.
+
+**Commit.** `phase 24: isolate live stream rendering from timeline rebuild`
+
+---
+
+## Phase 25 — One session persistence path `[ ]`
+
+**Goal.** Sessions read and write through a single type. Delete the
+unused JSONL façade. Stop double-writing.
+
+**Why.** Three stores for one JSON file is how sessions get out of
+sync. `JSONLSessionStore` is dead weight (`periphery` may not flag
+it because tests/index reference it).
+
+**Files.**
+- MODIFY `Sources/PiChat/Core/AppState.swift` (`saveSession`,
+  `loadSessions`)
+- MODIFY `Sources/PiChat/Core/Agent/SessionStore.swift` — this stays
+  as the one store
+- DELETE or gut `Sources/PiChat/Session/JSONLStore.swift` and
+  `Sources/PiChat/Session/Index.swift` if nothing production-side
+  calls them. If tests use `SessionIndex`, retarget them at
+  `SessionStore`.
+- MODIFY `Sources/PiChat/Core/PersistenceIO.swift` — remove the
+  session-specific methods (`saveSessionData`, `loadSessionData`,
+  `deleteSessionFile`, `listSessionFiles`) if AppState no longer
+  calls them. Keep generic `readData`/`writeData` if other callers
+  exist; grep first.
+- MODIFY tests: `SessionStoreTests`, `SessionServiceTests`,
+  `SessionDirectoryIsolationTests`, `SessionSaveSemanticsTests`
+
+**Design.**
+
+`AppState.saveSession`:
+
+```swift
+func saveSession(_ session: AgentSession) {
+    session.updatedAt = Date()
+    let data = session.snapshot()
+    do {
+        try SessionStore.saveSync(data)
+    } catch {
+        agentLog.error("Session save failed: \(error.localizedDescription)")
+    }
+}
+```
+
+No `Task { persistenceIO.saveSessionData }`. Failures are logged,
+not silently retried on a second type.
+
+`loadSessions` should call `SessionStore.listSessions()` +
+`SessionStore.load` instead of reimplementing directory listing
+(`AppState.loadSessions` currently duplicates `SessionStore.listSessions`).
+**Never `removeItem` a file that fails decode.** Move it to
+`SessionStore.sessionDir()/Corrupt/<name>.json` (create the folder)
+and log the error. A later launch can still recover it.
+
+Persist session-owned settings. Today `syncSession` copies only
+model / provider / messages. `ChatSettingsPopover` therefore lies
+across process restart:
+
+- Add `systemPrompt: String` to `SessionData` (default
+  `"You are a helpful assistant."` for old files via
+  `decodeIfPresent`).
+- `syncSession` writes `session.temperature`, `session.maxTokens`,
+  and the new prompt field from the VM.
+- `makeAgentViewModel` seeds the VM from those session fields, not
+  only `AppState` globals.
+
+`AgentSession.restore` currently **appends**. Change to replace:
+`messages = data.messages.map(\.toChatMessage)`.
+
+`JSONLSessionStore`: delete once tests are retargeted. The type is
+misnamed (it writes `.json`, not JSONL) — do not "fix the name";
+delete it.
+
+Do **not** merge `ChatMessage` and `Message` in this phase. That is a
+larger semantic change (persistence vs agent content blocks) and is
+called out as a future plan. Keep the existing
+`Message.init(from: ChatMessage)` / `ChatMessage.init(Message)`
+bridges.
+
+**Tests.**
+
+- save then load round-trip still preserves ids, model, provider,
+  messages (existing tests)
+- grep: `JSONLSessionStore` and `SessionIndex` gone from `Sources/`
+- `PersistenceIO.saveSessionData` gone or unused
+- `AppState.saveSession` does not reference `persistenceIO`
+- corrupt fixture is moved, not deleted; `SessionStore.load` of the
+  good sibling still works
+- save VM temp=1.5 / maxTokens=4096 / custom prompt → new process
+  (or `loadSessions` in the same test with a fresh AppState) restores
+  those values onto the VM
+
+**Acceptance.** Fast gate green. `periphery` in phase 27 will confirm
+no leftovers. One write path. Settings survive reload. No silent
+unlink of session files.
+
+**Commit.** `phase 25: single SessionStore, persist settings, quarantine corrupt files`
+
+---
+
+## Phase 26 — Table-driven format config + docs that match the code `[ ]`
+
+**Goal.** `ModelFormatConfig.detect` is data, not a 270-line if-chain.
+AGENTS.md, README, and the detector agree. Production force-unwraps
+on the local fallback URL are gone.
+
+**Why.** Format detection is the most-edited file when a new model
+shows up, and it already disagrees with AGENTS.md (GLM-5.1,
+OpenRouter Grok). README is actively wrong (branching, macOS 15).
+
+**Files.**
+- MODIFY `Sources/PiChat/Core/Models/ModelFormatConfig.swift`
+- MODIFY `Tests/PiChatTests/SystemPromptTests.swift` (and any
+  `ModelFormat` tests)
+- MODIFY `AGENTS.md` verified-model list to match detector + live
+  notes in `RequestedModelMatrixTests.swift`
+- MODIFY `README.md` (requirements, architecture, features)
+- MODIFY `Sources/PiChat/Core/ProviderService.swift` and
+  `Sources/PiChat/Core/AppState.swift` — replace
+  `URL(string: "http://127.0.0.1:5801")!` with a package-level
+  `enum PiChatDefaults { static let localBaseURL: URL }` constructed
+  from a static string that is test-proven non-nil (still no `!` —
+  use `URL(string:)` + `preconditionFailure` is not better; prefer:
+
+  ```swift
+  enum PiChatDefaults {
+      static let localBaseURLString = "http://127.0.0.1:5801"
+      static var localBaseURL: URL {
+          if let url = URL(string: localBaseURLString) { return url }
+          return URL(fileURLWithPath: "/") // unreachable; covered by a test
+      }
+  }
+  ```
+
+  A test asserts `PiChatDefaults.localBaseURL.absoluteString ==
+  PiChatDefaults.localBaseURLString`. That satisfies no-`!` without
+  lying.)
+- Optionally hide `FoundationModelsProvider` from any picker (it is
+  not in the GUI picker today — confirm with grep. If it is only
+  constructed in tests, leave the type, add a comment in README that
+  it is experimental / tools-unsupported).
+- If the gemma-4 matrix limitation diff from the resume protocol is
+  still uncommitted, **this** is the phase that may include it.
+- MODIFY `AppState.refreshModelCatalogs` and
+  `AgentChatView.validateAndAutoSelectModel`: use
+  `providerService.authToken(for:)` not `cachedAuthToken`. Failed
+  fetches must **not** delete a previously good
+  `cachedModelCatalogs[id]`.
+- `ModelCatalogService.fetchCatalog`: if `/models/local` succeeds and
+  `/models/remote` fails, keep the local list (and vice versa). Fetch
+  the two split endpoints in parallel (`async let`). Only fall back
+  to `/v1/models` when both fail.
+- `filteredToolDefinitions`: never return `[]` when any tools are
+  registered — always include built-ins (names without `__`). Image-
+  only turns must still see read/write/edit/shell/grep.
+
+**Design.**
+
+Replace the if-chain with an ordered list of rules:
+
+```swift
+struct FormatRule: Sendable {
+    let match: @Sendable (String) -> Bool  // already-lowercased id
+    let supportsReasoningContent: Bool
+    let requiresReasoningContent: Bool
+}
+```
+
+Keep **order** identical to today (GLM-5.1 before GLM-5 before
+phi-4, OpenRouter+kimi before generic kimi, etc.). The last rule is
+the default `false/false`. `detectContextWindow` can stay as-is
+(token `Nk` scan + 32k family fallback).
+
+Do not "fix" live semantics in this phase unless a
+`SystemPromptTests` case already proves the current detector wrong.
+The job is structure + documentation alignment, not a behavior
+sweep. If AGENTS.md and the detector disagree, **the detector (and
+matrix tests) win**; rewrite the AGENTS.md bullet.
+
+README corrections:
+
+- macOS 26, Swift 6.3 / Xcode that ships it
+- drop "branching support" or change to "session list with
+  import/export"
+- architecture tree: framework (no SwiftUI) + `PiChatApp` +
+  `PiChatCLI`
+- primary local model: `mlx-community/Qwen3.6-27B-4bit` (canonical
+  in AGENTS.md), not 8-bit
+- CLI: `swift run PiChatCLI [server_url] [model_id]`
+
+**Tests.**
+
+- For every model ID in AGENTS.md's verified list, a
+  `SystemPromptTests` (or `ModelFormatTests`) case pins
+  `supportsReasoningContent` / `requiresReasoningContent` to the
+  detector's current values **after** the refactor (table-driven
+  must be behavior-identical). Snapshot them first: run the existing
+  tests, then refactor, then keep them green.
+- `PiChatDefaults.localBaseURL` test.
+- No `URL(string: "http://127.0.0.1:5801")!` left under `Sources/`.
+- Catalog: remote 500 after local 200 still returns local models
+  (`ModelCatalogServiceTests`).
+- `refreshModelCatalogs` uses `authToken(for:)` — add/adjust
+  `AppStateValidationTests` or `ModelAggregationTests`.
+- `filteredToolDefinitions` with empty message list still returns
+  built-in tools (`MCPToolFilterTests`).
+
+**Acceptance.** Fast gate green. `ModelFormatConfig.detect` body is a
+loop over rules plus context-window helper. README/AGENTS.md do not
+claim branching or macOS 15. Force-unwrap grep on that URL is empty.
+
+**Commit.** `phase 26: table-driven format config and truthful docs`
+
+---
+
+## Phase 27 — Dead code, CLI default, wrap-up gates `[ ]`
+
+**Goal.** Remove or honestly use leftover meters; fix the CLI default
+model; run the full quality gates once.
+
+**Files.**
+- `Sources/PiChat/Core/LatencyTracker.swift`
+- `Sources/PiChat/Core/MemoryPressureManager.swift`
+- `Sources/PiChatCLI/main.swift`
+- `Sources/PiChat/Provider/FoundationModelsProvider.swift` (leave the
+  type if tests cover it; do not expand it)
+- PLAN.md status header
+- possibly `Tests/PiChatTests/PerformanceTests.swift`
+
+**Design.**
+
+`ToolScheduler.toolEffects` default is `[.write]`. Change unknown
+tools to `[.read, .network]` so two MCP list/search calls in one
+turn run in parallel. Treat as write only when the name contains
+`write` / `create` / `delete` / `update` / `edit`. Add a scheduler
+test: `vk__list_projects` + `docs__search` → one batch.
+
+`filteredToolDefinitions` empty-context hole is in phase 26; confirm
+it is done before this wrap-up.
+
+`LatencyTracker` / `MemoryPressureManager`: they are unused in
+production. Two options, pick **delete** unless wiring is ≤20 lines
+and tested:
+
+- **Delete (preferred).** They are speculative. `periphery scan`
+  should then be clean. Remove `PerformanceTests` cases that only
+  exist to cover them.
+- **Wire (only if cheap):** record provider-stream duration in
+  `Agent.runLoop` around the `for try await event in stream` and
+  stash `TurnLatency` on `AgentViewModel` for the token badge. Do
+  **not** invent a dashboard. Memory pressure: skip — we have no
+  proven consumer.
+
+CLI: default model string is
+`mlx-community/Qwen3.6-27B-8bit`. Change to
+`mlx-community/Qwen3.6-27B-4bit` to match AGENTS.md. Keep the
+server default `http://127.0.0.1:5801`. Replace the
+`URL(string:)!` in `main.swift` with `PiChatDefaults` from phase 26.
+
+`messageUpdate` linear scan: optional micro-opt if still present —
+keep an `streamingIndex: Int?` on the ViewModel. Only do this if it
+is a few lines; it is not the wrap-up's main job.
+
+**Wrap-up commands (this phase, after fast gates):**
+
+```bash
+xcodegen generate
+
+swiftlint --strict
+swiftformat --lint Sources
+periphery scan
+
+xcodebuild test \
+  -project PiChat.xcodeproj \
+  -scheme PiChatApp \
+  -destination 'platform=macOS' \
+  -enableCodeCoverage YES \
+  -resultBundlePath /tmp/PiChat.xcresult
+```
+
+Expect the documented live-model/MCP failures. Anything **new** in
+`PiChatTests` is a blocker. Launch the app once
+(`open` the built `PiChatApp.app`) and confirm it stays up ~8 s.
+
+Update this PLAN.md: mark phase 27 `[x]`, write a short
+"Completion" section with the gate numbers (passed/failed, which
+failures are the known live set).
+
+**Tests.** CLI default is not easily unit-tested; a
+`PackageManifestTests`-style assertion that `main.swift` contains
+the 4-bit id is enough, or skip if brittle.
+
+**Acceptance.** Fast gates green. `periphery scan` clean (or only
+documented ignores). Full xcodebuild run recorded in PLAN.md.
+Latency/memory types either gone or actually read by the UI.
+
+**Commit.** `phase 27: remove unused meters, CLI default, wrap-up gates`
+
+---
+
+## Future plans (do not start unless this plan is complete)
+
+These were considered and deferred on purpose. If a later planning
+pass picks them up, they get a new PLAN.md with a new phase series
+(28+), not edits in the middle of 19–27.
+
+| Idea | Why later |
+|---|---|
+| Merge `ChatMessage` + `Message` | High-risk persistence migration |
+| Session fork/branch | Product work; README already stopped claiming it after 26 |
+| Image paste/drop | Provider already works; composer UX |
+| Tool-approval UI | Conflicts with trust-the-model until we have a mode toggle |
+| Workspace path jail | Same |
+| FoundationModels with tools | Apple API, not the local-MLX product |
+| `find` / `ls` tools | Shell is enough; grep was the gap |
+| Incremental timeline in the ViewModel | Phase 24's frozen-run helper is the 80% |
+| Live matrix fully green | Server-side variance |
+| Artifact `read_artifact` tool | Cache is write-only; truncation already keeps a head |
+| Sub-agent abort + parent transcript | First-cut `delegate_to_agent` is enough after 19's cancel path |
+| Composer Return-vs-newline, macOS Commands | Native-feel polish; not a correctness gate |
+| Security-scoped project-folder bookmark | Needed if the app is ever sandboxed |
+
+---
+
+## Phase checklist (tick in the status header **and** here)
+
+- [ ] 19 Agent/VM lifecycle + compaction + config overlay
+- [ ] 20 Read offset/limit + hang-proof replaceAll
+- [ ] 21 Grep tool
+- [ ] 22 Async process wait + MCP Content-Length
+- [ ] 23 SSE framer, cancel-safe stream, index-keyed tool calls
+- [ ] 24 Live UI isolation + chat-mode live bubble
+- [ ] 25 Single SessionStore, persist settings, quarantine corrupt
+- [ ] 26 Table-driven format config, docs, catalog auth
+- [ ] 27 Dead code / CLI / MCP parallel default / wrap-up gates
