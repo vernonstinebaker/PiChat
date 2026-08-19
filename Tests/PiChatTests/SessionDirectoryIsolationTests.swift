@@ -62,7 +62,7 @@ struct SessionDirectoryIsolationTests {
         let expected = SessionStore.directoryOverride
         #expect(expected != nil)
 
-        let resolved = test.state.sessionPersistenceDir()
+        let resolved = SessionStore.sessionDir()
         #expect(resolved.path == expected?.path)
     }
 

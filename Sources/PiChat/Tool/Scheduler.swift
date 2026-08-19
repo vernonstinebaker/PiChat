@@ -65,6 +65,14 @@ public struct ToolScheduler: Sendable {
     }
 
     private func toolEffects(for name: String) -> ToolEffects {
-        defaultToolEffects[name.lowercased()] ?? [.write]
+        let lower = name.lowercased()
+        if let known = defaultToolEffects[lower] {
+            return known
+        }
+        let writeTokens = ["write", "create", "delete", "update", "edit"]
+        if writeTokens.contains(where: { lower.contains($0) }) {
+            return [.write]
+        }
+        return [.read, .network]
     }
 }
