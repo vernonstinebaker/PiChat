@@ -61,6 +61,10 @@ public struct ShellTool: Tool {
                 "workdir": [
                     "type": "string",
                     "description": "Working directory (defaults to the project folder if set)"
+                ],
+                "timeoutSeconds": [
+                    "type": "integer",
+                    "description": "Seconds before the command is terminated (default 120)"
                 ]
             ],
             "required": ["command"]
@@ -78,6 +82,7 @@ public struct ShellTool: Tool {
         }
 
         let workdir = (args["workdir"] as? String) ?? workingDirectory
+        let timeoutSeconds = intArg(args, "timeoutSeconds") ?? 120
         let shellPath = Self.detectShell()
 
         let processBox = CancellableProcess()
@@ -116,8 +121,7 @@ public struct ShellTool: Tool {
                     processBox.clear()
                 }
 
-                try process.run()
-                process.waitUntilExit()
+                try await waitForExit(process, timeoutSeconds: timeoutSeconds, processBox: processBox)
                 try Task.checkCancellation()
 
                 stdoutCapture.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
@@ -147,6 +151,9 @@ public struct ShellTool: Tool {
         } catch is CancellationError {
             shellToolLog.warning("ShellTool caught CancellationError for: \(command)")
             throw ToolError.executionFailed(ToolAbortError.aborted)
+        } catch is ShellTimeoutError {
+            processBox.terminate()
+            return "Error: command timed out after \(timeoutSeconds)s"
         } catch {
             shellToolLog.error("ShellTool error for '\(command)': \(error.localizedDescription)")
             return "Error executing command: \(error.localizedDescription)"
@@ -177,5 +184,79 @@ public struct ShellTool: Tool {
     private func parseArgs(_ json: String) throws -> [String: Any] {
         guard let data = json.data(using: .utf8) else { return [:] }
         return (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+    }
+
+    private func intArg(_ args: [String: Any], _ key: String) -> Int? {
+        if let int = args[key] as? Int {
+            return int
+        }
+        if let number = args[key] as? NSNumber {
+            return number.intValue
+        }
+        if let double = args[key] as? Double {
+            return Int(double)
+        }
+        return nil
+    }
+
+    private func waitForExit(
+        _ process: Process,
+        timeoutSeconds: Int,
+        processBox: CancellableProcess
+    ) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    let box = OnceResume(continuation)
+                    process.terminationHandler = { _ in
+                        box.resume()
+                    }
+                    do {
+                        try process.run()
+                    } catch {
+                        box.resume(throwing: error)
+                    }
+                }
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(max(1, timeoutSeconds)))
+                throw ShellTimeoutError()
+            }
+            do {
+                try await group.next()
+                group.cancelAll()
+            } catch {
+                processBox.terminate()
+                group.cancelAll()
+                throw error
+            }
+        }
+    }
+}
+
+private struct ShellTimeoutError: Error {}
+
+private final class OnceResume: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Error>?
+
+    init(_ continuation: CheckedContinuation<Void, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume() {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume()
+    }
+
+    func resume(throwing error: Error) {
+        lock.lock()
+        let cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(throwing: error)
     }
 }

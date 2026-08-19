@@ -70,4 +70,44 @@ struct ShellToolTests {
         #expect(result.contains("output-line"))
         #expect(Date().timeIntervalSince(start) < 2.0)
     }
+
+    @Test func `echo after short sleep returns stdout`() async throws {
+        let result = try await ShellTool().execute(
+            ToolCall(id: "echo", name: "shell", argumentsJSON: #"{"command":"sleep 0.2; echo hi"}"#)
+        )
+        #expect(result.contains("hi"))
+    }
+
+    @Test func `timeoutSeconds kills long command`() async throws {
+        let start = Date()
+        let result = try await ShellTool().execute(
+            ToolCall(
+                id: "timeout",
+                name: "shell",
+                argumentsJSON: #"{"command":"sleep 10","timeoutSeconds":1}"#
+            )
+        )
+        #expect(result.contains("timed out after 1s"))
+        #expect(Date().timeIntervalSince(start) < 3.0)
+    }
+
+    @Test func `sources no longer call waitUntilExit`() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/PiChat")
+        var found = false
+        if let enumerator = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
+            for case let file as URL in enumerator where file.pathExtension == "swift" {
+                let text = try String(contentsOf: file, encoding: .utf8)
+                if text.contains("waitUntilExit") {
+                    found = true
+                    break
+                }
+            }
+        }
+        #expect(!found)
+    }
 }

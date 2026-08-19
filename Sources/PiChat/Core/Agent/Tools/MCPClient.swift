@@ -126,8 +126,12 @@ public actor MCPClient {
         _ = try await rpc(method: "initialize", params: initParams)
 
         switch transport {
-        case .http:
-            break
+        case let .http(url, headers):
+            try await httpNotification(
+                url: url,
+                headers: headers,
+                method: "notifications/initialized"
+            )
         case .stdio:
             try sendStdioNotification(method: "notifications/initialized")
         }
@@ -152,14 +156,14 @@ public actor MCPClient {
         return idCounter
     }
 
-    private func initializeProcess() throws {
+    private func initializeProcess() async throws {
         let initParams: JSONValue = .object([
             "protocolVersion": .string("2024-11-05"),
             "capabilities": .object([:]),
             "clientInfo": .object(["name": .string("PiChat"), "version": .string("1.0")])
         ])
         let id = nextID()
-        _ = try sendStdioRPC(method: "initialize", params: initParams, id: id)
+        _ = try await sendStdioRPC(method: "initialize", params: initParams, id: id)
         try sendStdioNotification(method: "notifications/initialized")
     }
 
@@ -177,11 +181,11 @@ public actor MCPClient {
                     }
                     try restartStdioProcess(command: command, arguments: arguments, environment: environment)
                     if method != "initialize" {
-                        try initializeProcess()
+                        try await initializeProcess()
                     }
                 }
                 do {
-                    return try sendStdioRPC(method: method, params: params, id: id)
+                    return try await sendStdioRPC(method: method, params: params, id: id)
                 } catch {
                     lastError = error
                     if !isProcessTerminated {

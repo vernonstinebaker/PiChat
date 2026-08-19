@@ -87,7 +87,7 @@ extension MCPClient {
         didDrainStdioError = false
     }
 
-    func sendStdioRPC(method: String, params: JSONValue, id: Int) throws -> JSONValue {
+    func sendStdioRPC(method: String, params: JSONValue, id: Int) async throws -> JSONValue {
         let body: JSONValue = .object([
             "jsonrpc": .string("2.0"),
             "id": .int(id),
@@ -95,7 +95,7 @@ extension MCPClient {
             "params": params
         ])
         try writeStdioMessage(body)
-        return try readStdioLine()
+        return try await readStdioLine()
     }
 
     func sendStdioNotification(method: String) throws {
@@ -107,30 +107,24 @@ extension MCPClient {
     }
 
     func writeStdioMessage(_ body: JSONValue) throws {
-        var line = try JSONEncoder().encode(body)
-        line.append(UInt8(ascii: "\n"))
         do {
-            try stdioInput?.fileHandleForWriting.write(contentsOf: line)
+            try stdioInput?.fileHandleForWriting.write(contentsOf: MCPStdioCodec.encode(body))
         } catch {
             throw makeStdioFailure(fallback: error)
         }
     }
 
-    func readStdioLine() throws -> JSONValue {
+    func readStdioLine() async throws -> JSONValue {
         guard let handle = stdioOutput?.fileHandleForReading else {
             throw MCPClientError.invalidResponse
         }
 
         while true {
-            if let newlineRange = stdioBuffer.range(of: Data([UInt8(ascii: "\n")])) {
-                let lineData = Data(stdioBuffer[..<newlineRange.lowerBound])
-                stdioBuffer.removeSubrange(..<newlineRange.upperBound)
-
-                if lineData.isEmpty {
+            if let payload = MCPStdioCodec.extract(from: &stdioBuffer) {
+                if payload.isEmpty {
                     continue
                 }
-
-                guard let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: lineData) else {
+                guard let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: payload) else {
                     continue
                 }
                 if decoded.id == nil {
@@ -145,7 +139,11 @@ extension MCPClient {
             let chunk = handle.availableData
             if chunk.isEmpty {
                 if let process = stdioProcess, process.isRunning {
-                    process.waitUntilExit()
+                    if Task.isCancelled {
+                        throw CancellationError()
+                    }
+                    try await Task.sleep(for: .milliseconds(10))
+                    continue
                 }
                 throw makeStdioFailure()
             }
@@ -244,5 +242,50 @@ extension MCPClient {
         guard !current.isEmpty else { return }
         parts.append(current)
         current.removeAll(keepingCapacity: true)
+    }
+}
+
+enum MCPStdioCodec {
+    static func encode(_ body: JSONValue) throws -> Data {
+        let payload = try JSONEncoder().encode(body)
+        var message = Data("Content-Length: \(payload.count)\r\n\r\n".utf8)
+        message.append(payload)
+        return message
+    }
+
+    static func extract(from buffer: inout Data) -> Data? {
+        if buffer.isEmpty {
+            return nil
+        }
+        if let framed = extractContentLength(from: &buffer) {
+            return framed
+        }
+        if buffer.first == UInt8(ascii: "{") {
+            if let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+                let line = buffer[..<newline]
+                buffer.removeSubrange(..<buffer.index(after: newline))
+                return Data(line)
+            }
+        }
+        return nil
+    }
+
+    private static func extractContentLength(from buffer: inout Data) -> Data? {
+        let headerMark = Data("Content-Length:".utf8)
+        guard buffer.starts(with: headerMark) else { return nil }
+        let separator = Data("\r\n\r\n".utf8)
+        guard let sep = buffer.range(of: separator) else { return nil }
+        let header = buffer[..<sep.lowerBound]
+        guard let headerText = String(data: header, encoding: .utf8) else { return nil }
+        let digits = headerText.drop { !$0.isNumber }.prefix { $0.isNumber }
+        guard let length = Int(digits), length >= 0 else { return nil }
+        let bodyStart = sep.upperBound
+        let bodyEnd = buffer.index(bodyStart, offsetBy: length, limitedBy: buffer.endIndex)
+        guard let bodyEnd, buffer.distance(from: bodyStart, to: bodyEnd) == length else {
+            return nil
+        }
+        let payload = Data(buffer[bodyStart ..< bodyEnd])
+        buffer.removeSubrange(..<bodyEnd)
+        return payload
     }
 }
