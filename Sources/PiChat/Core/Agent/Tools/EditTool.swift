@@ -44,6 +44,10 @@ public struct EditTool: Tool {
             return "Error: missing required arguments. Need 'filePath', 'oldString', and 'newString'."
         }
 
+        if oldString.isEmpty {
+            return "Error: 'oldString' must not be empty."
+        }
+
         let url = resolved(path: filePath)
         let replaceAll = (args["replaceAll"] as? Bool) ?? false
 
@@ -53,16 +57,11 @@ public struct EditTool: Tool {
             let count: Int
 
             if replaceAll {
-                var c = 0
-                var result = content
-                while result.range(of: oldString) != nil {
-                    if let range = result.range(of: oldString) {
-                        result.replaceSubrange(range, with: newString)
-                        c += 1
-                    }
+                count = content.components(separatedBy: oldString).count - 1
+                guard count > 0 else {
+                    return "Error: 'oldString' not found in file."
                 }
-                updated = result
-                count = c
+                updated = content.replacingOccurrences(of: oldString, with: newString)
             } else {
                 guard let range = content.range(of: oldString) else {
                     return "Error: 'oldString' not found in file."
