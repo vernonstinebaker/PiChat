@@ -51,6 +51,16 @@ struct SchedulerTests {
         #expect(batches[2].count == 1)
     }
 
+    @Test func `unknown mcp reads batch together`() {
+        let scheduler = ToolScheduler()
+        let batches = scheduler.planBatches([
+            makeCall(name: "vk__list_projects", args: "{}"),
+            makeCall(name: "docs__search", args: "{}")
+        ])
+        #expect(batches.count == 1)
+        #expect(batches[0].count == 2)
+    }
+
     @Test func `empty calls`() {
         let scheduler = ToolScheduler()
         let batches = scheduler.planBatches([])

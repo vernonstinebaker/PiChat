@@ -1,10 +1,11 @@
 import Foundation
 import PiChat
 
-let baseURL = URL(string: CommandLine.arguments.count > 1
-    ? CommandLine.arguments[1] : "http://127.0.0.1:5801")!
+let baseURL = CommandLine.arguments.count > 1
+    ? (URL(string: CommandLine.arguments[1]) ?? PiChatDefaults.localBaseURL)
+    : PiChatDefaults.localBaseURL
 let cliModel = CommandLine.arguments.count > 2
-    ? CommandLine.arguments[2] : "mlx-community/Qwen3.6-27B-8bit"
+    ? CommandLine.arguments[2] : "mlx-community/Qwen3.6-27B-4bit"
 
 let provider = OpenAIProvider(
     name: "Local",

@@ -475,10 +475,6 @@ public extension AppState {
 // MARK: - Session Persistence
 
 extension AppState {
-    func sessionPersistenceDir() -> URL {
-        SessionStore.sessionDir()
-    }
-
     public func saveSettings() {
         if let encodedProfiles = try? JSONEncoder().encode(providerService.providerProfiles) {
             defaults.set(encodedProfiles, forKey: "providerProfiles")

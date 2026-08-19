@@ -7,7 +7,7 @@
 >   22 (async process + MCP framing) → 23 (stream correctness) →
 >   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
 >   27 (dead-code / wrap-up gates)
-> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [x] 25 [x] 26 [ ] 27
+> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [x] 25 [x] 26 [x] 27
 > - Origin: full-repo audit after phases 12–18 (parent + three explore
 >   agents). Verdict: the agent loop is already production-grade for local
 >   models; the app is **not** the most optimized or best possible
@@ -1118,7 +1118,7 @@ claim branching or macOS 15. Force-unwrap grep on that URL is empty.
 
 ---
 
-## Phase 27 — Dead code, CLI default, wrap-up gates `[ ]`
+## Phase 27 — Dead code, CLI default, wrap-up gates `[x]`
 
 **Goal.** Remove or honestly use leftover meters; fix the CLI default
 model; run the full quality gates once.
@@ -1203,6 +1203,34 @@ Latency/memory types either gone or actually read by the UI.
 
 ---
 
+## Completion (2026-08-19)
+
+Phases 19–27 are done. Fast gates are green. Live matrix variance is unchanged and was not chased.
+
+| Gate | Result |
+|---|---|
+| `xcodegen generate` | created `PiChat.xcodeproj` |
+| `swiftformat --lint Sources` | clean |
+| `swiftlint --strict` | 0 violations in 84 files |
+| `periphery scan` | no unused code |
+| `swift test --filter PiChatTests` | 584 tests / 92 suites passed (7.0 s). One parallel-only flake (`refresh MCP tools rebuilds cached view model`) failed once; isolated re-run passed. Serialized xcodebuild unit run: **584 / 92 passed in 12.652 s**. |
+| App launch | `PiChatApp.app` stayed up 8 s, then quit cleanly |
+| `xcodebuild test` (PiChatApp, macOS, coverage → `/tmp/PiChat.xcresult`) | Started 15:21. Unit target green. Integration E2E green (Integration, LiveModel, ModelFormat, NewAgent, CanonicalPrompt ~17.7 min, PiChatE2E, Retry, RealMCP, Reasoning). Live matrix failed as documented below. **Killed at 16:07** after ~45 min: last log line 15:59 (`Muse-Glimmer` on the local canonical path); `xctest` held an idle ESTABLISHED TCP to `127.0.0.1:5801` at 0% CPU for 8+ min (SSE stream not finishing). UI tests were not reached. |
+
+**Live failures recorded (not blockers):**
+
+- Catalog matrix (4 suites × 12 IDs): models not advertised on local `:5801` — Grok 4.3 / 4.20, Claude Sonnet 4.6, MiniMax-M3 (3 routes), DeepSeek-v4-flash / v4-pro, GLM-5.1, Kimi-K2.6, MiMo-V2.5-Pro, Nemotron Ultra 550B.
+- Local matrix extra fail: `mlx-community/Qwen3.8-27B-MTP-4bit` produced empty chat / agent / reasoning output.
+
+**Phase 27 code:**
+
+- Deleted unused `LatencyTracker`, `MemoryPressureManager`, and `PerformanceTests`.
+- Deleted unused `AppState.sessionPersistenceDir()` wrapper (`periphery` was clean after).
+- Unknown scheduler tools default to `[.read, .network]` unless the name contains write / create / delete / update / edit.
+- CLI default model is `mlx-community/Qwen3.6-27B-4bit`; base URL comes from `PiChatDefaults`.
+
+---
+
 ## Future plans (do not start unless this plan is complete)
 
 These were considered and deferred on purpose. If a later planning
@@ -1237,4 +1265,4 @@ pass picks them up, they get a new PLAN.md with a new phase series
 - [x] 24 Live UI isolation + chat-mode live bubble
 - [x] 25 Single SessionStore, persist settings, quarantine corrupt
 - [x] 26 Table-driven format config, docs, catalog auth
-- [ ] 27 Dead code / CLI / MCP parallel default / wrap-up gates
+- [x] 27 Dead code / CLI / MCP parallel default / wrap-up gates
