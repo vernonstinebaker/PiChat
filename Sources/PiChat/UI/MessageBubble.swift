@@ -130,10 +130,11 @@ struct UserTextBubble: View {
 
 struct AssistantTextBubble: View {
     let text: String
+    var isLive: Bool = false
 
     var body: some View {
         CopyableBubbleContent(copyText: text) {
-            MarkdownView(content: text)
+            MarkdownView(content: text, isLive: isLive)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

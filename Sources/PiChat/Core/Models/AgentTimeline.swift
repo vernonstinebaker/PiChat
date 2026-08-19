@@ -32,6 +32,48 @@ public enum AgentTimelineEntry: Identifiable, Equatable {
     }
 }
 
+public enum LiveMarkdownMode: Equatable, Sendable {
+    case plain
+    case markdown
+
+    public static func mode(isLive: Bool) -> LiveMarkdownMode {
+        isLive ? .plain : .markdown
+    }
+}
+
+public enum ChatTranscriptLayout {
+    public static func frozenMessages(
+        _ messages: [Message],
+        isStreaming: Bool,
+        streamingID: UUID?
+    ) -> [Message] {
+        guard isStreaming, let streamingID else { return messages }
+        return messages.filter { $0.id != streamingID }
+    }
+
+    public static func shouldRefreshFrozenRuns(
+        previousCount: Int,
+        count: Int,
+        wasStreaming: Bool,
+        isStreaming: Bool
+    ) -> Bool {
+        previousCount != count || wasStreaming != isStreaming
+    }
+
+    public static func frozenTimelineRuns(
+        messages: [Message],
+        isStreaming: Bool,
+        streamingID: UUID?
+    ) -> [AgentTimelineRun] {
+        AgentTimelineBuilder.build(
+            from: frozenMessages(messages, isStreaming: isStreaming, streamingID: streamingID),
+            isStreaming: false,
+            currentToolName: nil,
+            lastError: nil
+        )
+    }
+}
+
 public enum AgentTimelineBuilder {
     public static func build(
         from messages: [Message],
