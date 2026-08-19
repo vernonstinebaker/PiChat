@@ -55,6 +55,7 @@ public struct ToolRegistry: Sendable {
     public static func defaultTools() -> ToolRegistry {
         ToolRegistry(tools: [
             ReadTool(),
+            GrepTool(),
             WriteTool(),
             EditTool(),
             ShellTool()
