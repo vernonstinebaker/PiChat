@@ -7,7 +7,7 @@
 >   22 (async process + MCP framing) → 23 (stream correctness) →
 >   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
 >   27 (dead-code / wrap-up gates)
-> - Progress: [x] 19 [ ] 20 [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25 [ ] 26 [ ] 27
+> - Progress: [x] 19 [x] 20 [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25 [ ] 26 [ ] 27
 > - Origin: full-repo audit after phases 12–18 (parent + three explore
 >   agents). Verdict: the agent loop is already production-grade for local
 >   models; the app is **not** the most optimized or best possible
@@ -443,7 +443,7 @@ eager `isStreaming = false` in `stop()` before the task ends.
 
 ---
 
-## Phase 20 — File-tool hygiene (offset/limit, size cap, linear replaceAll) `[ ]`
+## Phase 20 — File-tool hygiene (offset/limit, size cap, linear replaceAll) `[x]`
 
 **Goal.** `read` can fetch a slice; huge files cannot drown a 32k
 window; `edit` replaceAll is linear.
@@ -1230,7 +1230,7 @@ pass picks them up, they get a new PLAN.md with a new phase series
 ## Phase checklist (tick in the status header **and** here)
 
 - [x] 19 Agent/VM lifecycle + compaction + config overlay
-- [ ] 20 Read offset/limit + hang-proof replaceAll
+- [x] 20 Read offset/limit + hang-proof replaceAll
 - [ ] 21 Grep tool
 - [ ] 22 Async process wait + MCP Content-Length
 - [ ] 23 SSE framer, cancel-safe stream, index-keyed tool calls
