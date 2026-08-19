@@ -121,6 +121,7 @@ extension AppState {
         rebuilt.restoreSession(id: session.id, messages: existing.messages)
         rebuilt.temperature = existing.temperature
         rebuilt.maxTokens = existing.maxTokens
+        rebuilt.compactionEnabled = existing.compactionEnabled
         rebuilt.systemPrompt = existing.systemPrompt
         rebuilt.projectPath = existing.projectPath
         sessionService.agentViewModels[session.id] = rebuilt

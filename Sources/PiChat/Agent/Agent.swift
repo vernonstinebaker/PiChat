@@ -25,7 +25,7 @@ public actor Agent {
     public var queue: MessageQueue
     public let artifactCache: ToolOutputCache
     public var visionDisabledModels: Set<String>
-    private var isRunning = false
+    var isRunning = false
 
     public init(
         provider: any Provider,
@@ -42,12 +42,6 @@ public actor Agent {
         self.artifactCache = artifactCache
         self.visionDisabledModels = visionDisabledModels
         queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
-    }
-
-    /// Sync config from the ViewModel before each send so settings
-    /// (temperature, maxTokens, systemPrompt) take effect on the next run.
-    public func applyConfig(_ config: AgentConfig) {
-        self.config = config
     }
 
     public nonisolated func run(
@@ -94,70 +88,7 @@ public actor Agent {
         }
     }
 
-    private func _runWithContinuation(
-        input: String,
-        abort: AbortSignal?,
-        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) async {
-        guard !isRunning else {
-            continuation.yield(.error("Agent is already running"))
-            continuation.finish()
-            return
-        }
-        isRunning = true
-        defer { isRunning = false }
-
-        let userMessage = Message(
-            role: .user,
-            content: [.text(TextContent(text: input))]
-        )
-        messages.append(userMessage)
-        continuation.yield(.agentStart)
-        continuation.yield(.messageStart(userMessage))
-        continuation.yield(.messageEnd(userMessage))
-
-        do {
-            try await runLoop(abort: abort, continuation: continuation)
-            continuation.yield(.agentEnd)
-        } catch let error as PiChatError {
-            continuation.yield(.error(error.localizedDescription))
-        } catch {
-            let wrapped = PiChatError.wrapProviderError(error, providerName: provider.name)
-            continuation.yield(.error(wrapped.localizedDescription))
-        }
-    }
-
-    private func _runMessagesWithContinuation(
-        messages inputMessages: [Message],
-        abort: AbortSignal?,
-        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
-    ) async {
-        guard !isRunning else {
-            continuation.yield(.error("Agent is already running"))
-            continuation.finish()
-            return
-        }
-        isRunning = true
-        defer { isRunning = false }
-
-        for msg in inputMessages {
-            messages.append(msg)
-            continuation.yield(.messageStart(msg))
-            continuation.yield(.messageEnd(msg))
-        }
-        continuation.yield(.agentStart)
-        do {
-            try await runLoop(abort: abort, continuation: continuation)
-            continuation.yield(.agentEnd)
-        } catch let error as PiChatError {
-            continuation.yield(.error(error.localizedDescription))
-        } catch {
-            let wrapped = PiChatError.wrapProviderError(error, providerName: provider.name)
-            continuation.yield(.error(wrapped.localizedDescription))
-        }
-    }
-
-    private func runLoop(
+    func runLoop(
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
@@ -240,13 +171,19 @@ public actor Agent {
                 }
             }
 
+            func persistPartialIfNeeded() {
+                guard emittedAssistantStart, !streamDone else { return }
+                normalizeTextToolCalls(in: &assistantMessage.content)
+                normalizeAssistantContent(&assistantMessage.content)
+                messages.append(assistantMessage)
+                trimMessagesIfNeeded()
+                continuation.yield(.messageEnd(assistantMessage))
+                streamDone = true
+            }
+
             let streamRetryPolicy = config.streamRetryPolicy
             var streamAttempt = 0
 
-            // Transient mid-stream failures resume here: the partial assistant
-            // message is discarded (same stable ID, so the UI replaces it) and
-            // the request re-streams with identical context. No user-turn
-            // replay and no tool re-execution occurs on resume.
             streamLoop: while true {
                 streamAttempt += 1
                 assistantMessage = Message(id: assistantMessageID, role: .assistant, content: [])
@@ -275,10 +212,12 @@ public actor Agent {
                     for try await event in stream {
                         if let abort, abort.isAborted {
                             agentLog.debug("Agent.run stream exiting: abort signal set")
+                            persistPartialIfNeeded()
                             return
                         }
                         if Task.isCancelled {
                             agentLog.debug("Agent.run stream exiting: Task.isCancelled")
+                            persistPartialIfNeeded()
                             return
                         }
 
@@ -390,9 +329,11 @@ public actor Agent {
                                     streamRetryPolicy.delay(forAttempt: streamAttempt)
                                 ))
                                 if let abort, abort.isAborted {
+                                    persistPartialIfNeeded()
                                     return
                                 }
                                 if Task.isCancelled {
+                                    persistPartialIfNeeded()
                                     return
                                 }
                                 continue streamLoop
@@ -415,9 +356,11 @@ public actor Agent {
                             streamRetryPolicy.delay(forAttempt: streamAttempt)
                         ))
                         if let abort, abort.isAborted {
+                            persistPartialIfNeeded()
                             return
                         }
                         if Task.isCancelled {
+                            persistPartialIfNeeded()
                             return
                         }
                         continue streamLoop
@@ -441,15 +384,7 @@ public actor Agent {
                 throw PiChatError.wrapProviderError(error, providerName: provider.name)
             }
 
-            // If the stream ended without a .done event but we have partial
-            // content, preserve it so the user/session retains what was streamed.
-            if !streamDone, emittedAssistantStart {
-                normalizeTextToolCalls(in: &assistantMessage.content)
-                normalizeAssistantContent(&assistantMessage.content)
-                messages.append(assistantMessage)
-                trimMessagesIfNeeded()
-                continuation.yield(.messageEnd(assistantMessage))
-            }
+            persistPartialIfNeeded()
 
             let allToolCalls = parseToolCalls(streamToolCalls, assistantMessageID: assistantMessageID)
             if allToolCalls.isEmpty {

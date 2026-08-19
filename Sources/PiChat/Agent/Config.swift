@@ -115,6 +115,22 @@ public struct AgentConfig: Sendable {
         self.loopVetoThreshold = loopVetoThreshold
         self.loopBreakerVetoStreak = loopBreakerVetoStreak
     }
+
+    public func overlaying(
+        systemPrompt: String?,
+        temperature: Double?,
+        maxTokens: Int?,
+        contextWindow: Int?,
+        compactionEnabled: Bool
+    ) -> AgentConfig {
+        var copy = self
+        copy.systemPrompt = systemPrompt
+        copy.temperature = temperature
+        copy.maxTokens = maxTokens
+        copy.contextWindow = contextWindow
+        copy.compactionEnabled = compactionEnabled
+        return copy
+    }
 }
 
 /// Minimum concurrent tool parallelism regardless of host CPUs.

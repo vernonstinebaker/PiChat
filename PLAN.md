@@ -7,7 +7,7 @@
 >   22 (async process + MCP framing) → 23 (stream correctness) →
 >   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
 >   27 (dead-code / wrap-up gates)
-> - Progress: [ ] 19 [ ] 20 [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25 [ ] 26 [ ] 27
+> - Progress: [x] 19 [ ] 20 [ ] 21 [ ] 22 [ ] 23 [ ] 24 [ ] 25 [ ] 26 [ ] 27
 > - Origin: full-repo audit after phases 12–18 (parent + three explore
 >   agents). Verdict: the agent loop is already production-grade for local
 >   models; the app is **not** the most optimized or best possible
@@ -331,7 +331,7 @@ An agent with no memory of prior sessions must:
 
 ---
 
-## Phase 19 — Agent/VM lifecycle, then wire compaction `[ ]`
+## Phase 19 — Agent/VM lifecycle, then wire compaction `[x]`
 
 **Goal.** VM and `Agent` share one history. Stop/clear/restore cannot
 diverge or race. Then: long sessions actually compact, and `send` no
@@ -1229,7 +1229,7 @@ pass picks them up, they get a new PLAN.md with a new phase series
 
 ## Phase checklist (tick in the status header **and** here)
 
-- [ ] 19 Agent/VM lifecycle + compaction + config overlay
+- [x] 19 Agent/VM lifecycle + compaction + config overlay
 - [ ] 20 Read offset/limit + hang-proof replaceAll
 - [ ] 21 Grep tool
 - [ ] 22 Async process wait + MCP Content-Length
