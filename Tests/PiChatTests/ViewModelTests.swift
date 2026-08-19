@@ -84,7 +84,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func `stop cancels streaming`() {
+    @Test func `stop cancels streaming`() async {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
@@ -92,8 +92,8 @@ struct AgentViewModelTests {
 
         vm.send("Hi")
         vm.stop()
-
-        #expect(!vm.isStreaming)
+        let stopped = await waitForCondition { !vm.isStreaming }
+        #expect(stopped)
     }
 
     @MainActor
@@ -111,7 +111,9 @@ struct AgentViewModelTests {
         #expect(lastMsg?.role == .assistant)
 
         let reasoning = lastMsg?.content.compactMap { block -> String? in
-            if case let .thinking(t) = block { return t.thinking }
+            if case let .thinking(t) = block {
+                return t.thinking
+            }
             return nil
         }.joined() ?? ""
         let response = lastMsg?.contentText ?? ""
@@ -136,7 +138,9 @@ struct AgentViewModelTests {
         #expect(lastMsg?.role == .assistant)
 
         let reasoning = lastMsg?.content.compactMap { block -> String? in
-            if case let .thinking(t) = block { return t.thinking }
+            if case let .thinking(t) = block {
+                return t.thinking
+            }
             return nil
         }.joined() ?? ""
         let response = lastMsg?.contentText ?? ""
@@ -161,6 +165,159 @@ struct AgentViewModelTests {
         #expect(vm.currentReasoning.isEmpty)
         #expect(vm.currentResponse.isEmpty)
         #expect(vm.lastError == nil)
+
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            let remaining = await agent.messages
+            if remaining.isEmpty {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let agentMessages = await agent.messages
+        #expect(agentMessages.isEmpty, "clear() must reset Agent.messages, not only the VM")
+    }
+
+    @MainActor
+    @Test func `clear then send does not replay prior user turn`() async {
+        let provider = MultiCallCapturingProvider(modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("first")
+        let firstDone = await waitForCondition { !vm.isStreaming }
+        #expect(firstDone)
+
+        vm.clear()
+        let cleared = await waitForCondition { vm.messages.isEmpty }
+        #expect(cleared)
+
+        vm.send("second")
+        let secondDone = await waitForCondition {
+            !vm.isStreaming && vm.messages.contains { $0.contentText == "second" }
+        }
+        #expect(secondDone)
+
+        let calls = await provider.capturedCalls
+        #expect(calls.count >= 2)
+        let lastCall = calls.last ?? []
+        let userTexts = lastCall.filter { $0.role == .user }.map(\.contentText)
+        #expect(userTexts.contains("second"))
+        #expect(!userTexts.contains("first"), "cleared first turn must not be sent to the provider")
+    }
+
+    @MainActor
+    @Test func `restoreSession seeds agent history before send`() async {
+        let provider = MultiCallCapturingProvider(modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+        let restored = [
+            Message(role: .user, content: [.text(TextContent(text: "capital of France?"))]),
+            Message(role: .assistant, content: [.text(TextContent(text: "Paris."))])
+        ]
+
+        vm.restoreSession(id: UUID(), messages: restored)
+        let seeded = await waitForCondition {
+            // Agent reset is async; poll until history is visible via a send or agent.messages
+            true
+        }
+        _ = seeded
+
+        vm.send("capital of Germany?")
+        let done = await waitForCondition { !vm.isStreaming }
+        #expect(done)
+
+        let calls = await provider.capturedCalls
+        #expect(calls.count == 1)
+        let texts = calls[0].map(\.contentText)
+        #expect(texts.contains(where: { $0.contains("France") }))
+        #expect(texts.contains(where: { $0.contains("Paris") }))
+        #expect(texts.contains(where: { $0.contains("Germany") }))
+    }
+
+    @MainActor
+    @Test func `stop then send does not report agent already running`() async {
+        let provider = ToolThenStopProvider()
+        let slowTool = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in
+                try await Task.sleep(for: .milliseconds(200))
+                return "read done"
+            }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [slowTool]),
+            config: AgentConfig(maxToolIterations: 2)
+        )
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("run tool")
+        let started = await waitForCondition { vm.isStreaming }
+        #expect(started)
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        vm.stop()
+        vm.send("next")
+
+        let finished = await waitForCondition(timeoutNanoseconds: 5_000_000_000) { !vm.isStreaming }
+        #expect(finished)
+        #expect(vm.lastError != "Agent is already running")
+        #expect(!(vm.lastError?.contains("already running") ?? false))
+        #expect(vm.messages.contains { $0.role == .user && $0.contentText == "next" })
+    }
+
+    @MainActor
+    @Test func `send preserves loop threshold and enables compaction`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(
+                compactionEnabled: false,
+                loopVetoThreshold: 9,
+                loopBreakerVetoStreak: 7
+            )
+        )
+        let vm = AgentViewModel(agent: agent)
+        #expect(vm.compactionEnabled)
+
+        vm.send("hi")
+        let done = await waitForCondition { !vm.isStreaming }
+        #expect(done)
+
+        let config = await agent.config
+        #expect(config.loopVetoThreshold == 9)
+        #expect(config.loopBreakerVetoStreak == 7)
+        #expect(config.compactionEnabled)
+    }
+
+    @Test func `overlaying copies unrelated fields and replaces owned ones`() {
+        let original = AgentConfig(
+            systemPrompt: "old",
+            maxToolIterations: 12,
+            temperature: 0.1,
+            maxTokens: 111,
+            compactionEnabled: false,
+            contextWindow: 1024,
+            loopVetoThreshold: 9,
+            loopBreakerVetoStreak: 7
+        )
+        let overlaid = original.overlaying(
+            systemPrompt: "new",
+            temperature: 0.9,
+            maxTokens: 222,
+            contextWindow: 4096,
+            compactionEnabled: true
+        )
+        #expect(overlaid.systemPrompt == "new")
+        #expect(overlaid.temperature == 0.9)
+        #expect(overlaid.maxTokens == 222)
+        #expect(overlaid.contextWindow == 4096)
+        #expect(overlaid.compactionEnabled)
+        #expect(overlaid.loopVetoThreshold == 9)
+        #expect(overlaid.loopBreakerVetoStreak == 7)
+        #expect(overlaid.maxToolIterations == 12)
+        #expect(overlaid.streamRetryPolicy?.maxAttempts == original.streamRetryPolicy?.maxAttempts)
     }
 
     @MainActor

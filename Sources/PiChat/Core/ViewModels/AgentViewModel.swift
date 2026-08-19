@@ -14,6 +14,7 @@ public final class AgentViewModel {
     public var temperature: Double
     public var maxTokens: Int
     public var systemPrompt: String
+    public var compactionEnabled: Bool = true
     public var projectPath: String?
     public var providerProfileID: String
     public var modelID: String {
@@ -37,6 +38,8 @@ public final class AgentViewModel {
     private let agent: Agent
     private var abortSignal = AbortSignal()
     private var streamTask: Task<Void, Never>?
+    private var lifecycleTask: Task<Void, Never>?
+    private var currentRunID = UUID()
 
     public var onStreamingComplete: ((AgentViewModel) -> Void)?
     public var onIntermediateSave: ((AgentViewModel) -> Void)?
@@ -85,17 +88,27 @@ public final class AgentViewModel {
     }
 
     public func send(_ text: String) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isStreaming else { return }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if isStreaming, !abortSignal.isAborted {
+            return
+        }
         isStreaming = true
         lastError = nil
         currentReasoning = ""
         currentResponse = ""
         currentToolName = nil
         abortSignal = AbortSignal()
+        let runID = UUID()
+        currentRunID = runID
+        let previousRun = streamTask
 
         agentLog.debug("AgentViewModel.send starting new run")
         streamTask = Task { [weak self] in
             guard let self else { return }
+            await previousRun?.value
+            await lifecycleTask?.value
+            await agent.waitUntilIdle()
             // Build the fully-rendered system prompt at send time so that
             // viewModel.systemPrompt stays as the user-editable base string.
             let format = ModelFormatConfig.detect(for: agent.provider.modelID)
@@ -104,32 +117,28 @@ public final class AgentViewModel {
                 base += "\n<think>brief reasoning</think>\nyour final answer"
             }
             let rendered = ProjectContext.buildSystemPrompt(base: base, projectPath: projectPath)
-            let currentConfig = AgentConfig(
+            let currentConfig = await agent.config.overlaying(
                 systemPrompt: rendered,
                 temperature: temperature,
                 maxTokens: maxTokens,
-                contextWindow: contextWindow
+                contextWindow: contextWindow,
+                compactionEnabled: compactionEnabled
             )
             await agent.applyConfig(currentConfig)
             do {
-                for try await event in agent.run(input: text, abort: abortSignal) {
+                for try await event in agent.run(input: trimmed, abort: abortSignal) {
                     if Task.isCancelled {
                         agentLog.debug("AgentViewModel stream task cancelled mid-stream")
                         break
                     }
-                    await MainActor.run { [weak self] in
-                        self?.handleEvent(event)
-                    }
+                    handleEvent(event)
                 }
             } catch {
                 agentLog.error("AgentViewModel stream error: \(error.localizedDescription)")
-                await MainActor.run { [weak self] in
-                    self?.lastError = error.localizedDescription
-                }
+                lastError = error.localizedDescription
             }
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                agentLog.debug("AgentViewModel stream task finishing, isStreaming -> false")
+            agentLog.debug("AgentViewModel stream task finishing, isStreaming -> false")
+            if currentRunID == runID {
                 isStreaming = false
                 onStreamingComplete?(self)
             }
@@ -140,8 +149,6 @@ public final class AgentViewModel {
         agentLog.debug("AgentViewModel.stop called – abortSignal.abort + streamTask.cancel")
         abortSignal.abort()
         streamTask?.cancel()
-        streamTask = nil
-        isStreaming = false
         streamingMessageID = nil
     }
 
@@ -153,6 +160,7 @@ public final class AgentViewModel {
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
+        enqueueReset(messages: [])
     }
 
     public func restoreSession(id: UUID, messages: [Message]) {
@@ -164,6 +172,16 @@ public final class AgentViewModel {
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
+        enqueueReset(messages: messages)
+    }
+
+    private func enqueueReset(messages: [Message]) {
+        let previous = streamTask
+        lifecycleTask = Task {
+            await previous?.value
+            await agent.waitUntilIdle()
+            _ = await agent.reset(messages: messages)
+        }
     }
 
     func handleEvent(_ event: AgentEvent) {

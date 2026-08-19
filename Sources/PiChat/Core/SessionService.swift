@@ -62,6 +62,7 @@ public final class SessionService {
         rebuilt.restoreSession(id: session.id, messages: existing.messages)
         rebuilt.temperature = existing.temperature
         rebuilt.maxTokens = existing.maxTokens
+        rebuilt.compactionEnabled = existing.compactionEnabled
         rebuilt.resolveContextWindow = existing.resolveContextWindow
         rebuilt.systemPrompt = existing.systemPrompt
         rebuilt.projectPath = existing.projectPath

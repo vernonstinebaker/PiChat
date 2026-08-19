@@ -167,13 +167,17 @@ public final class AppState {
         }
 
         let provider = makeAgentProvider(for: modelID, session: session)
+        let profileID = resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
+        let resolvedWindow = resolvedContextWindow(for: modelID, profileID: profileID)
         let agent = Agent(
             provider: provider,
             tools: ToolRegistry(tools: tools),
             config: AgentConfig(
                 systemPrompt: defaultSystemPrompt,
                 temperature: temperature,
-                maxTokens: maxTokens
+                maxTokens: maxTokens,
+                compactionEnabled: true,
+                contextWindow: resolvedWindow
             ),
             initialMessages: session.messages.map { Message(from: $0) }
         )
@@ -182,9 +186,9 @@ public final class AppState {
             systemPrompt: defaultSystemPrompt,
             temperature: temperature,
             maxTokens: maxTokens,
-            providerProfileID: resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
+            providerProfileID: profileID
         )
-        let profileID = resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
+        viewModel.compactionEnabled = true
         viewModel.resolveContextWindow = { [weak self] modelID in
             self?.resolvedContextWindow(for: modelID, profileID: profileID) ?? 32768
         }

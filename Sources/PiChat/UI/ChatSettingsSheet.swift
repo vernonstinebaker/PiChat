@@ -61,6 +61,10 @@ struct ChatSettingsPopover: View {
                 )
                 .accessibilityIdentifier("chat.maxTokens")
             }
+
+            Toggle("Compact long sessions", isOn: $viewModel.compactionEnabled)
+                .font(.caption)
+                .accessibilityIdentifier("chat.compactionEnabled")
         }
         .padding(16)
         .frame(width: 300)
