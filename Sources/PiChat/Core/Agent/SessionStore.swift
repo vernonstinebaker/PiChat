@@ -142,6 +142,7 @@ public struct SessionData: Codable, Sendable {
     public var createdAt: Double
     public var updatedAt: Double
     public var messages: [MessageData]
+    public var contextMessages: [MessageData]?
     public var selectedModel: String
     public var selectedProviderID: String
     public var thinkingEnabled: Bool
@@ -155,6 +156,7 @@ public struct SessionData: Codable, Sendable {
         createdAt: Double,
         updatedAt: Double,
         messages: [MessageData],
+        contextMessages: [MessageData]? = nil,
         selectedModel: String,
         selectedProviderID: String = "",
         thinkingEnabled: Bool,
@@ -167,6 +169,7 @@ public struct SessionData: Codable, Sendable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.messages = messages
+        self.contextMessages = contextMessages
         self.selectedModel = selectedModel
         self.selectedProviderID = selectedProviderID
         self.thinkingEnabled = thinkingEnabled
@@ -176,7 +179,7 @@ public struct SessionData: Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, createdAt, updatedAt, messages, selectedModel
+        case id, title, createdAt, updatedAt, messages, contextMessages, selectedModel
         case selectedProviderID, thinkingEnabled, temperature, maxTokens, systemPrompt
     }
 
@@ -187,6 +190,7 @@ public struct SessionData: Codable, Sendable {
         createdAt = try container.decode(Double.self, forKey: .createdAt)
         updatedAt = try container.decode(Double.self, forKey: .updatedAt)
         messages = try container.decode([MessageData].self, forKey: .messages)
+        contextMessages = try container.decodeIfPresent([MessageData].self, forKey: .contextMessages)
         selectedModel = try container.decode(String.self, forKey: .selectedModel)
         selectedProviderID = try container.decodeIfPresent(String.self, forKey: .selectedProviderID) ?? ""
         thinkingEnabled = try container.decodeIfPresent(Bool.self, forKey: .thinkingEnabled) ?? false
@@ -203,6 +207,7 @@ public struct SessionData: Codable, Sendable {
         try container.encode(createdAt, forKey: .createdAt)
         try container.encode(updatedAt, forKey: .updatedAt)
         try container.encode(messages, forKey: .messages)
+        try container.encodeIfPresent(contextMessages, forKey: .contextMessages)
         try container.encode(selectedModel, forKey: .selectedModel)
         try container.encode(selectedProviderID, forKey: .selectedProviderID)
         try container.encode(thinkingEnabled, forKey: .thinkingEnabled)
@@ -289,6 +294,7 @@ public extension AgentSession {
             createdAt: createdAt.timeIntervalSince1970,
             updatedAt: updatedAt.timeIntervalSince1970,
             messages: messages.map(MessageData.init),
+            contextMessages: contextMessages?.map(MessageData.init),
             selectedModel: selectedModel,
             selectedProviderID: selectedProviderID,
             thinkingEnabled: false,
@@ -307,5 +313,6 @@ public extension AgentSession {
         maxTokens = data.maxTokens
         systemPrompt = data.systemPrompt
         messages = data.messages.map { $0.toChatMessage() }
+        contextMessages = data.contextMessages?.map { $0.toChatMessage() }
     }
 }

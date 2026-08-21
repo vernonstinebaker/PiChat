@@ -59,7 +59,11 @@ public final class SessionService {
         }
 
         let rebuilt = makeViewModel?(session) ?? makeFallbackViewModel(for: session)
-        rebuilt.restoreSession(id: session.id, messages: existing.messages)
+        rebuilt.restoreSession(
+            id: session.id,
+            messages: existing.messages,
+            context: existing.contextSnapshot
+        )
         rebuilt.temperature = existing.temperature
         rebuilt.maxTokens = existing.maxTokens
         rebuilt.compactionEnabled = existing.compactionEnabled

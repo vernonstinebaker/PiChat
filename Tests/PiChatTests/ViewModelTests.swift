@@ -350,10 +350,15 @@ struct AgentViewModelTests {
         let vm = AgentViewModel(agent: agent)
 
         vm.send("/compress")
-        let observed = await waitForCondition { !vm.isStreaming && !vm.messages.isEmpty }
+        let observed = await waitForCondition {
+            !vm.isStreaming
+                && vm.contextSnapshot.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") }
+        }
 
         #expect(observed)
-        #expect(vm.messages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") })
+        // Transcript is untouched by compaction (here: just the status note);
+        // only the context snapshot adopts the compacted form.
+        #expect(vm.messages.count == 1)
         #expect(vm.messages.last?.contentText.contains("Compacted") == true)
         let agentMessages = await agent.messages
         #expect(agentMessages.count < seed.count)
@@ -437,7 +442,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func `auto compaction replaces transcript with compacted context`() async {
+    @Test func `auto compaction keeps transcript and updates context snapshot`() async {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let bigText = String(repeating: "word ", count: 160)
@@ -459,11 +464,46 @@ struct AgentViewModelTests {
 
         vm.send("Hello")
         let observed = await waitForCondition {
-            !vm.isStreaming && vm.messages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") }
+            !vm.isStreaming
+                && vm.contextSnapshot.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") }
         }
 
-        #expect(observed, "transcript must adopt the compacted context")
-        #expect(vm.messages.count < seed.count + 2)
+        #expect(observed, "context snapshot must adopt the compacted context")
+        // The visible transcript must not be rewritten by compaction; the new
+        // turn's user message is there but no summary replaces history.
+        #expect(!vm.messages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") })
+        #expect(vm.messages.contains { $0.contentText == "Hello" })
+    }
+
+    @MainActor
+    @Test func `restore session seeds agent from context snapshot while keeping transcript`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(provider: provider, tools: registry)
+        let vm = AgentViewModel(agent: agent)
+
+        let full = (0 ..< 8).map { i in
+            Message(role: .user, content: [.text(TextContent(text: "full message \(i)"))])
+        }
+        let compacted = [
+            Message(role: .user, content: [.text(TextContent(text: "[Earlier conversation summary]\ncondensed"))]),
+            Message(role: .user, content: [.text(TextContent(text: "latest question"))])
+        ]
+        vm.restoreSession(id: UUID(), messages: full, context: compacted)
+
+        var seeded = false
+        let deadline = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < deadline {
+            if await agent.messages.count == 2 {
+                seeded = true
+                break
+            }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        #expect(seeded, "agent must be seeded from the compacted snapshot, not the transcript")
+        #expect(vm.messages.count == 8, "transcript keeps full history")
+        #expect(vm.contextSnapshot.count == 2)
     }
 }
 

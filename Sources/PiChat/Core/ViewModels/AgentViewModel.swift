@@ -5,6 +5,10 @@ import Observation
 @Observable
 public final class AgentViewModel {
     public private(set) var messages: [Message] = []
+    /// Compacted model-facing context, tracked separately from the visible
+    /// transcript. Compaction rewrites this (and persistence seeds the agent
+    /// from it) while `messages` keeps the user's full history.
+    public private(set) var contextSnapshot: [Message] = []
     public private(set) var isStreaming = false
     public private(set) var currentReasoning = ""
     public private(set) var currentResponse = ""
@@ -197,7 +201,7 @@ public final class AgentViewModel {
             guard currentRunID == runID else { return }
             isStreaming = false
             if didCompact {
-                messages = await agent.messages
+                contextSnapshot = await agent.messages
             }
             refreshContextTokensUsed()
             let note = didCompact
@@ -217,20 +221,22 @@ public final class AgentViewModel {
         streamingMessageID = nil
         contextTokensUsed = 0
         totalContextTokensUsed = 0
+        contextSnapshot = []
         enqueueReset(messages: [])
     }
 
-    public func restoreSession(id: UUID, messages: [Message]) {
+    public func restoreSession(id: UUID, messages: [Message], context: [Message]? = nil) {
         stop()
         sessionID = id
         self.messages = messages
+        contextSnapshot = context ?? messages
         currentReasoning = ""
         currentResponse = ""
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
         refreshContextTokensUsed()
-        enqueueReset(messages: messages)
+        enqueueReset(messages: context ?? messages)
     }
 
     private func enqueueReset(messages: [Message]) {
@@ -246,6 +252,7 @@ public final class AgentViewModel {
         switch event {
         case let .messageStart(msg):
             messages.append(msg)
+            contextSnapshot.append(msg)
             if msg.role == .assistant {
                 streamingMessageID = msg.id
             }
@@ -262,6 +269,9 @@ public final class AgentViewModel {
                 messages[idx] = msg
                 updateStreamingState(from: msg)
                 break
+            }
+            if let snapIdx = contextSnapshot.firstIndex(where: { $0.id == msg.id }) {
+                contextSnapshot[snapIdx] = msg
             }
             if msg.role == .assistant {
                 streamingMessageID = nil
@@ -284,13 +294,10 @@ public final class AgentViewModel {
         case let .usageUpdate(usage):
             totalContextTokensUsed += usage.promptTokens
         case let .messagesReplaced(replaced):
-            // Compaction folded history into a summary; adopt the compacted
-            // context as the transcript so persistence matches what the
-            // model sees and restarts don't replay the full history.
-            messages = replaced
-            streamingMessageID = nil
-            currentReasoning = ""
-            currentResponse = ""
+            // Compaction folded history into a summary. The transcript stays
+            // intact as the user's record; only the model-facing context
+            // snapshot adopts the compacted form.
+            contextSnapshot = replaced
             refreshContextTokensUsed()
         case .turnStart:
             // Fired after the per-turn compaction check, so the badge
