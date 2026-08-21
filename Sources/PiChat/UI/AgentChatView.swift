@@ -370,11 +370,11 @@ private extension AgentChatView {
             ? vm.contextTokensUsed
             : vm.messages.reduce(0) { $0 + estimateTokens($1.contentText) }
         let window = vm.contextWindow
-        let available = max(window - usedTokens, 0)
         let percent = Double(usedTokens) / Double(window)
         let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
+        // Format: current context use / context window / cumulative context used.
         return Label(
-            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(available)) \(formatTokenCount(vm.totalContextTokensUsed))",
+            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window)) \(formatTokenCount(vm.totalContextTokensUsed))",
             systemImage: "chart.bar.xaxis"
         )
         .foregroundStyle(color)
