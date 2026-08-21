@@ -64,6 +64,12 @@ Uses Lume's `--shared-dir` to mount the project read-only. Results copied to `ui
 xcodegen generate
 ```
 
+## Release / deploy
+```bash
+Scripts/release.sh   # xcodegen → Release build → verify → install to /Applications → launch
+```
+See `RELEASE.md` for the procedure and the scheme/testability constraint behind it.
+
 ## Commit conventions
 - One commit per phase after all gates pass
 - Format: `phase N: <summary>`

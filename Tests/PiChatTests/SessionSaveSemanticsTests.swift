@@ -35,11 +35,11 @@ struct SessionSaveSemanticsTests {
         test.state.syncSession(session, from: vm)
 
         // The save should complete before syncSession returns (serial queue)
-        let savedFile = try #require(SessionStore.directoryOverride?
+        let savedFile = try #require(test.state.sessionDirectory?
             .appendingPathComponent("\(session.id.uuidString).json"))
         #expect(FileManager.default.fileExists(atPath: savedFile.path))
 
-        let loaded = SessionStore.load(session.id)
+        let loaded = SessionStore.load(session.id, directory: test.state.sessionDirectory)
         #expect(loaded?.messages.count == 1)
         #expect(loaded?.messages.first?.content == "Hello")
     }
@@ -64,7 +64,7 @@ struct SessionSaveSemanticsTests {
         }
 
         // The last save (20 messages) must be the one that lands on disk
-        let loaded = SessionStore.load(session.id)
+        let loaded = SessionStore.load(session.id, directory: test.state.sessionDirectory)
         #expect(loaded?.messages.count == 20)
         #expect(loaded?.messages.last?.content == "msg 20")
     }
@@ -91,7 +91,7 @@ struct SessionSaveSemanticsTests {
         ])
 
         test.state.syncSession(session, from: vm)
-        let loaded = try #require(SessionStore.load(session.id))
+        let loaded = try #require(SessionStore.load(session.id, directory: test.state.sessionDirectory))
         #expect(loaded.messages.first?.id == messageID)
         #expect(loaded.messages.first?.images?.first?.data == imageData)
 
@@ -111,7 +111,7 @@ struct SessionSaveSemanticsTests {
 
         test.state.renameSession(session, to: "Renamed")
 
-        let loaded = try #require(SessionStore.load(session.id))
+        let loaded = try #require(SessionStore.load(session.id, directory: test.state.sessionDirectory))
         #expect(session.title == "Renamed")
         #expect(loaded.title == "Renamed")
     }
@@ -133,8 +133,8 @@ struct SessionSaveSemanticsTests {
 
         #expect(test.state.sessionService.sessions.map(\.id) == [third.id])
         #expect(test.state.sessionService.selectedSession?.id == third.id)
-        #expect(SessionStore.load(first.id) == nil)
-        #expect(SessionStore.load(second.id) == nil)
-        #expect(SessionStore.load(third.id) != nil)
+        #expect(SessionStore.load(first.id, directory: test.state.sessionDirectory) == nil)
+        #expect(SessionStore.load(second.id, directory: test.state.sessionDirectory) == nil)
+        #expect(SessionStore.load(third.id, directory: test.state.sessionDirectory) != nil)
     }
 }

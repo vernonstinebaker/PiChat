@@ -105,21 +105,23 @@ struct AgentConfigContextWindowTests {
 
 struct AppStateContextWindowTests {
     @MainActor
-    private func makeState() -> (AppState, String) {
+    private func makeState() -> (AppState, String, URL) {
         let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
-        return (AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults), suiteName)
+        let sessionDir = isolatedSessionDirectory()
+        return (AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir), suiteName, sessionDir)
     }
 
     @MainActor
-    private func cleanup(_ suiteName: String) {
+    private func cleanup(_ suiteName: String, _ sessionDir: URL) {
         UserDefaults().removePersistentDomain(forName: suiteName)
+        try? FileManager.default.removeItem(at: sessionDir)
     }
 
     @MainActor
     @Test func `resolved context window prefers catalog entry over heuristic`() {
-        let (state, suite) = makeState()
-        defer { cleanup(suite) }
+        let (state, suite, sessionDir) = makeState()
+        defer { cleanup(suite, sessionDir) }
         let profileID = "openrouter"
         state.cachedModelCatalogs[profileID] = ModelCatalog(
             local: [],
@@ -132,8 +134,8 @@ struct AppStateContextWindowTests {
 
     @MainActor
     @Test func `resolved context window falls back to heuristic when catalog missing`() {
-        let (state, suite) = makeState()
-        defer { cleanup(suite) }
+        let (state, suite, sessionDir) = makeState()
+        defer { cleanup(suite, sessionDir) }
 
         // gpt-4-32k → "32k" pattern → 32_768
         #expect(state.resolvedContextWindow(for: "gpt-4-32k", profileID: "any") == 32768)
@@ -141,16 +143,16 @@ struct AppStateContextWindowTests {
 
     @MainActor
     @Test func `resolved context window falls back to 32 k when both missing`() {
-        let (state, suite) = makeState()
-        defer { cleanup(suite) }
+        let (state, suite, sessionDir) = makeState()
+        defer { cleanup(suite, sessionDir) }
 
         #expect(state.resolvedContextWindow(for: "totally-unknown-xyz", profileID: "any") == 32768)
     }
 
     @MainActor
     @Test func `resolved context window finds entry across profile catalogs`() {
-        let (state, suite) = makeState()
-        defer { cleanup(suite) }
+        let (state, suite, sessionDir) = makeState()
+        defer { cleanup(suite, sessionDir) }
         state.cachedModelCatalogs["provider-a"] = ModelCatalog(
             local: [],
             remote: [],

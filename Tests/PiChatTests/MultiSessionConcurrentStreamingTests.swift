@@ -95,7 +95,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(!providerA.isCancelled, "A's stream should not have been cancelled")
 
         // A's messages should be persisted to disk
-        let loaded = SessionStore.load(sessionA.id)
+        let loaded = SessionStore.load(sessionA.id, directory: test.state.sessionDirectory)
         #expect(loaded != nil, "A's session file should exist")
         #expect(loaded?.messages.count ?? 0 >= 2, "A should have user + assistant messages")
     }
@@ -141,7 +141,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(!vmA.isStreaming)
         #expect(!providerA.isCancelled)
 
-        let loaded = SessionStore.load(sessionA.id)
+        let loaded = SessionStore.load(sessionA.id, directory: test.state.sessionDirectory)
         #expect(loaded != nil)
     }
 
@@ -199,7 +199,7 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(!providerA.isCancelled, "A's stream should not be cancelled")
 
         // Verify A's final messages landed on disk
-        let loaded = SessionStore.load(sessionA.id)
+        let loaded = SessionStore.load(sessionA.id, directory: test.state.sessionDirectory)
         #expect(loaded != nil)
         #expect(loaded?.messages.count ?? 0 >= 2)
     }

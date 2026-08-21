@@ -27,7 +27,9 @@ struct AppStateFactoryTests {
         defaults.removeObject(forKey: "selectedProviderProfileID")
         defaults.removeObject(forKey: "lastUsedProviderProfileID")
 
-        let state = AppState(defaults: defaults)
+        let sessionDir = isolatedSessionDirectory()
+        defer { try? FileManager.default.removeItem(at: sessionDir) }
+        let state = AppState(defaults: defaults, sessionDirectory: sessionDir)
 
         #expect(state.providerService.providerProfiles.count == 1)
         #expect(state.providerService.providerProfiles[0].name == "Local Server")
@@ -358,7 +360,9 @@ struct AppStateFactoryTests {
         setenv("PICHAT_UI_TEST_MCP_CONFIG", configURL.path, 1)
         setenv("PICHAT_UI_TEST_MCP_SERVER_NAMES", "vikunja,webdav,mattermost", 1)
 
-        let state = AppState(defaults: defaults)
+        let sessionDir = isolatedSessionDirectory()
+        defer { try? FileManager.default.removeItem(at: sessionDir) }
+        let state = AppState(defaults: defaults, sessionDirectory: sessionDir)
 
         #expect(state.mcpService.mcpServers.map(\.name) == ["vikunja", "webdav", "mattermost"])
         #expect(!state.mcpService.mcpServers.contains(where: { $0.name == "UI Test MCP" }))
@@ -416,7 +420,9 @@ struct AppStateFactoryTests {
     @MainActor
     @Test func `has model name returns false when empty`() throws {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
-        let state = AppState(defaults: defaults)
+        let sessionDir = isolatedSessionDirectory()
+        defer { try? FileManager.default.removeItem(at: sessionDir) }
+        let state = AppState(defaults: defaults, sessionDirectory: sessionDir)
         state.modelName = ""
         #expect(!state.hasModelName)
     }
@@ -457,7 +463,7 @@ struct AppStateFactoryTests {
 
         test.state.syncSession(session, from: vm)
 
-        defer { SessionStore.delete(session.id) }
+        defer { SessionStore.delete(session.id, directory: test.state.sessionDirectory) }
 
         #expect(session.selectedModel == "test-model")
         #expect(session.messages.count == 2)

@@ -7,10 +7,14 @@ struct RequestTimeoutDefaultTests {
     @Test func `local provider base URL defaults to 600 s timeout`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sessionDir = isolatedSessionDirectory()
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: sessionDir)
+        }
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
+        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
 
         #expect(state.requestTimeout == 600.0)
     }
@@ -19,10 +23,14 @@ struct RequestTimeoutDefaultTests {
     @Test func `remote provider base URL defaults to 60 s timeout`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sessionDir = isolatedSessionDirectory()
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: sessionDir)
+        }
 
         defaults.set("https://api.openai.com", forKey: "providerBaseURL")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
+        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
 
         #expect(state.requestTimeout == 60.0)
     }
@@ -31,11 +39,15 @@ struct RequestTimeoutDefaultTests {
     @Test func `explicit timeout overrides local default`() throws {
         let suiteName = "pichat-timeout-test-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let sessionDir = isolatedSessionDirectory()
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: sessionDir)
+        }
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
         defaults.set(180.0, forKey: "requestTimeout")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults)
+        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
 
         #expect(state.requestTimeout == 180.0)
     }
