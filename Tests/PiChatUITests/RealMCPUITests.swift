@@ -81,10 +81,6 @@ final class RealMCPUITests: XCTestCase {
         XCTAssertTrue((thirdResult.value as? String ?? thirdResult.label).contains("Connected"))
     }
 
-    private func row(named name: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(identifier: "mcp.server.row.\(name)").firstMatch
-    }
-
     private func health(named name: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: "mcp.server.row.\(name).health").firstMatch
     }
