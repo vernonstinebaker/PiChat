@@ -297,6 +297,22 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
             } else {
+                Section {
+                    HStack {
+                        let activeTools = appState.mcpService.mcpActiveTools.count
+                        let healthy = appState.mcpService.mcpServerHealth.values.filter { $0 == .healthy }.count
+                        Text("\(activeTools) tools · \(healthy) servers online")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button {
+                            Task { await appState.mcpService.refreshMCPTools() }
+                        } label: {
+                            Label("Refresh", systemImage: "arrow.clockwise")
+                        }
+                        .accessibilityIdentifier("settings.mcp.refresh")
+                    }
+                }
                 ForEach(appState.mcpService.mcpServers) { server in
                     MCPServerRow(
                         server: server,
@@ -322,6 +338,11 @@ struct SettingsView: View {
         }
         .listStyle(.inset)
         .accessibilityIdentifier("settings.mcp.list")
+        .onAppear {
+            // Health/counts snapshot at launch can be stale after backend
+            // restarts; re-poll whenever the pane is opened.
+            Task { await appState.mcpService.refreshMCPTools() }
+        }
     }
 
     // MARK: - General Pane
