@@ -40,6 +40,11 @@ public final class AgentViewModel {
     /// when auto-compaction or `/compress` folds history into a summary.
     public private(set) var contextTokensUsed = 0
 
+    /// Cumulative context tokens sent to the provider across all requests
+    /// this session (sum of server-reported prompt sizes). Monotonic: it
+    /// keeps growing even after compaction shrinks the live context.
+    public private(set) var totalContextTokensUsed = 0
+
     private let agent: Agent
     private var abortSignal = AbortSignal()
     private var streamTask: Task<Void, Never>?
@@ -208,6 +213,7 @@ public final class AgentViewModel {
         lastError = nil
         streamingMessageID = nil
         contextTokensUsed = 0
+        totalContextTokensUsed = 0
         enqueueReset(messages: [])
     }
 
@@ -272,6 +278,8 @@ public final class AgentViewModel {
             }
         case let .error(err):
             lastError = err
+        case let .usageUpdate(usage):
+            totalContextTokensUsed += usage.promptTokens
         case .turnStart:
             // Fired after the per-turn compaction check, so the badge
             // reflects auto-compaction before the next request streams.

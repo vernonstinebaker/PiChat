@@ -374,7 +374,7 @@ private extension AgentChatView {
         let percent = Double(usedTokens) / Double(window)
         let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
         return Label(
-            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(available)) \(formatTokenCount(window))",
+            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(available)) \(formatTokenCount(vm.totalContextTokensUsed))",
             systemImage: "chart.bar.xaxis"
         )
         .foregroundStyle(color)

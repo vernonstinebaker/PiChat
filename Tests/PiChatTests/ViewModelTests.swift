@@ -417,6 +417,23 @@ struct AgentViewModelTests {
         }
 
         #expect(observed, "context estimate must drop below the seed size after /compress")
+        #expect(vm.totalContextTokensUsed == 0, "cumulative total is unaffected by compression")
+    }
+
+    @MainActor
+    @Test func `total context tokens accumulate across requests`() async {
+        // CapturingProvider reports promptTokens: 10 on every request.
+        let provider = CapturingProvider(modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(provider: provider, tools: registry)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("one")
+        _ = await waitForCondition { !vm.isStreaming }
+        vm.send("two")
+        _ = await waitForCondition { !vm.isStreaming }
+
+        #expect(vm.totalContextTokensUsed == 20)
     }
 }
 
