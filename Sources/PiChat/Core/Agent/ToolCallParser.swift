@@ -163,13 +163,14 @@ public enum ToolCallParser {
     }
 
     /// Extracts `key:"value"` (or `key:value`) pairs from a brace-delimited
-    /// body that may not be strict JSON (gemma quotes arrive as `<|"|>`-free
-    /// but may contain unquoted or trailing characters).
+    /// body that may not be strict JSON. gemma wraps string values in `<|"|>`
+    /// escape tokens — those are normalized to plain quotes first.
     private static func parseLooseJSONPairs(_ body: String) -> [String: String] {
-        guard let innerStart = body.firstIndex(of: "{") else { return [:] }
-        var inner = body[innerStart...]
+        let normalized = body.replacingOccurrences(of: #"<|"|>"#, with: "\"")
+        guard let innerStart = normalized.firstIndex(of: "{") else { return [:] }
+        var inner = normalized[innerStart...]
         if let close = inner.firstIndex(of: "}") {
-            inner = body[innerStart ..< close]
+            inner = normalized[innerStart ..< close]
         }
         var pairs: [String: String] = [:]
         for pair in inner.dropFirst().split(separator: ",") {

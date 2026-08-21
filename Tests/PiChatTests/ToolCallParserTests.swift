@@ -172,4 +172,18 @@ struct ToolCallParserTruncatedAtemTests {
         #expect(args?["filePath"] == "Package.swift")
     }
 }
+
+// MARK: - Gemma escaped-quote tokens (real wire format, verified 2026-08-16)
+
+struct ToolCallParserGemmaQuoteEscapeTests {
+    @Test func `strips gemma escaped quote tokens from values`() {
+        // Actual wire shape: gemma wraps string values in <|"|> tokens
+        let text = "<|tool_call>call:read{filePath:<|\"|>Package.swift<|\"|>}<tool_call|>"
+        let calls = ToolCallParser.extract(from: text)
+        #expect(calls.count == 1)
+        #expect(calls.first?.name == "read")
+        let args = try? JSONDecoder().decode([String: String].self, from: Data((calls.first?.argumentsJSON ?? "{}").utf8))
+        #expect(args?["filePath"] == "Package.swift", "got \(args ?? [:])")
+    }
+}
 }
