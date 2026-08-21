@@ -112,7 +112,7 @@ public actor Agent {
                 return
             }
 
-            await compactContextIfNeeded()
+            await compactContextIfNeeded(continuation: continuation)
 
             turnIndex += 1
 

@@ -18,9 +18,11 @@ extension Agent {
     /// when the estimated prompt plus the maxTokens reserve crosses
     /// `triggerFraction × contextWindow`, the oldest messages are folded into
     /// a summary so the next request fits instead of 400ing.
-    func compactContextIfNeeded() async {
+    func compactContextIfNeeded(
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation? = nil
+    ) async {
         guard config.compactionEnabled else { return }
-        await performCompaction(force: false)
+        await performCompaction(force: false, continuation: continuation)
     }
 
     /// User-initiated compaction (`/compress`): folds older messages into a
@@ -29,11 +31,14 @@ extension Agent {
     /// compact.
     @discardableResult
     public func compactNow() async -> Bool {
-        await performCompaction(force: true)
+        await performCompaction(force: true, continuation: nil)
     }
 
     @discardableResult
-    private func performCompaction(force: Bool) async -> Bool {
+    private func performCompaction(
+        force: Bool,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    ) async -> Bool {
         let compactor = SessionCompactor(
             contextWindow: config.contextWindow,
             triggerFraction: config.compactionTriggerFraction,
@@ -54,6 +59,9 @@ extension Agent {
         // swiftformat:disable:next redundantSelf
         agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
         messages = compacted
+        if let continuation {
+            continuation.yield(.messagesReplaced(compacted))
+        }
         return true
     }
 

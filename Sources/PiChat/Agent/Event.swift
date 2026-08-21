@@ -13,4 +13,9 @@ public enum AgentEvent: Sendable {
     case toolExecutionEnd(toolCallID: String, toolName: String, result: Result<String, Error>)
     case usageUpdate(ChatUsage)
     case error(String)
+    /// The agent's request context was compacted; the payload is the new
+    /// message array (summary + preserved tail). UIs should adopt it so the
+    /// transcript — and whatever gets persisted from it — matches what the
+    /// model actually sees.
+    case messagesReplaced([Message])
 }

@@ -196,6 +196,9 @@ public final class AgentViewModel {
             let didCompact = await agent.compactNow()
             guard currentRunID == runID else { return }
             isStreaming = false
+            if didCompact {
+                messages = await agent.messages
+            }
             refreshContextTokensUsed()
             let note = didCompact
                 ? "Compacted \(beforeCount) messages into a summary; recent context preserved."
@@ -280,6 +283,15 @@ public final class AgentViewModel {
             lastError = err
         case let .usageUpdate(usage):
             totalContextTokensUsed += usage.promptTokens
+        case let .messagesReplaced(replaced):
+            // Compaction folded history into a summary; adopt the compacted
+            // context as the transcript so persistence matches what the
+            // model sees and restarts don't replay the full history.
+            messages = replaced
+            streamingMessageID = nil
+            currentReasoning = ""
+            currentResponse = ""
+            refreshContextTokensUsed()
         case .turnStart:
             // Fired after the per-turn compaction check, so the badge
             // reflects auto-compaction before the next request streams.
