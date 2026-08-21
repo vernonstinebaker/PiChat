@@ -364,17 +364,14 @@ private extension AgentChatView {
     }
 
     private func tokenUsageBadge(vm: AgentViewModel) -> some View {
-        // Prefer the agent's request-context estimate (reflects compaction);
-        // fall back to the transcript until the first refresh lands.
-        let usedTokens = vm.contextTokensUsed > 0
-            ? vm.contextTokensUsed
-            : vm.messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        // Format: current sitting's context use / context window / complete
+        // session total (includes everything compaction folded away).
+        let usedTokens = vm.contextTokensUsed
         let window = vm.contextWindow
         let percent = Double(usedTokens) / Double(window)
         let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
-        // Format: current context use / context window / cumulative context used.
         return Label(
-            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window)) \(formatTokenCount(vm.totalContextTokensUsed))",
+            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window)) \(formatTokenCount(vm.sessionTokensTotal))",
             systemImage: "chart.bar.xaxis"
         )
         .foregroundStyle(color)
