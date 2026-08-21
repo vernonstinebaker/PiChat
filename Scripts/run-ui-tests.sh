@@ -14,7 +14,7 @@ xcodegen generate
 
 xcodebuild test \
     -project PiChat.xcodeproj \
-    -scheme PiChatApp \
+    -scheme PiChat \
     -destination 'platform=macOS' \
     -only-testing PiChatUITests \
     -derivedDataPath /tmp/PiChatDerived \

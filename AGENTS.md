@@ -20,7 +20,8 @@ Trust the model — narrow tool surface, no hand-holding validation.
 
 ## Architecture rules
 1. **PiChat framework has zero SwiftUI imports** — pure Foundation + Swift Concurrency
-2. **PiChatApp target** wraps the framework with SwiftUI views; depends on PiChat framework
+2. **App target** (`PiChatApp` target, product named `PiChat`) wraps the
+   framework with SwiftUI views; depends on PiChat framework
 3. **`Provider` protocol is the central seam** — never pass concrete providers into views
 4. **`OpenAIProvider`** is the canonical provider, conforming to `Provider`
 5. **Tools** are small, single-purpose functions conforming to `Tool` protocol
@@ -39,7 +40,7 @@ swiftformat --lint Sources
 periphery scan
 xcodebuild test \
   -project PiChat.xcodeproj \
-  -scheme PiChatApp \
+  -scheme PiChat \
   -destination 'platform=macOS' \
   -enableCodeCoverage YES \
   -resultBundlePath /tmp/PiChat.xcresult
