@@ -1203,6 +1203,85 @@ Latency/memory types either gone or actually read by the UI.
 
 ---
 
+---
+
+# Plan addendum 2 — Automatic context compaction (Phase 28)
+
+> Status: [x] 28 — created 2026-08-21 after a live `HTTP 400` context overflow on a
+> 65536-token model (`[DGX Spark]`, prompt 57,345 + maxTokens 8,192). Compaction exists
+> (phase 7 machinery, phase 19 wiring: VM toggle default-on, `overlaying`) but only runs
+> ONCE before the loop, ignores the maxTokens reserve, and the fraction (0.8) is not
+> user-configurable. A session that grows past the window mid-run 400s.
+
+## Phase 28 — Per-turn auto-compaction at 85% default, Settings-configurable `[x]`
+
+**Goal.** The agent re-checks compaction before EVERY turn; trigger is
+`estimateTokens(prompt) + (maxTokens ?? 0) > threshold × contextWindow`; threshold
+defaults to 85% and is editable in Settings → General alongside an app-level on/off
+toggle. Compact boundaries never split tool-call/result pairs; summaries no longer
+shadow the persona system prompt.
+
+**Files.**
+- MODIFY `Sources/PiChat/Tool/SessionCompactor.swift`
+- MODIFY `Sources/PiChat/Agent/Config.swift` (fraction default 0.85; `overlaying` gains
+  a fraction parameter)
+- MODIFY `Sources/PiChat/Agent/Agent.swift` + `Agent+LoopHelpers.swift` (per-turn check
+  via `compactContextIfNeeded()` helper — Agent.swift is at the type-body-length limit)
+- MODIFY `Sources/PiChat/Core/Models/AppSettings.swift` (persisted
+  `contextCompactionEnabled` = true, `contextCompactionThreshold` = 0.85)
+- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift` (`send` overlay passes
+  AppSettings fraction; `compactionEnabled` seeds from AppSettings)
+- MODIFY `Sources/PiChat/UI/SettingsView.swift` (General pane: Toggle + Slider 50–95%)
+- MODIFY tests: `SessionCompactorTests`, `SessionSummarizerTests`, `AgentTests`,
+  `ViewModelTests`, AppSettings round-trip
+
+**Design notes.**
+1. Trigger reserve: prompt estimate + `maxTokens` must fit under `fraction × window`
+   (fallback `compactionTokenThreshold` when window unknown). Phase-16 estimator fails
+   safe (over-counts).
+2. Pair-safe boundary: after computing the split index, walk it back while the first
+   preserved message is role `.tool`, so a preserved tool result always keeps its
+   assistant tool-call. Pinned by unit tests (boundary before results; boundary inside
+   a multi-result run; clean boundary unchanged).
+3. Summary role `.user` with `[Earlier conversation summary]` prefix:
+   `prepareRequestMessages()` injects the persona only when NO system message exists —
+   a `.system` summary silently replaces the persona (latent since phase 7; becomes
+   live once compaction runs automatically). Update phase-7 tests that pinned `.system`.
+4. Per-turn check runs between turns only (never mid-stream). UI transcript is
+   untouched; only the agent's request context compacts.
+5. Settings layering: AppSettings holds app defaults; the existing per-chat toggle
+   (ChatSettingsSheet) still overrides enable; fraction is app-level only.
+
+**Tests (RED first).** Compactor: reserve-aware trigger math; three boundary cases;
+threshold not reached with reserve. Summarizer: role/marker change. Agent: mid-run
+compaction (tool-loop provider + tiny window: turn-2 request smaller than turn-1),
+persona survives compaction, defaults 0.85. AppSettings round-trip. VM wiring sends
+the configured fraction.
+
+**Acceptance.** Fast gates green; scripted DGX-shaped scenario (57K history, 65536
+window, 8192 maxTokens) compacts instead of 400ing.
+
+**Commit.** `phase 28: per-turn auto-compaction at 85% default, Settings-configurable`
+
+### Phase 28 as-shipped (2026-08-21)
+
+Everything in the spec above, plus two scope additions made during implementation:
+
+- **`/compress` command (user-initiated compaction).** `SessionCompactor.compactAlways`
+  (skips the threshold check, keeps the pair-safe boundary + LLM summarization) →
+  `Agent.compactNow() -> Bool` (works even when auto-compaction is off) →
+  `AgentViewModel.send` intercepts `/compress` and appends a UI-only assistant status
+  note; the CLI REPL supports `/compress` too.
+- **SessionStore test flake fixed (campground rule).** The known parallel-only
+  `write and read round trip` failure was a real race: `directoryOverride` was a
+  `nonisolated(unsafe)` global that parallel suites mutated between a test's write and
+  read. All SessionStore I/O + override access now serialize on one recursive lock, and
+  tests pin disk state atomically via `SessionStore.withDirectoryOverride(_:body:)`.
+  Full unit suite passed 3× consecutively (600 tests / 95 suites).
+- Also removed a periphery finding surfaced during gates (`OpenAIProvider
+  .resourceTimeout` was assign-only in production; kept with `periphery:ignore`
+  because `LiveTimeoutTests` asserts it).
+
 ## Completion (2026-08-19)
 
 Phases 19–27 are done. Fast gates are green. Live matrix variance is unchanged and was not chased.

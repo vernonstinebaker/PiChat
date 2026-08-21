@@ -1,79 +1,115 @@
 import Foundation
 
 public enum SessionStore {
-    public nonisolated(unsafe) static var directoryOverride: URL?
+    private static let stateLock = NSRecursiveLock()
+    /// All access is serialized on stateLock.
+    private nonisolated(unsafe) static var _directoryOverride: URL?
+
+    /// Ambient session-directory override. Tests should prefer
+    /// `withDirectoryOverride(_:body:)`, which pins the directory atomically
+    /// across a whole I/O section so parallel test suites cannot interleave.
+    public static var directoryOverride: URL? {
+        get { stateLock.withLock { _directoryOverride } }
+        set { stateLock.withLock { _directoryOverride = newValue } }
+    }
+
+    /// Runs `body` with `directoryOverride` pinned to `dir`, serializing all
+    /// SessionStore I/O and override changes for the duration. Restores the
+    /// previous override afterwards.
+    public static func withDirectoryOverride<T>(_ dir: URL?, _ body: () throws -> T) rethrows -> T {
+        try stateLock.withLock {
+            let previous = _directoryOverride
+            _directoryOverride = dir
+            defer { _directoryOverride = previous }
+            return try body()
+        }
+    }
 
     public static func save(_ data: SessionData) {
         guard let json = try? JSONEncoder().encode(data) else { return }
-        let url = sessionDir().appendingPathComponent("\(data.id).json")
-        try? json.write(to: url)
+        stateLock.withLock {
+            let url = sessionDir().appendingPathComponent("\(data.id).json")
+            try? json.write(to: url)
+        }
     }
 
     public static func saveSync(_ data: SessionData) throws {
         let json = try JSONEncoder().encode(data)
-        let url = sessionDir().appendingPathComponent("\(data.id).json")
-        try json.write(to: url, options: .atomic)
+        try stateLock.withLock {
+            let url = sessionDir().appendingPathComponent("\(data.id).json")
+            try json.write(to: url, options: .atomic)
+        }
     }
 
     public static func load(_ id: UUID) -> SessionData? {
-        let url = Self.sessionDir().appendingPathComponent("\(id.uuidString).json")
-        guard
-            let data = try? Data(contentsOf: url),
-            let session = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
-        return session
+        stateLock.withLock {
+            let url = sessionDir().appendingPathComponent("\(id.uuidString).json")
+            guard
+                let data = try? Data(contentsOf: url),
+                let session = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
+            return session
+        }
     }
 
     public static func quarantineCorrupt(url: URL) {
-        let destDir = sessionDir().appendingPathComponent("Corrupt")
-        do {
-            try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
-            let dest = destDir.appendingPathComponent(url.lastPathComponent)
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try FileManager.default.removeItem(at: dest)
+        stateLock.withLock {
+            let destDir = sessionDir().appendingPathComponent("Corrupt")
+            do {
+                try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
+                let dest = destDir.appendingPathComponent(url.lastPathComponent)
+                if FileManager.default.fileExists(atPath: dest.path) {
+                    try FileManager.default.removeItem(at: dest)
+                }
+                try FileManager.default.moveItem(at: url, to: dest)
+            } catch {
+                agentLog.error("Failed to quarantine session \(url.lastPathComponent): \(error.localizedDescription)")
             }
-            try FileManager.default.moveItem(at: url, to: dest)
-        } catch {
-            agentLog.error("Failed to quarantine session \(url.lastPathComponent): \(error.localizedDescription)")
         }
     }
 
     public static func delete(_ id: UUID) {
-        let url = Self.sessionDir().appendingPathComponent("\(id.uuidString).json")
-        try? FileManager.default.removeItem(at: url)
+        stateLock.withLock {
+            let url = sessionDir().appendingPathComponent("\(id.uuidString).json")
+            try? FileManager.default.removeItem(at: url)
+        }
     }
 
     public static func listSessions() -> [SessionManifest] {
-        let dir = Self.sessionDir()
-        guard
-            let files = try? FileManager.default.contentsOfDirectory(
-                at: dir,
-                includingPropertiesForKeys: [.contentModificationDateKey]
-            ) else { return [] }
+        stateLock.withLock {
+            let dir = sessionDir()
+            guard
+                let files = try? FileManager.default.contentsOfDirectory(
+                    at: dir,
+                    includingPropertiesForKeys: [.contentModificationDateKey]
+                ) else { return [] }
 
-        return files.compactMap { url in
-            guard url.pathExtension == "json" else { return nil }
-            let idString = url.deletingPathExtension().lastPathComponent
-            guard let id = UUID(uuidString: idString) else { return nil }
-            let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-            return SessionManifest(
-                id: id,
-                fileURL: url,
-                modifiedAt: attrs?.contentModificationDate ?? Date()
-            )
-        }.sorted { $0.modifiedAt > $1.modifiedAt }
+            return files.compactMap { url in
+                guard url.pathExtension == "json" else { return nil }
+                let idString = url.deletingPathExtension().lastPathComponent
+                guard let id = UUID(uuidString: idString) else { return nil }
+                let attrs = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+                return SessionManifest(
+                    id: id,
+                    fileURL: url,
+                    modifiedAt: attrs?.contentModificationDate ?? Date()
+                )
+            }.sorted { $0.modifiedAt > $1.modifiedAt }
+        }
     }
 
     public static func sessionDir() -> URL {
-        if let override = directoryOverride {
-            try? FileManager.default.createDirectory(at: override, withIntermediateDirectories: true)
-            return override
+        stateLock.withLock {
+            if let override = _directoryOverride {
+                try? FileManager.default.createDirectory(at: override, withIntermediateDirectories: true)
+                return override
+            }
+            let appSupport = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
+            let dir = appSupport.appendingPathComponent("PiChat/Sessions")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            return dir
         }
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
-        let dir = appSupport.appendingPathComponent("PiChat/Sessions")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
     }
 }
 

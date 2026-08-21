@@ -8,7 +8,7 @@ import Testing
 /// view models so sends no longer target the deleted provider.
 @MainActor
 struct ProviderProfileInvalidationTests {
-    @Test func `deleting selected profile rebuilds sessions using app-level default`() async throws {
+    @Test func `deleting selected profile rebuilds sessions using app-level default`() {
         let test = TestAppState()
         defer { test.cleanup() }
 
@@ -40,7 +40,7 @@ struct ProviderProfileInvalidationTests {
         )
     }
 
-    @Test func `deleting non-selected profile does not disturb sessions`() async throws {
+    @Test func `deleting non-selected profile does not disturb sessions`() {
         let test = TestAppState()
         defer { test.cleanup() }
 

@@ -59,11 +59,11 @@ struct ToolLoopTrackerTests {
         #expect(observations.isEmpty)
     }
 
-    @Test func `shouldEmitWarning dedups by key and count`() {
+    @Test func `shouldEmitWarning dedups by key and count`() throws {
         var tracker = ToolLoopTracker()
         _ = tracker.observe(calls: [call("read")])
         let observations = tracker.observe(calls: [call("read")])
-        let key = observations.first!.warningKey
+        let key = try #require(observations.first?.warningKey)
 
         let first = tracker.shouldEmitWarning(key: key, count: 2)
         let duplicate = tracker.shouldEmitWarning(key: key, count: 2)

@@ -95,13 +95,17 @@ struct StreamResumeTests {
         #expect(messages.filter { $0.role == .user }.count == 1, "User turn must not be replayed")
 
         let errorEvents = events.filter { event in
-            if case .error = event { return true }
+            if case .error = event {
+                return true
+            }
             return false
         }
         #expect(errorEvents.isEmpty, "Retried failures should not surface as errors")
 
         let assistantStarts = events.filter { event in
-            if case let .messageStart(msg) = event { return msg.role == .assistant }
+            if case let .messageStart(msg) = event {
+                return msg.role == .assistant
+            }
             return false
         }
         #expect(assistantStarts.count == 1, "Retry must reuse the same assistant message identity")
@@ -115,7 +119,9 @@ struct StreamResumeTests {
         let assistantTexts = messages.filter { $0.role == .assistant }.map(\.contentText)
         #expect(assistantTexts == ["full answer"])
         let errorEvents = events.filter { event in
-            if case .error = event { return true }
+            if case .error = event {
+                return true
+            }
             return false
         }
         #expect(errorEvents.isEmpty)
@@ -132,7 +138,9 @@ struct StreamResumeTests {
 
         #expect(provider.callCount == 1)
         let errorEvents = events.filter { event in
-            if case .error = event { return true }
+            if case .error = event {
+                return true
+            }
             return false
         }
         // Pre-existing semantics: in-band errors surface twice — once from the
@@ -147,7 +155,9 @@ struct StreamResumeTests {
 
         #expect(provider.callCount == 3)
         let errorEvents = events.filter { event in
-            if case .error = event { return true }
+            if case .error = event {
+                return true
+            }
             return false
         }
         #expect(errorEvents.count == 2, "Final failure surfaces via consumer + wrapper")
@@ -160,7 +170,9 @@ struct StreamResumeTests {
 
         #expect(provider.callCount == 1)
         let errorEvents = events.filter { event in
-            if case .error = event { return true }
+            if case .error = event {
+                return true
+            }
             return false
         }
         #expect(errorEvents.count == 2)

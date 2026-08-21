@@ -12,4 +12,23 @@ struct AppSettingsTests {
 
         #expect(entries == ["/opt/homebrew/bin", "/usr/local/bin"])
     }
+
+    @Test func `compaction settings round trip and clamp`() {
+        let originalEnabled = AppSettings.contextCompactionEnabled
+        let originalThreshold = AppSettings.contextCompactionThreshold
+        defer {
+            AppSettings.contextCompactionEnabled = originalEnabled
+            AppSettings.contextCompactionThreshold = originalThreshold
+        }
+
+        AppSettings.contextCompactionEnabled = false
+        AppSettings.contextCompactionThreshold = 0.7
+        #expect(!AppSettings.contextCompactionEnabled)
+        #expect(AppSettings.contextCompactionThreshold == 0.7)
+
+        AppSettings.contextCompactionThreshold = 1.5
+        #expect(AppSettings.contextCompactionThreshold == 0.95)
+        AppSettings.contextCompactionThreshold = 0.1
+        #expect(AppSettings.contextCompactionThreshold == 0.5)
+    }
 }

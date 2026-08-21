@@ -64,12 +64,6 @@ struct SessionStoreTests {
     func `save and load roundtrip`() {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pichat-test-\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        SessionStore.directoryOverride = dir
-        defer {
-            SessionStore.directoryOverride = nil
-            try? FileManager.default.removeItem(at: dir)
-        }
 
         let session = AgentSession(title: "Test Session")
         session.selectedModel = "test-model"
@@ -80,21 +74,24 @@ struct SessionStoreTests {
         ]
 
         let snapshot = session.snapshot()
-        SessionStore.save(snapshot)
+        try? SessionStore.withDirectoryOverride(dir) {
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            SessionStore.save(snapshot)
+            defer { SessionStore.delete(session.id) }
 
-        defer { SessionStore.delete(session.id) }
+            guard let loaded = SessionStore.load(session.id) else {
+                #expect(Bool(false), "Failed to load session")
+                return
+            }
 
-        guard let loaded = SessionStore.load(session.id) else {
-            #expect(Bool(false), "Failed to load session")
-            return
+            #expect(loaded.title == "Test Session")
+            #expect(loaded.selectedModel == "test-model")
+            #expect(loaded.selectedProviderID == "remote")
+            #expect(loaded.messages.count == 2)
+            #expect(loaded.messages[0].role == "user")
+            #expect(loaded.messages[1].content == "Hi there!")
         }
-
-        #expect(loaded.title == "Test Session")
-        #expect(loaded.selectedModel == "test-model")
-        #expect(loaded.selectedProviderID == "remote")
-        #expect(loaded.messages.count == 2)
-        #expect(loaded.messages[0].role == "user")
-        #expect(loaded.messages[1].content == "Hi there!")
+        try? FileManager.default.removeItem(at: dir)
     }
 }
 

@@ -55,11 +55,15 @@ struct AgentStreamingBatchTests {
         }
 
         let updateCount = events.count { event in
-            if case .messageUpdate = event { return true }
+            if case .messageUpdate = event {
+                return true
+            }
             return false
         }
         let assistantEndMessages = events.compactMap { event -> Message? in
-            if case let .messageEnd(msg) = event, msg.role == .assistant { return msg }
+            if case let .messageEnd(msg) = event, msg.role == .assistant {
+                return msg
+            }
             return nil
         }
 
@@ -83,7 +87,9 @@ struct AgentStreamingBatchTests {
         }
 
         let assistantEndMessage = events.compactMap { event -> Message? in
-            if case let .messageEnd(msg) = event, msg.role == .assistant { return msg }
+            if case let .messageEnd(msg) = event, msg.role == .assistant {
+                return msg
+            }
             return nil
         }.first
 
@@ -107,7 +113,9 @@ struct AgentStreamingBatchTests {
         }
 
         let updateCount = events.count { event in
-            if case .messageUpdate = event { return true }
+            if case .messageUpdate = event {
+                return true
+            }
             return false
         }
 

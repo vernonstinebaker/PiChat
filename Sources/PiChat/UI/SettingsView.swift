@@ -62,6 +62,8 @@ struct SettingsView: View {
     @State private var selectedProviderForModels: ProviderProfile?
     @State private var requestTimeout: Double = 60.0
     @State private var colorScheme: String = "system"
+    @State private var compactionEnabled: Bool = true
+    @State private var compactionThreshold: Double = 0.85
     @State private var pathEntries: [SettingsPathEntry] = []
     @State private var providerEditor: ProviderEditorState?
     @State private var mcpEditor: MCPServer?
@@ -328,6 +330,8 @@ struct SettingsView: View {
         SettingsGeneralPane(
             requestTimeout: $requestTimeout,
             colorScheme: $colorScheme,
+            compactionEnabled: $compactionEnabled,
+            compactionThreshold: $compactionThreshold,
             pathEntries: $pathEntries
         )
     }
@@ -339,11 +343,15 @@ struct SettingsView: View {
     private func loadFromAppState() {
         requestTimeout = appState.requestTimeout
         colorScheme = UserDefaults.standard.string(forKey: "colorScheme") ?? "system"
+        compactionEnabled = AppSettings.contextCompactionEnabled
+        compactionThreshold = AppSettings.contextCompactionThreshold
         pathEntries = AppSettings.additionalPathEntries.map { SettingsPathEntry(value: $0) }
     }
 
     private func applySettings() {
         appState.requestTimeout = requestTimeout
+        AppSettings.contextCompactionEnabled = compactionEnabled
+        AppSettings.contextCompactionThreshold = compactionThreshold
         AppSettings.additionalPathEntries = pathEntries.map(\.value)
         appState.saveSettings()
     }
@@ -361,11 +369,14 @@ struct SettingsView: View {
 private struct SettingsGeneralPane: View {
     @Binding var requestTimeout: Double
     @Binding var colorScheme: String
+    @Binding var compactionEnabled: Bool
+    @Binding var compactionThreshold: Double
     @Binding var pathEntries: [SettingsPathEntry]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             requestSettings
+            contextSettings
             appearanceSettings
             SettingsEnvironmentPathEditor(pathEntries: $pathEntries)
         }
@@ -384,6 +395,32 @@ private struct SettingsGeneralPane: View {
                 }
 
                 Slider(value: $requestTimeout, in: 10 ... 600, step: 10)
+            }
+        }
+    }
+
+    private var contextSettings: some View {
+        SettingsSurface(title: "Context", subtitle: "Automatic compaction of long conversations.") {
+            VStack(alignment: .leading, spacing: 12) {
+                Toggle("Compact long conversations", isOn: $compactionEnabled)
+
+                if compactionEnabled {
+                    HStack {
+                        Text("Compaction Threshold")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(Int((compactionThreshold * 100).rounded()))%")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+
+                    Slider(value: $compactionThreshold, in: 0.5 ... 0.95, step: 0.05)
+
+                    Text("When a conversation approaches this fraction of the model's "
+                        + "context window, older messages are summarized automatically.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

@@ -5,7 +5,9 @@ import Testing
 private func firstModel() async -> String? {
     guard let models = try? await liveFetchModelIDs(from: .local) else { return nil }
     for preferred in ["lmstudio-community/GLM-4.7-Flash-MLX-6bit", "mlx-community/Qwen3.8-27B-4bit"] {
-        if let match = models.first(where: { $0 == preferred }) { return match }
+        if let match = models.first(where: { $0 == preferred }) {
+            return match
+        }
     }
     return models.first
 }

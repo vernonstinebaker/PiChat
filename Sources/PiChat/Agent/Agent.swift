@@ -93,23 +93,6 @@ public actor Agent {
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
         trimMessagesIfNeeded()
-        if config.compactionEnabled {
-            let compactor = SessionCompactor(
-                contextWindow: config.contextWindow,
-                triggerFraction: config.compactionTriggerFraction,
-                fallbackThreshold: config.compactionTokenThreshold
-            )
-            let summarizer = SessionSummarizer(provider: provider)
-            if
-                let compacted = await compactor.compactIfNeeded(messages, summarize: { slice in
-                    await summarizer.summarize(slice)
-                })
-            {
-                // swiftformat:disable:next redundantSelf
-                agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
-                messages = compacted
-            }
-        }
         var turnIndex = 0
         var format = ModelFormatConfig.detect(for: provider.modelID)
         var loopTracker = ToolLoopTracker(
@@ -128,6 +111,8 @@ public actor Agent {
                 agentLog.debug("Agent.run loop exiting: Task.isCancelled at turn start")
                 return
             }
+
+            await compactContextIfNeeded()
 
             turnIndex += 1
 

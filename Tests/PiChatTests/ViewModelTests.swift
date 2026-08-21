@@ -335,6 +335,49 @@ struct AgentViewModelTests {
         #expect(observed)
         #expect(vm.lastError != nil)
     }
+
+    @MainActor
+    @Test func `compress command compacts history and appends status note`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let bigText = String(repeating: "word ", count: 160)
+        var seed: [Message] = []
+        for i in 0 ..< 6 {
+            seed.append(Message(role: .user, content: [.text(TextContent(text: "\(i) \(bigText)"))]))
+            seed.append(Message(role: .assistant, content: [.text(TextContent(text: "Reply \(i) \(bigText)"))]))
+        }
+        let agent = Agent(provider: provider, tools: registry, initialMessages: seed)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("/compress")
+        let observed = await waitForCondition { !vm.isStreaming && !vm.messages.isEmpty }
+
+        #expect(observed)
+        #expect(vm.messages.count == 1)
+        #expect(vm.messages[0].contentText.contains("Compacted"))
+        let agentMessages = await agent.messages
+        #expect(agentMessages.count < seed.count)
+        #expect(agentMessages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") })
+    }
+
+    @MainActor
+    @Test func `compress command reports nothing to compact`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(
+            provider: provider,
+            tools: registry,
+            initialMessages: [Message(role: .user, content: [.text(TextContent(text: "Hi"))])]
+        )
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("/compress")
+        let observed = await waitForCondition { !vm.isStreaming && !vm.messages.isEmpty }
+
+        #expect(observed)
+        #expect(vm.messages.count == 1)
+        #expect(vm.messages[0].contentText.contains("Nothing to compact"))
+    }
 }
 
 final class StreamingMockProvider: Provider {

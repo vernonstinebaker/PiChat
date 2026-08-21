@@ -21,6 +21,9 @@ public struct SessionCompactor: Sendable {
     public let fallbackThreshold: Int
     public let preserveRecentCount: Int
     public let maxMessages: Int?
+    /// Output-token reserve counted against the threshold so a prompt that
+    /// fits alone cannot overflow once max_tokens is included (the DGX 400).
+    public let reserveTokens: Int
 
     /// Resolved token threshold used for the compaction decision.
     /// When `contextWindow` is set, this is `triggerFraction * contextWindow`.
@@ -34,29 +37,46 @@ public struct SessionCompactor: Sendable {
 
     public init(
         contextWindow: Int? = nil,
-        triggerFraction: Double = 0.8,
+        triggerFraction: Double = 0.85,
         fallbackThreshold: Int = 32000,
         preserveRecentCount: Int = 6,
-        maxMessages: Int? = nil
+        maxMessages: Int? = nil,
+        reserveTokens: Int = 0
     ) {
         self.contextWindow = contextWindow
         self.triggerFraction = triggerFraction
         self.fallbackThreshold = fallbackThreshold
         self.preserveRecentCount = preserveRecentCount
         self.maxMessages = maxMessages
+        self.reserveTokens = reserveTokens
     }
 
-    /// If the messages exceed the token threshold or maxMessages count, compact
-    /// the oldest messages (excluding the most recent `preserveRecentCount`)
-    /// into a summary.
+    private func needsCompaction(_ messages: [Message]) -> Bool {
+        let totalTokens = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        let exceedsTokenThreshold = totalTokens + reserveTokens > tokenThreshold
+        let exceedsMessageCount = maxMessages.map { messages.count > $0 } ?? false
+        return exceedsTokenThreshold || exceedsMessageCount
+    }
+
+    /// Split boundary that never separates an assistant tool-call message
+    /// from its tool-result messages: if the first preserved message is a
+    /// tool result, walk the boundary back so the whole exchange stays live.
+    private func pairSafeSplitIndex(messages: [Message], prefixCount: Int) -> Int {
+        var splitIndex = max(prefixCount, messages.count - preserveRecentCount)
+        while splitIndex > prefixCount, messages[splitIndex].role == .tool {
+            splitIndex -= 1
+        }
+        return splitIndex
+    }
+
+    /// If the messages exceed the token threshold (prompt estimate + reserve)
+    /// or maxMessages count, compact the oldest messages (excluding the most
+    /// recent `preserveRecentCount`) into a summary.
     ///
     /// - Returns: New message array with compacted prefix, or `nil` if no
     ///   compaction was needed.
     public func compactIfNeeded(_ messages: [Message]) -> [Message]? {
-        let totalTokens = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
-        let exceedsTokenThreshold = totalTokens > tokenThreshold
-        let exceedsMessageCount = maxMessages.map { messages.count > $0 } ?? false
-        guard exceedsTokenThreshold || exceedsMessageCount else { return nil }
+        guard needsCompaction(messages) else { return nil }
         return compact(messages)
     }
 
@@ -67,16 +87,29 @@ public struct SessionCompactor: Sendable {
         _ messages: [Message],
         summarize: @Sendable ([Message]) async -> String?
     ) async -> [Message]? {
-        let totalTokens = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
-        let exceedsTokenThreshold = totalTokens > tokenThreshold
-        let exceedsMessageCount = maxMessages.map { messages.count > $0 } ?? false
-        guard exceedsTokenThreshold || exceedsMessageCount else { return nil }
+        guard needsCompaction(messages) else { return nil }
+        return await compactedPrefix(messages, summarize: summarize)
+    }
 
+    /// Forced compaction for user-initiated `/compress`: skips the threshold
+    /// check but keeps the pair-safe boundary and LLM summarization. Returns
+    /// nil when there is nothing beyond the preserved tail to summarize.
+    public func compactAlways(
+        _ messages: [Message],
+        summarize: @Sendable ([Message]) async -> String?
+    ) async -> [Message]? {
+        await compactedPrefix(messages, summarize: summarize)
+    }
+
+    private func compactedPrefix(
+        _ messages: [Message],
+        summarize: @Sendable ([Message]) async -> String?
+    ) async -> [Message]? {
         var prefixCount = 0
         if let first = messages.first, first.role == .system {
             prefixCount = 1
         }
-        let splitIndex = max(prefixCount, messages.count - preserveRecentCount)
+        let splitIndex = pairSafeSplitIndex(messages: messages, prefixCount: prefixCount)
         let toCompact = Array(messages[prefixCount ..< splitIndex])
         guard !toCompact.isEmpty else { return nil }
 
@@ -97,7 +130,7 @@ public struct SessionCompactor: Sendable {
         if let first = messages.first, first.role == .system {
             prefixCount = 1
         }
-        let splitIndex = max(prefixCount, messages.count - preserveRecentCount)
+        let splitIndex = pairSafeSplitIndex(messages: messages, prefixCount: prefixCount)
         let toCompactCount = splitIndex - prefixCount
         let summaryText = "[Earlier conversation summary: \(toCompactCount) messages]"
         return assemble(
@@ -115,10 +148,12 @@ public struct SessionCompactor: Sendable {
         preservedFrom: Int
     ) -> [Message] {
         var result = Array(messages.prefix(prefixCount))
+        // .user role: prepareRequestMessages() injects the persona only when no
+        // system message exists, so a .system summary would shadow it.
         result.append(
             Message(
-                role: .system,
-                content: [.text(TextContent(text: summaryText))]
+                role: .user,
+                content: [.text(TextContent(text: "[Earlier conversation summary]\n\(summaryText)"))]
             )
         )
         result.append(contentsOf: messages[preservedFrom...])

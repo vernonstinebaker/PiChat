@@ -65,7 +65,9 @@ struct PiChatE2ETests {
                         sawToolCall = true
                     case let .messageUpdate(msg):
                         for block in msg.content {
-                            if case .thinking = block { sawReasoning = true }
+                            if case .thinking = block {
+                                sawReasoning = true
+                            }
                         }
                     case let .messageEnd(msg) where msg.role == .assistant:
                         finalContent = msg.contentText
@@ -102,7 +104,9 @@ struct PiChatE2ETests {
             var sawToolCall = false
             do {
                 for try await event in agent.run(input: "Use the zsh tool to echo 'pi-test'") {
-                    if case .toolExecutionStart = event { sawToolCall = true }
+                    if case .toolExecutionStart = event {
+                        sawToolCall = true
+                    }
                 }
             } catch {
                 Issue.record("Stream failed: \(error)")
@@ -134,7 +138,9 @@ struct PiChatE2ETests {
             var sawToolCall = false
             do {
                 for try await event in agent.run(input: "Use the zsh tool to echo qwen-test") {
-                    if case .toolExecutionStart = event { sawToolCall = true }
+                    if case .toolExecutionStart = event {
+                        sawToolCall = true
+                    }
                 }
             } catch {
                 let nsError = error as NSError
