@@ -1,5 +1,5 @@
 #!/bin/bash
-# Release build + deploy for PiChatApp.
+# Release build + deploy for PiChat.
 #
 # Regenerates the project, builds the Release configuration via the scheme,
 # verifies the bundle, installs to /Applications, and relaunches.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_NAME="PiChatApp"
+APP_NAME="PiChat"
 DERIVED="${PICHAT_RELEASE_DERIVED:-/tmp/pichat-release-build}"
 DEST="${PICHAT_RELEASE_DEST:-/Applications}"
 
@@ -40,8 +40,10 @@ codesign --verify --strict "$APP"
 
 echo "==> Installing to $DEST"
 osascript -e "tell application \"$APP_NAME\" to quit" >/dev/null 2>&1 || true
+osascript -e "tell application \"PiChatApp\" to quit" >/dev/null 2>&1 || true
 sleep 1
 rm -rf "$DEST/$APP_NAME.app"
+rm -rf "$DEST/PiChatApp.app" # legacy name (pre-rename)
 cp -R "$APP" "$DEST/"
 
 echo "==> Launching"

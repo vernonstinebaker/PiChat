@@ -1,4 +1,4 @@
-# RELEASE.md — Building and Deploying PiChatApp
+# RELEASE.md — Building and Deploying PiChat
 
 One-command release:
 
@@ -16,7 +16,7 @@ chooses the DerivedData path (default `/tmp/pichat-release-build`).
 1. **`xcodegen generate`** — the Xcode project is generated; never edit it by hand.
 2. **Release build via the scheme**
    ```bash
-   xcodebuild -project PiChat.xcodeproj -scheme PiChatApp \
+   xcodebuild -project PiChat.xcodeproj -scheme PiChat \
        -configuration Release -destination 'platform=macOS' \
        -derivedDataPath /tmp/pichat-release-build build
    ```
@@ -24,7 +24,7 @@ chooses the DerivedData path (default `/tmp/pichat-release-build`).
    exist, and the ad-hoc signature must verify. A partial bundle (empty
    `Contents/MacOS`, missing `Info.plist`) means the build failed partway;
    the script refuses to install it.
-4. **Install** — quits any running instance, replaces `/Applications/PiChatApp.app`.
+4. **Install** — quits any running instance, replaces `/Applications/PiChat.app` (and removes the legacy `PiChatApp.app`).
 5. **Launch + health check** — the process must be alive 3 s after `open`.
 
 ## Why the scheme matters
