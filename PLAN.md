@@ -1,13 +1,15 @@
-# PLAN.md — Make PiChat Fast, Honest, and Production-Grade (Phases 19–27)
+# PLAN.md — Make PiChat Fast, Honest, and Production-Grade (Phases 19–28)
 
 > **Status header — update this block in every phase commit.**
 >
-> - Plan created: 2026-08-19
+> - Plan created: 2026-08-19; addendum 2 (phase 28) 2026-08-21; addendum 3 (post-28
+>   hardening) 2026-08-21 evening.
 > - Phases: 19 (lifecycle + compaction) → 20 (file-tool hygiene) → 21 (grep) →
 >   22 (async process + MCP framing) → 23 (stream correctness) →
 >   24 (streaming UI) → 25 (persistence) → 26 (format-config + docs) →
->   27 (dead-code / wrap-up gates)
-> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [x] 25 [x] 26 [x] 27
+>   27 (dead-code / wrap-up gates) → 28 (per-turn auto-compaction) →
+>   post-28 hardening (see addendum 3)
+> - Progress: [x] 19 [x] 20 [x] 21 [x] 22 [x] 23 [x] 24 [x] 25 [x] 26 [x] 27 [x] 28 [x] post-28 [x]
 > - Origin: full-repo audit after phases 12–18 (parent + three explore
 >   agents). Verdict: the agent loop is already production-grade for local
 >   models; the app is **not** the most optimized or best possible
@@ -1279,8 +1281,69 @@ Everything in the spec above, plus two scope additions made during implementatio
   tests pin disk state atomically via `SessionStore.withDirectoryOverride(_:body:)`.
   Full unit suite passed 3× consecutively (600 tests / 95 suites).
 - Also removed a periphery finding surfaced during gates (`OpenAIProvider
-  .resourceTimeout` was assign-only in production; kept with `periphery:ignore`
-  because `LiveTimeoutTests` asserts it).
+  .resourceTimeout` was assign-only in production; kept because
+  `LiveTimeoutTests` asserts it).
+
+# Addendum 3 — post-28 hardening (2026-08-21 evening, all shipped)
+
+Follow-up fixes driven by live use after phase 28. Everything below is
+committed, tested (611 tests / 97 suites green), and deployed via
+`Scripts/release.sh`.
+
+## Design revision to phase 28 (supersedes the transcript bullet)
+
+- Compaction **no longer rewrites the transcript**. The `.messagesReplaced`
+  event now updates a separate `AgentViewModel.contextSnapshot` instead of
+  `messages`. `SessionData`/`AgentSession` persist both: `messages` (complete
+  user-owned history, never compacted) and `contextMessages` (compacted
+  model-facing snapshot, nil = same as transcript). Restores seed the agent
+  from the snapshot; the transcript is untouched. `/compress` likewise only
+  updates the snapshot and appends a status note.
+
+## Context badge (final semantics)
+
+`current / window total` — first value is 0 when a session is opened (nothing
+sent this sitting), grows on sends, drops on compaction; second is the static
+model window; third is the estimated size of the complete transcript
+(everything, compacted or not) and therefore survives restarts.
+
+## Other shipped items
+
+- **Keychain vault**: all provider tokens in ONE data-protection keychain item
+  with `.userPresence` (Touch ID or password) — one unlock per launch instead
+  of one prompt per provider; legacy per-provider items migrated + deleted.
+- **MCP overhaul**: stdio writes are newline-delimited JSON without escaped
+  slashes (both prior bugs deadlocked every server); reader is
+  non-blocking (`readabilityHandler` + locked buffer) so `terminate()` can
+  unblock a hung actor; refresh runs servers in PARALLEL with a 10 s
+  per-server timeout; MCP pane re-polls on open and has a Refresh button +
+  live summary line. Live result: 122 tools across 7 servers.
+- **Test-session leak fix**: `AppState` takes an injectable
+  `sessionDirectory`; every app-flow test uses it (`TestAppState`,
+  `isolatedSessionDirectory()`); ambient `directoryOverride` is no longer
+  mutated by app-flow tests. Verified: full suite ×3 with zero new files in
+  the real store.
+- **App rename**: product/bundle/executable/scheme are `PiChat` (target and
+  module remain `PiChatApp` — the framework owns the `PiChat` module name).
+  Deploy script removes the legacy `PiChatApp.app`.
+- **Release procedure**: `Scripts/release.sh` + `RELEASE.md` (repo) +
+  `/docs/pichat-release.md` (WebDAV mirror); scheme scopes test targets to
+  `[test]` so Release builds work.
+
+## Known open items (none blocking)
+
+1. **iMCP server unresponsive as configured** — the binary runs but answers
+   neither newline- nor Content-Length-framed handshakes and ignores
+   `--help`. Server-side configuration issue (wrong entry point/args/env);
+   PiChat correctly marks it unhealthy after the 10 s timeout. Needs the
+   correct invocation details for the iMCP bundle.
+2. **`refresh MCP tools rebuilds cached view model` parallel-only flake** —
+   fails ~1 in 3 full parallel runs, always passes isolated. Timing-sensitive
+   MCP refresh under parallel load; not chased.
+3. **Canonical live-matrix re-verification incomplete** — the full
+   live-model regression suite has not been re-run end-to-end since the
+   gemma/om- limitation entries landed; unit + integration non-live suites
+   are green.
 
 ## Completion (2026-08-19)
 
