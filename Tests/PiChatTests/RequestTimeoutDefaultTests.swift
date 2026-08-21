@@ -14,7 +14,11 @@ struct RequestTimeoutDefaultTests {
         }
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
+        let state = AppState(
+            credentialStore: InMemoryCredentialStore(),
+            defaults: defaults,
+            sessionDirectory: sessionDir
+        )
 
         #expect(state.requestTimeout == 600.0)
     }
@@ -30,7 +34,11 @@ struct RequestTimeoutDefaultTests {
         }
 
         defaults.set("https://api.openai.com", forKey: "providerBaseURL")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
+        let state = AppState(
+            credentialStore: InMemoryCredentialStore(),
+            defaults: defaults,
+            sessionDirectory: sessionDir
+        )
 
         #expect(state.requestTimeout == 60.0)
     }
@@ -47,7 +55,11 @@ struct RequestTimeoutDefaultTests {
 
         defaults.set("http://127.0.0.1:5801", forKey: "providerBaseURL")
         defaults.set(180.0, forKey: "requestTimeout")
-        let state = AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir)
+        let state = AppState(
+            credentialStore: InMemoryCredentialStore(),
+            defaults: defaults,
+            sessionDirectory: sessionDir
+        )
 
         #expect(state.requestTimeout == 180.0)
     }
