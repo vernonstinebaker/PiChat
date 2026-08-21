@@ -430,7 +430,7 @@ struct AgentViewModelTests {
     }
 
     @MainActor
-    @Test func `session total reflects full transcript including compacted history`() async {
+    @Test func `session total reflects full transcript including compacted history`() {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)

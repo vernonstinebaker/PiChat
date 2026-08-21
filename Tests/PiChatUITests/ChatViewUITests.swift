@@ -33,17 +33,6 @@ final class ChatViewUITests: XCTestCase {
         return queries.contains(where: \.exists)
     }
 
-    private func waitForCondition(timeout: TimeInterval, condition: @escaping () -> Bool) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if condition() {
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
-    }
-
     private func clearAndType(_ element: XCUIElement, text: String) {
         element.click()
         app.typeKey("a", modifierFlags: .command)
@@ -61,24 +50,12 @@ final class ChatViewUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
-    private func mcpRow(named name: String) -> XCUIElement {
-        element(withIdentifier: "mcp.server.row.\(name)")
-    }
-
-    private func mcpHealth(named name: String) -> XCUIElement {
-        element(withIdentifier: "mcp.server.row.\(name).health")
-    }
-
     private func mcpToggle(named name: String) -> XCUIElement {
         app.buttons["mcp.server.row.\(name).tools.toggle"]
     }
 
     private func mcpEdit(named name: String) -> XCUIElement {
         app.buttons["mcp.server.row.\(name).edit"]
-    }
-
-    private func rowButton(_ identifier: String, in row: XCUIElement) -> XCUIElement {
-        row.descendants(matching: .button).matching(identifier: identifier).firstMatch
     }
 
     override func setUp() {
