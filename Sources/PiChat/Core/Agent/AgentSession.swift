@@ -13,6 +13,10 @@ public final class AgentSession {
     public var maxTokens: Int = 8192
     public var systemPrompt: String = "You are a helpful assistant."
     public var messages: [ChatMessage] = []
+    /// Compacted request-context snapshot. Nil means the context equals the
+    /// full transcript. The transcript is the user's record and is never
+    /// compacted; only the model-facing context is.
+    public var contextMessages: [ChatMessage]?
     public var maxMessages: Int = 1000
 
     public init(id: UUID = UUID(), title: String = "New Session") {

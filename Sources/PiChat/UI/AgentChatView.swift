@@ -545,8 +545,9 @@ private extension AgentChatView {
         }
 
         let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
+        let existingContext = viewModel?.contextSnapshot
         let newViewModel = appState.makeAgentViewModel(for: modelID, session: session)
-        newViewModel.restoreSession(id: session.id, messages: existingMessages)
+        newViewModel.restoreSession(id: session.id, messages: existingMessages, context: existingContext)
         viewModel = newViewModel
         appState.sessionService.agentViewModels[session.id] = newViewModel
         currentSessionID = session.id
@@ -582,8 +583,9 @@ private extension AgentChatView {
     private func rebuildViewModelPreservingMessages() {
         guard let session = appState.sessionService.selectedSession else { return }
         let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
+        let existingContext = viewModel?.contextSnapshot
         let newViewModel = appState.makeAgentViewModel(for: session)
-        newViewModel.restoreSession(id: session.id, messages: existingMessages)
+        newViewModel.restoreSession(id: session.id, messages: existingMessages, context: existingContext)
         if let viewModel {
             newViewModel.temperature = viewModel.temperature
             newViewModel.maxTokens = viewModel.maxTokens

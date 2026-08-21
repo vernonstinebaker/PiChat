@@ -129,7 +129,11 @@ public final class AppState {
     public func makeAgentViewModel(for session: AgentSession) -> AgentViewModel {
         let modelID = resolvedModelID(for: session)
         let viewModel = makeAgentViewModel(for: modelID, session: session)
-        viewModel.restoreSession(id: session.id, messages: session.messages.map { Message(from: $0) })
+        viewModel.restoreSession(
+            id: session.id,
+            messages: session.messages.map { Message(from: $0) },
+            context: session.contextMessages?.map { Message(from: $0) }
+        )
         return viewModel
     }
 
@@ -425,6 +429,7 @@ public extension AppState {
         session.maxTokens = viewModel.maxTokens
         session.systemPrompt = viewModel.systemPrompt
         session.messages = viewModel.messages.map(ChatMessage.init)
+        session.contextMessages = viewModel.contextSnapshot.map(ChatMessage.init)
         if
             let firstUserMessage = session.messages.first(where: { $0.role == "user" }),
             session.title == "New Session" || session.title == "Default"
