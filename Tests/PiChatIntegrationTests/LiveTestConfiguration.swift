@@ -147,7 +147,6 @@ func liveOpenAIProvider(
     modelID: String,
     endpointKind: LiveTestEndpointKind,
     name: String = "live-test",
-    api: String = "openai-completions",
     timeoutIntervalForRequest: TimeInterval? = nil,
     timeoutIntervalForResource: TimeInterval? = nil
 ) throws -> OpenAIProvider {
