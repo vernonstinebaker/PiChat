@@ -353,8 +353,8 @@ struct AgentViewModelTests {
         let observed = await waitForCondition { !vm.isStreaming && !vm.messages.isEmpty }
 
         #expect(observed)
-        #expect(vm.messages.count == 1)
-        #expect(vm.messages[0].contentText.contains("Compacted"))
+        #expect(vm.messages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") })
+        #expect(vm.messages.last?.contentText.contains("Compacted") == true)
         let agentMessages = await agent.messages
         #expect(agentMessages.count < seed.count)
         #expect(agentMessages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") })
@@ -434,6 +434,36 @@ struct AgentViewModelTests {
         _ = await waitForCondition { !vm.isStreaming }
 
         #expect(vm.totalContextTokensUsed == 20)
+    }
+
+    @MainActor
+    @Test func `auto compaction replaces transcript with compacted context`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let bigText = String(repeating: "word ", count: 160)
+        var seed: [Message] = []
+        for i in 0 ..< 6 {
+            seed.append(Message(role: .user, content: [.text(TextContent(text: "\(i) \(bigText)"))]))
+            seed.append(Message(role: .assistant, content: [.text(TextContent(text: "Reply \(i) \(bigText)"))]))
+        }
+        let agent = Agent(
+            provider: provider,
+            tools: registry,
+            config: AgentConfig(compactionEnabled: true, contextWindow: 2000),
+            initialMessages: seed
+        )
+        let vm = AgentViewModel(agent: agent)
+        // The VM overlays its own window onto the agent config; force a small
+        // one so turn-1 auto-compaction fires.
+        vm.resolveContextWindow = { _ in 2000 }
+
+        vm.send("Hello")
+        let observed = await waitForCondition {
+            !vm.isStreaming && vm.messages.contains { $0.contentText.hasPrefix("[Earlier conversation summary]") }
+        }
+
+        #expect(observed, "transcript must adopt the compacted context")
+        #expect(vm.messages.count < seed.count + 2)
     }
 }
 

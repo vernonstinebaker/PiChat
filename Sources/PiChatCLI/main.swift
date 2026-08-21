@@ -82,6 +82,8 @@ Task { @MainActor in
                     }
                 case let .error(message):
                     print("\nError: \(message)")
+                case .messagesReplaced:
+                    break
                 }
             }
         } catch {
