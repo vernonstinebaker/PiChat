@@ -81,14 +81,6 @@ final class ChatViewUITests: XCTestCase {
         row.descendants(matching: .button).matching(identifier: identifier).firstMatch
     }
 
-    private func logIdentifierMatches(_ identifier: String, prefix: String) {
-        let matches = app.descendants(matching: .any).matching(identifier: identifier)
-        print("\(prefix) identifier=\(identifier) count=\(matches.count)")
-        if matches.count > 0 {
-            print("\(prefix) first=\(matches.firstMatch.debugDescription)")
-        }
-    }
-
     override func setUp() {
         continueAfterFailure = false
         interruptionMonitor = addUIInterruptionMonitor(withDescription: "System dialogs") { alert in
