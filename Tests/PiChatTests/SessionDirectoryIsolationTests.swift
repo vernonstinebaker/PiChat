@@ -49,15 +49,17 @@ struct SessionDirectoryIsolationTests {
         }
     }
 
-    @Test func `app state session persistence dir uses override`() {
+    @Test func `app state session persistence uses injected directory`() throws {
         let test = TestAppState()
         defer { test.cleanup() }
 
-        let expected = SessionStore.directoryOverride
-        #expect(expected != nil)
+        let dir = try #require(test.state.sessionDirectory)
+        #expect(dir.path.contains("pichat-test-") == true)
 
-        let resolved = SessionStore.sessionDir()
-        #expect(resolved.path == expected?.path)
+        let session = AgentSession(title: "Injected Dir Test")
+        test.state.saveSession(session)
+        let savedFile = dir.appendingPathComponent("\(session.id.uuidString).json")
+        #expect(FileManager.default.fileExists(atPath: savedFile.path))
     }
 
     @Test func `persistence IO session dir uses override`() throws {
@@ -84,13 +86,12 @@ struct SessionDirectoryIsolationTests {
         }
     }
 
-    @Test func `app state cleans up override`() {
+    @Test func `app state cleanup removes its session directory`() {
         let test = TestAppState()
-        let testDir = SessionStore.directoryOverride
-        #expect(testDir != nil)
-        #expect(testDir?.path.contains("pichat-test-") == true)
+        let dir = test.sessionDir
+        #expect(FileManager.default.fileExists(atPath: dir.path))
 
         test.cleanup()
-        #expect(SessionStore.directoryOverride == nil)
+        #expect(!FileManager.default.fileExists(atPath: dir.path))
     }
 }

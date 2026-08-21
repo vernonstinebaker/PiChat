@@ -118,7 +118,10 @@ struct RealMCPIntegrationTests {
         }
 
         let defaults = UserDefaults(suiteName: "pichat-integration-test-\(UUID().uuidString)")!
-        let state = AppState(defaults: defaults)
+        let sessionDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("pichat-integration-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: sessionDir) }
+        let state = AppState(defaults: defaults, sessionDirectory: sessionDir)
         state.mcpService.mcpServers = servers
         state.mcpService.mcpToolCache = [:]
         state.mcpService.mcpActiveTools = []

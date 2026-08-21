@@ -25,13 +25,19 @@ public final class AppState {
     private let defaultSystemPrompt = "You are a helpful assistant."
     private let defaults: UserDefaults
     public let persistenceIO = PersistenceIO()
+    /// Directory sessions persist to. Nil uses the default Application
+    /// Support location; tests inject an isolated directory so parallel
+    /// suites never touch the real store.
+    public let sessionDirectory: URL?
 
     public init(
         credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        sessionDirectory: URL? = nil
     ) {
         providerService = ProviderService(credentialStore: credentialStore)
         self.defaults = defaults
+        self.sessionDirectory = sessionDirectory
         setupSessionServiceFactory()
         mcpService.onToolsChanged = { [weak self] in
             self?.sessionService.rebuildAllViewModelsForToolChange()
@@ -324,7 +330,7 @@ public extension AppState {
     func deleteSession(at index: Int) {
         guard sessionService.sessions.indices.contains(index) else { return }
         let removed = sessionService.sessions[index]
-        SessionStore.delete(removed.id)
+        SessionStore.delete(removed.id, directory: sessionDirectory)
         sessionService.deleteSession(removed)
     }
 
@@ -542,7 +548,7 @@ extension AppState {
         session.updatedAt = Date()
         let data = session.snapshot()
         do {
-            try SessionStore.saveSync(data)
+            try SessionStore.saveSync(data, directory: sessionDirectory)
         } catch {
             agentLog.error("Session save failed: \(error.localizedDescription)")
         }
@@ -550,14 +556,14 @@ extension AppState {
 
     func loadSessions() {
         var loaded: [AgentSession] = []
-        for manifest in SessionStore.listSessions() {
-            if let sessionData = SessionStore.load(manifest.id) {
+        for manifest in SessionStore.listSessions(directory: sessionDirectory) {
+            if let sessionData = SessionStore.load(manifest.id, directory: sessionDirectory) {
                 let session = AgentSession(id: manifest.id, title: sessionData.title)
                 session.restore(from: sessionData)
                 loaded.append(session)
             } else {
                 agentLog.error("Quarantining unreadable session file \(manifest.fileURL.lastPathComponent)")
-                SessionStore.quarantineCorrupt(url: manifest.fileURL)
+                SessionStore.quarantineCorrupt(url: manifest.fileURL, directory: sessionDirectory)
             }
         }
         sessionService.sessions = loaded

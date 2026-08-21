@@ -25,25 +25,38 @@ public enum SessionStore {
         }
     }
 
-    public static func save(_ data: SessionData) {
+    /// Resolves the directory for one operation: an explicit directory wins,
+    /// then the ambient override, then the default Application Support path.
+    /// App-flow tests inject a directory instead of touching the ambient
+    /// override, so parallel suites can never leak sessions into the real
+    /// store.
+    private static func resolveDir(_ directory: URL?) -> URL {
+        if let directory {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return directory
+        }
+        return sessionDir()
+    }
+
+    public static func save(_ data: SessionData, directory: URL? = nil) {
         guard let json = try? JSONEncoder().encode(data) else { return }
         stateLock.withLock {
-            let url = sessionDir().appendingPathComponent("\(data.id).json")
+            let url = resolveDir(directory).appendingPathComponent("\(data.id).json")
             try? json.write(to: url)
         }
     }
 
-    public static func saveSync(_ data: SessionData) throws {
+    public static func saveSync(_ data: SessionData, directory: URL? = nil) throws {
         let json = try JSONEncoder().encode(data)
         try stateLock.withLock {
-            let url = sessionDir().appendingPathComponent("\(data.id).json")
+            let url = resolveDir(directory).appendingPathComponent("\(data.id).json")
             try json.write(to: url, options: .atomic)
         }
     }
 
-    public static func load(_ id: UUID) -> SessionData? {
+    public static func load(_ id: UUID, directory: URL? = nil) -> SessionData? {
         stateLock.withLock {
-            let url = sessionDir().appendingPathComponent("\(id.uuidString).json")
+            let url = resolveDir(directory).appendingPathComponent("\(id.uuidString).json")
             guard
                 let data = try? Data(contentsOf: url),
                 let session = try? JSONDecoder().decode(SessionData.self, from: data) else { return nil }
@@ -51,9 +64,9 @@ public enum SessionStore {
         }
     }
 
-    public static func quarantineCorrupt(url: URL) {
+    public static func quarantineCorrupt(url: URL, directory: URL? = nil) {
         stateLock.withLock {
-            let destDir = sessionDir().appendingPathComponent("Corrupt")
+            let destDir = resolveDir(directory).appendingPathComponent("Corrupt")
             do {
                 try FileManager.default.createDirectory(at: destDir, withIntermediateDirectories: true)
                 let dest = destDir.appendingPathComponent(url.lastPathComponent)
@@ -67,16 +80,16 @@ public enum SessionStore {
         }
     }
 
-    public static func delete(_ id: UUID) {
+    public static func delete(_ id: UUID, directory: URL? = nil) {
         stateLock.withLock {
-            let url = sessionDir().appendingPathComponent("\(id.uuidString).json")
+            let url = resolveDir(directory).appendingPathComponent("\(id.uuidString).json")
             try? FileManager.default.removeItem(at: url)
         }
     }
 
-    public static func listSessions() -> [SessionManifest] {
+    public static func listSessions(directory: URL? = nil) -> [SessionManifest] {
         stateLock.withLock {
-            let dir = sessionDir()
+            let dir = resolveDir(directory)
             guard
                 let files = try? FileManager.default.contentsOfDirectory(
                     at: dir,

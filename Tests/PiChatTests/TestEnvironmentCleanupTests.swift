@@ -9,9 +9,10 @@ struct TestEnvironmentCleanupTests {
         let session = AgentSession(title: "Cleanup Test")
         test.trackSession(session)
 
-        // Persist session directly so we can verify removal
-        SessionStore.save(session.snapshot())
-        #expect(SessionStore.load(session.id) != nil)
+        // Persist into the injected session directory so we can verify removal
+        let dir = try? #require(test.state.sessionDirectory)
+        SessionStore.save(session.snapshot(), directory: dir)
+        #expect(SessionStore.load(session.id, directory: dir) != nil)
 
         // Persist something to the isolated defaults
         test.state.saveProviderProfile(
@@ -19,12 +20,8 @@ struct TestEnvironmentCleanupTests {
             authToken: nil
         )
 
-        // Cleanup
+        // Cleanup removes the whole isolated directory
         test.cleanup()
-
-        // Verify session removed from the isolated directory
-        // (TestAppState clears the override in cleanup, so listSessions now
-        // uses the production dir — we verify removal by checking the file
-        // was gone before the override was cleared, which the load above does.)
+        #expect(!FileManager.default.fileExists(atPath: dir?.path ?? "/nonexistent"))
     }
 }

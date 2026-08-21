@@ -124,7 +124,9 @@ schemes:
     build:
       targets:
         PiChatApp: all
-        PiChatUnitTests: all
+        # Test targets build only for the test action: Release disables
+        # testability, so building them in Release breaks @testable imports.
+        PiChatUnitTests: [test]
     run:
       config: Debug
       executable: PiChatApp
