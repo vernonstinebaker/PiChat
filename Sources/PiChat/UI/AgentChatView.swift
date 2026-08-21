@@ -364,12 +364,17 @@ private extension AgentChatView {
     }
 
     private func tokenUsageBadge(vm: AgentViewModel) -> some View {
-        let usedTokens = vm.messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        // Prefer the agent's request-context estimate (reflects compaction);
+        // fall back to the transcript until the first refresh lands.
+        let usedTokens = vm.contextTokensUsed > 0
+            ? vm.contextTokensUsed
+            : vm.messages.reduce(0) { $0 + estimateTokens($1.contentText) }
         let window = vm.contextWindow
+        let available = max(window - usedTokens, 0)
         let percent = Double(usedTokens) / Double(window)
-        let color: Color = percent > 0.8 ? .orange : (percent > 0.95 ? .red : .secondary)
+        let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
         return Label(
-            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window))",
+            "\(formatTokenCount(usedTokens)) / \(formatTokenCount(available)) \(formatTokenCount(window))",
             systemImage: "chart.bar.xaxis"
         )
         .foregroundStyle(color)

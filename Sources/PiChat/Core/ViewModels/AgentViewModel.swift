@@ -35,6 +35,11 @@ public final class AgentViewModel {
 
     public var resolveContextWindow: ((String) -> Int)?
 
+    /// Estimated tokens in the agent's request context (post-compaction).
+    /// Sourced from `agent.messages` — not the UI transcript — so it drops
+    /// when auto-compaction or `/compress` folds history into a summary.
+    public private(set) var contextTokensUsed = 0
+
     private let agent: Agent
     private var abortSignal = AbortSignal()
     private var streamTask: Task<Void, Never>?
@@ -157,6 +162,16 @@ public final class AgentViewModel {
         streamingMessageID = nil
     }
 
+    /// Re-estimates the agent's request-context size. Same estimator the
+    /// compactor uses, so the badge and the trigger agree.
+    private func refreshContextTokensUsed() {
+        Task { [weak self] in
+            guard let self else { return }
+            let messages = await agent.messages
+            contextTokensUsed = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        }
+    }
+
     /// Handles the user-initiated `/compress` command: forces compaction of
     /// the agent history and appends a UI-only status note.
     private func compressNow() {
@@ -176,6 +191,7 @@ public final class AgentViewModel {
             let didCompact = await agent.compactNow()
             guard currentRunID == runID else { return }
             isStreaming = false
+            refreshContextTokensUsed()
             let note = didCompact
                 ? "Compacted \(beforeCount) messages into a summary; recent context preserved."
                 : "Nothing to compact — not enough conversation history yet."
@@ -191,6 +207,7 @@ public final class AgentViewModel {
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
+        contextTokensUsed = 0
         enqueueReset(messages: [])
     }
 
@@ -203,6 +220,7 @@ public final class AgentViewModel {
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
+        refreshContextTokensUsed()
         enqueueReset(messages: messages)
     }
 
@@ -223,6 +241,7 @@ public final class AgentViewModel {
                 streamingMessageID = msg.id
             }
             updateStreamingState(from: msg)
+            refreshContextTokensUsed()
         case let .messageUpdate(msg):
             for (idx, existing) in messages.enumerated() where existing.id == msg.id {
                 messages[idx] = msg
@@ -240,6 +259,7 @@ public final class AgentViewModel {
                 currentReasoning = ""
                 currentResponse = ""
             }
+            refreshContextTokensUsed()
         case let .toolExecutionStart(_, name):
             currentToolName = name
         case let .toolExecutionEnd(_, name, _):
@@ -252,6 +272,10 @@ public final class AgentViewModel {
             }
         case let .error(err):
             lastError = err
+        case .turnStart:
+            // Fired after the per-turn compaction check, so the badge
+            // reflects auto-compaction before the next request streams.
+            refreshContextTokensUsed()
         default:
             break
         }

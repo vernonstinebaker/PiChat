@@ -378,6 +378,46 @@ struct AgentViewModelTests {
         #expect(vm.messages.count == 1)
         #expect(vm.messages[0].contentText.contains("Nothing to compact"))
     }
+
+    @MainActor
+    @Test func `context token estimate tracks agent history after send`() async {
+        let provider = StreamingMockProvider()
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(provider: provider, tools: registry)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("hello?")
+        let observed = await waitForCondition {
+            !vm.isStreaming && vm.contextTokensUsed > 0
+        }
+
+        #expect(observed)
+        let agentMessages = await agent.messages
+        let expected = agentMessages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        #expect(vm.contextTokensUsed == expected)
+    }
+
+    @MainActor
+    @Test func `compress command drops context token estimate`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let bigText = String(repeating: "word ", count: 160)
+        var seed: [Message] = []
+        for i in 0 ..< 6 {
+            seed.append(Message(role: .user, content: [.text(TextContent(text: "\(i) \(bigText)"))]))
+            seed.append(Message(role: .assistant, content: [.text(TextContent(text: "Reply \(i) \(bigText)"))]))
+        }
+        let seedEstimate = seed.reduce(0) { $0 + estimateTokens($1.contentText) }
+        let agent = Agent(provider: provider, tools: registry, initialMessages: seed)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("/compress")
+        let observed = await waitForCondition {
+            !vm.isStreaming && vm.contextTokensUsed > 0 && vm.contextTokensUsed < seedEstimate
+        }
+
+        #expect(observed, "context estimate must drop below the seed size after /compress")
+    }
 }
 
 final class StreamingMockProvider: Provider {
