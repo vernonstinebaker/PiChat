@@ -109,7 +109,11 @@ struct AppStateContextWindowTests {
         let suiteName = "pichat-contextwindow-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         let sessionDir = isolatedSessionDirectory()
-        return (AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir), suiteName, sessionDir)
+        return (
+            AppState(credentialStore: InMemoryCredentialStore(), defaults: defaults, sessionDirectory: sessionDir),
+            suiteName,
+            sessionDir
+        )
     }
 
     @MainActor

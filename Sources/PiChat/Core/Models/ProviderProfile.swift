@@ -36,52 +36,6 @@ public protocol ProviderCredentialStore: Sendable {
     func setAuthToken(_ token: String?, for providerID: String)
 }
 
-public actor KeychainProviderCredentialStore: ProviderCredentialStore {
-    private let service = "plus.agility.pichat.provider-token"
-
-    public init() {}
-
-    public nonisolated func authToken(for providerID: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: providerID,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
-
-        var item: CFTypeRef?
-        guard
-            SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-            let data = item as? Data else
-        {
-            return nil
-        }
-
-        return String(data: data, encoding: .utf8)
-    }
-
-    public nonisolated func setAuthToken(_ token: String?, for providerID: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: providerID
-        ]
-
-        if let token, !token.isEmpty, let data = token.data(using: .utf8) {
-            let attributes = [kSecValueData as String: data]
-            let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
-            if status == errSecItemNotFound {
-                var insert = query
-                insert[kSecValueData as String] = data
-                SecItemAdd(insert as CFDictionary, nil)
-            }
-        } else {
-            SecItemDelete(query as CFDictionary)
-        }
-    }
-}
-
 // MARK: - Validation Error
 
 public enum ProviderValidationError: LocalizedError, Sendable {
