@@ -20,48 +20,56 @@ public final class MCPService {
 
     public init() {}
 
-    /// Connects to every enabled MCP server, fetches its tool list, and stores the result.
+    /// Seconds to wait for one server's connect+tools/list before giving up
+    /// on it and marking it unhealthy. Hung servers must never block the
+    /// others (or the rest of the app).
+    static let fetchTimeoutSeconds: UInt64 = 10
+
+    /// Connects to every enabled MCP server in PARALLEL, fetches each tool
+    /// list with a per-server timeout, and stores the combined result.
     public func refreshMCPTools(session: URLSession = .shared) async {
         let serverCount = mcpServers.count
         let enabledCount = mcpServers.filter(\.enabled).count
         mcpServiceLog.debug("refreshMCPTools started: \(serverCount) servers, \(enabledCount) enabled")
-        var tools: [any Tool] = []
-        var cache: [String: [MCPToolInfo]] = [:]
-        var health: [String: MCPServerHealthState] = [:]
 
-        func publishPartialState() {
-            mcpToolCache = cache
-            mcpServerHealth = health
-            publishUITestRefreshSummary(cache: cache, health: health)
+        let enabled = mcpServers.filter(\.enabled)
+        // Clients are created up front on the MainActor; the fetches then run
+        // concurrently off it. Each MCPClientTool keeps its client alive for
+        // later tool calls.
+        let targets: [(server: MCPServer, client: MCPClient?)] = enabled.map {
+            ($0, makeMCPClient(for: $0, session: session))
         }
 
-        for server in mcpServers where server.enabled {
-            mcpServiceLog
-                .debug("refreshMCPTools connecting to \(server.name) (\(String(describing: server.transport)))")
-            do {
-                guard let client = makeMCPClient(for: server, session: session) else {
-                    mcpServiceLog.error("refreshMCPTools could not create client for \(server.name)")
-                    health[server.id] = .unknown
-                    publishPartialState()
-                    continue
+        var loaded: [String: [MCPToolInfo]] = [:]
+        var resultClients: [String: MCPClient] = [:]
+        var health: [String: MCPServerHealthState] = [:]
+
+        await withTaskGroup(of: ServerFetchResult.self) { group in
+            for target in targets {
+                group.addTask {
+                    await Self.fetchServer(target.server, client: target.client)
                 }
-
-                let infos = try await client.fetchTools()
-                let prefix = resolvedToolPrefix(for: server)
-                let serverTools = infos.map { MCPClientTool(info: $0, client: client, prefix: prefix) }
-                tools += serverTools
-                cache[server.id] = infos
-                health[server.id] = .healthy
-                mcpServiceLog
-                    .debug(
-                        "refreshMCPTools \(server.name): loaded \(infos.count) tools with prefix '\(prefix)': \(serverTools.map(\.definition.name).joined(separator: ", "))"
-                    )
-            } catch {
-                mcpServiceLog.error("refreshMCPTools \(server.name) failed: \(error.localizedDescription)")
-                health[server.id] = .unhealthy
             }
+            for await result in group {
+                if let infos = result.infos {
+                    loaded[result.server.id] = infos
+                    health[result.server.id] = .healthy
+                    if let client = result.client {
+                        resultClients[result.server.id] = client
+                    }
+                } else {
+                    health[result.server.id] = result.client == nil ? .unknown : .unhealthy
+                }
+            }
+        }
 
-            publishPartialState()
+        var tools: [any Tool] = []
+        var cache: [String: [MCPToolInfo]] = [:]
+        for server in enabled {
+            guard let infos = loaded[server.id], let client = resultClients[server.id] else { continue }
+            let prefix = resolvedToolPrefix(for: server)
+            tools += infos.map { MCPClientTool(info: $0, client: client, prefix: prefix) }
+            cache[server.id] = infos
         }
 
         for server in mcpServers where !server.enabled {
@@ -71,11 +79,62 @@ public final class MCPService {
         mcpActiveTools = tools
         mcpToolCache = cache
         mcpServerHealth = health
-        publishPartialState()
+        publishUITestRefreshSummary(cache: cache, health: health)
         mcpToolRevision += 1
         onToolsChanged?()
         let revision = mcpToolRevision
         mcpServiceLog.debug("refreshMCPTools finished: \(tools.count) active MCP tools, revision \(revision)")
+    }
+
+    private struct ServerFetchResult: Sendable {
+        let server: MCPServer
+        let infos: [MCPToolInfo]?
+        let client: MCPClient?
+    }
+
+    private static func fetchServer(_ server: MCPServer, client: MCPClient?) async -> ServerFetchResult {
+        guard let client else {
+            mcpServiceLog.error("refreshMCPTools could not create client for \(server.name, privacy: .public)")
+            return ServerFetchResult(server: server, infos: nil, client: nil)
+        }
+        do {
+            let infos = try await withFetchTimeout(client: client, serverName: server.name) {
+                try await client.fetchTools()
+            }
+            mcpServiceLog.debug(
+                "refreshMCPTools \(server.name, privacy: .public): loaded \(infos.count) tools"
+            )
+            return ServerFetchResult(server: server, infos: infos, client: client)
+        } catch {
+            mcpServiceLog
+                .error(
+                    "refreshMCPTools \(server.name, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
+                )
+            await client.terminate()
+            return ServerFetchResult(server: server, infos: nil, client: client)
+        }
+    }
+
+    /// Races `operation` against the fetch timeout. On timeout the client is
+    /// terminated so its stdio reader unblocks and the abandoned task exits.
+    private static func withFetchTimeout(
+        client: MCPClient,
+        serverName: String,
+        _ operation: @escaping @Sendable () async throws -> [MCPToolInfo]
+    ) async throws -> [MCPToolInfo] {
+        try await withThrowingTaskGroup(of: [MCPToolInfo].self) { group in
+            group.addTask { try await operation() }
+            group.addTask { [timeout = fetchTimeoutSeconds] in
+                try await Task.sleep(nanoseconds: timeout * 1_000_000_000)
+                await client.terminate()
+                throw MCPClientError.processError("\(serverName) did not respond within \(timeout)s")
+            }
+            guard let first = try await group.next() else {
+                throw MCPClientError.invalidResponse
+            }
+            group.cancelAll()
+            return first
+        }
     }
 
     /// Validates an MCP server by connecting and fetching its tool list.
