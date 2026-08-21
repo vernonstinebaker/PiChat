@@ -415,6 +415,10 @@ struct AgentViewModelTests {
         let seedEstimate = seed.reduce(0) { $0 + estimateTokens($1.contentText) }
         let agent = Agent(provider: provider, tools: registry, initialMessages: seed)
         let vm = AgentViewModel(agent: agent)
+        // Restore so the transcript holds the full history, as in a real session.
+        vm.restoreSession(id: UUID(), messages: seed)
+        #expect(vm.sessionTokensTotal == seedEstimate)
+        #expect(vm.contextTokensUsed == 0, "current use starts at zero on open")
 
         vm.send("/compress")
         let observed = await waitForCondition {
@@ -422,23 +426,27 @@ struct AgentViewModelTests {
         }
 
         #expect(observed, "context estimate must drop below the seed size after /compress")
-        #expect(vm.totalContextTokensUsed == 0, "cumulative total is unaffected by compression")
+        #expect(vm.sessionTokensTotal >= seedEstimate, "session total keeps the full history (plus the note)")
     }
 
     @MainActor
-    @Test func `total context tokens accumulate across requests`() async {
-        // CapturingProvider reports promptTokens: 10 on every request.
-        let provider = CapturingProvider(modelID: "m")
+    @Test func `session total reflects full transcript including compacted history`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])
         let agent = Agent(provider: provider, tools: registry)
         let vm = AgentViewModel(agent: agent)
 
-        vm.send("one")
-        _ = await waitForCondition { !vm.isStreaming }
-        vm.send("two")
-        _ = await waitForCondition { !vm.isStreaming }
+        let bigText = String(repeating: "word ", count: 160)
+        let full = (0 ..< 8).map { i in
+            Message(role: i % 2 == 0 ? .user : .assistant, content: [.text(TextContent(text: "\(i) \(bigText)"))])
+        }
+        let fullEstimate = full.reduce(0) { $0 + estimateTokens($1.contentText) }
+        vm.restoreSession(id: UUID(), messages: full, context: [
+            Message(role: .user, content: [.text(TextContent(text: "[Earlier conversation summary]\ncondensed"))])
+        ])
 
-        #expect(vm.totalContextTokensUsed == 20)
+        #expect(vm.sessionTokensTotal == fullEstimate, "total counts complete context, compacted or not")
+        #expect(vm.contextTokensUsed == 0, "current use is zero until something is sent")
     }
 
     @MainActor

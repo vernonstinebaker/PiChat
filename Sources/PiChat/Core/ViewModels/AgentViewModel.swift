@@ -39,15 +39,17 @@ public final class AgentViewModel {
 
     public var resolveContextWindow: ((String) -> Int)?
 
-    /// Estimated tokens in the agent's request context (post-compaction).
-    /// Sourced from `agent.messages` — not the UI transcript — so it drops
-    /// when auto-compaction or `/compress` folds history into a summary.
+    /// Estimated tokens in the agent's request context for the CURRENT
+    /// sitting: zero when a session is opened, grows as messages are sent,
+    /// and drops when auto-compaction or `/compress` folds history.
     public private(set) var contextTokensUsed = 0
 
-    /// Cumulative context tokens sent to the provider across all requests
-    /// this session (sum of server-reported prompt sizes). Monotonic: it
-    /// keeps growing even after compaction shrinks the live context.
-    public private(set) var totalContextTokensUsed = 0
+    /// Estimated tokens of the COMPLETE session transcript — the full
+    /// context including everything compaction has folded away. Never
+    /// shrinks; survives restarts because the transcript does.
+    public var sessionTokensTotal: Int {
+        messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+    }
 
     private let agent: Agent
     private var abortSignal = AbortSignal()
@@ -220,7 +222,6 @@ public final class AgentViewModel {
         lastError = nil
         streamingMessageID = nil
         contextTokensUsed = 0
-        totalContextTokensUsed = 0
         contextSnapshot = []
         enqueueReset(messages: [])
     }
@@ -235,7 +236,8 @@ public final class AgentViewModel {
         currentToolName = nil
         lastError = nil
         streamingMessageID = nil
-        refreshContextTokensUsed()
+        // Nothing has been sent this sitting yet.
+        contextTokensUsed = 0
         enqueueReset(messages: context ?? messages)
     }
 
@@ -291,8 +293,6 @@ public final class AgentViewModel {
             }
         case let .error(err):
             lastError = err
-        case let .usageUpdate(usage):
-            totalContextTokensUsed += usage.promptTokens
         case let .messagesReplaced(replaced):
             // Compaction folded history into a summary. The transcript stays
             // intact as the user's record; only the model-facing context
