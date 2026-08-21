@@ -288,20 +288,6 @@ struct ModelPickerView: View {
 
     // MARK: - Helpers
 
-    private struct ProviderGroup {
-        let provider: String
-        let models: [String]
-    }
-
-    private func groupedModels(_ models: [String]) -> [ProviderGroup] {
-        var groups: [String: [String]] = [:]
-        for model in models {
-            let provider = model.components(separatedBy: "/").first ?? "Other"
-            groups[provider, default: []].append(model)
-        }
-        return groups.keys.sorted().map { ProviderGroup(provider: $0, models: groups[$0]!) }
-    }
-
     /// Order-preserving filter for local models. Sorts only when searching.
     private func filteredLocalModels(from models: [String]) -> [String] {
         if searchText.isEmpty {
