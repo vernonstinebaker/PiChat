@@ -376,15 +376,6 @@ struct SettingsView: View {
         AppSettings.additionalPathEntries = pathEntries.map(\.value)
         appState.saveSettings()
     }
-
-    private func formatTokenCount(_ count: Int) -> String {
-        if count >= 1_000_000 {
-            return "\(count / 1_000_000)M (\(count.formatted()))"
-        } else if count >= 1000 {
-            return "\(count / 1000)K (\(count.formatted()))"
-        }
-        return count.formatted()
-    }
 }
 
 private struct SettingsGeneralPane: View {
