@@ -18,12 +18,57 @@ final class StdioPipeCapture: @unchecked Sendable {
     }
 }
 
+/// Thread-safe stdout buffer fed by the readabilityHandler (which runs on
+/// FileHandle's own queue) and drained by `readStdioLine` on the client actor.
+/// The actor must never call the blocking `availableData` — that would freeze
+/// its executor and make `terminate()` (the timeout escape hatch) impossible.
+final class StdioOutputBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    private var eof = false
+
+    func append(_ chunk: Data) {
+        lock.lock()
+        data.append(chunk)
+        lock.unlock()
+    }
+
+    func markEOF() {
+        lock.lock()
+        eof = true
+        lock.unlock()
+    }
+
+    var isAtEOF: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return eof
+    }
+
+    func extractFrame() -> Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        var copy = data
+        guard let payload = MCPStdioCodec.extract(from: &copy) else { return nil }
+        data = copy
+        return payload
+    }
+
+    func reset() {
+        lock.lock()
+        data.removeAll()
+        eof = false
+        lock.unlock()
+    }
+}
+
 extension MCPClient {
     func restartStdioProcess(
         command: String,
         arguments: [String],
         environment: [String: String]?
     ) throws {
+        stdioOutput?.fileHandleForReading.readabilityHandler = nil
         stdioError?.fileHandleForReading.readabilityHandler = nil
         stdioProcess?.terminate()
         stdioProcess = nil
@@ -31,7 +76,7 @@ extension MCPClient {
         stdioOutput = nil
         stdioError = nil
         stdioErrorCapture = nil
-        stdioBuffer.removeAll(keepingCapacity: true)
+        stdioOutputBuffer.reset()
         cachedStdioErrorText = ""
         didDrainStdioError = false
         isInitialized = false
@@ -72,6 +117,17 @@ extension MCPClient {
         stderr.fileHandleForReading.readabilityHandler = { handle in
             stderrCapture.append(handle.availableData)
         }
+        // Stdout is drained on FileHandle's queue, never on the actor thread.
+        let outputBuffer = stdioOutputBuffer
+        stdout.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                outputBuffer.markEOF()
+            } else {
+                outputBuffer.append(chunk)
+            }
+        }
         process.standardInput = stdin
         process.standardOutput = stdout
         process.standardError = stderr
@@ -82,7 +138,7 @@ extension MCPClient {
         stdioOutput = stdout
         stdioError = stderr
         stdioErrorCapture = stderrCapture
-        stdioBuffer.removeAll(keepingCapacity: true)
+        stdioOutputBuffer.reset()
         cachedStdioErrorText = ""
         didDrainStdioError = false
     }
@@ -115,12 +171,12 @@ extension MCPClient {
     }
 
     func readStdioLine() async throws -> JSONValue {
-        guard let handle = stdioOutput?.fileHandleForReading else {
+        guard stdioOutput != nil else {
             throw MCPClientError.invalidResponse
         }
 
         while true {
-            if let payload = MCPStdioCodec.extract(from: &stdioBuffer) {
+            if let payload = stdioOutputBuffer.extractFrame() {
                 if payload.isEmpty {
                     continue
                 }
@@ -136,18 +192,18 @@ extension MCPClient {
                 return decoded.result ?? .null
             }
 
-            let chunk = handle.availableData
-            if chunk.isEmpty {
-                if let process = stdioProcess, process.isRunning {
-                    if Task.isCancelled {
-                        throw CancellationError()
-                    }
-                    try await Task.sleep(for: .milliseconds(10))
-                    continue
-                }
+            if stdioOutputBuffer.isAtEOF {
                 throw makeStdioFailure()
             }
-            stdioBuffer.append(chunk)
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            if let process = stdioProcess, !process.isRunning {
+                // Give a just-exited process a moment to flush stderr first.
+                _ = drainStdioErrorText()
+                throw makeStdioFailure()
+            }
+            try await Task.sleep(for: .milliseconds(10))
         }
     }
 
@@ -246,11 +302,14 @@ extension MCPClient {
 }
 
 enum MCPStdioCodec {
+    /// MCP stdio frames messages as newline-delimited JSON. (The read side
+    /// also tolerates LSP-style Content-Length framing from older servers.)
     static func encode(_ body: JSONValue) throws -> Data {
-        let payload = try JSONEncoder().encode(body)
-        var message = Data("Content-Length: \(payload.count)\r\n\r\n".utf8)
-        message.append(payload)
-        return message
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        var payload = try encoder.encode(body)
+        payload.append(UInt8(ascii: "\n"))
+        return payload
     }
 
     static func extract(from buffer: inout Data) -> Data? {

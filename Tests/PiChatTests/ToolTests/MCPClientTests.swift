@@ -59,15 +59,17 @@ end
 // MARK: - MCPToolInfo parsing
 
 struct MCPStdioCodecTests {
-    @Test func `encodes content length frame`() throws {
+    @Test func `encodes newline delimited frame`() throws {
         let data = try MCPStdioCodec.encode(.object(["ok": .bool(true)]))
         let text = String(data: data, encoding: .utf8) ?? ""
-        #expect(text.hasPrefix("Content-Length:"))
-        #expect(text.contains("\r\n\r\n"))
+        // MCP stdio transport frames messages as newline-delimited JSON;
+        // LSP-style Content-Length framing deadlocks spec-compliant servers.
+        #expect(text.hasSuffix("\n"))
+        #expect(!text.contains("Content-Length:"))
         #expect(text.contains("\"ok\""))
     }
 
-    @Test func `extracts content length payload`() throws {
+    @Test func `extracts newline delimited payload`() throws {
         var buffer = try MCPStdioCodec.encode(.object(["id": .int(1)]))
         let payload = MCPStdioCodec.extract(from: &buffer)
         #expect(payload != nil)
@@ -76,11 +78,11 @@ struct MCPStdioCodecTests {
         #expect(json.contains("\"id\""))
     }
 
-    @Test func `extracts ndjson fallback`() {
-        var buffer = Data("{\"id\":2}\n leftover".utf8)
+    @Test func `extracts content length fallback`() {
+        var buffer = Data("Content-Length: 8\r\n\r\n{\"id\":2}\n".utf8)
         let payload = MCPStdioCodec.extract(from: &buffer)
         #expect(String(data: payload ?? Data(), encoding: .utf8) == "{\"id\":2}")
-        #expect(String(data: buffer, encoding: .utf8) == " leftover")
+        #expect(String(data: buffer, encoding: .utf8) == "\n")
     }
 }
 
@@ -118,6 +120,56 @@ struct MCPToolInfoParseTests {
 }
 
 // MARK: - MCPClientTool
+
+@Suite(.serialized) struct MCPStdioProcessTests {
+    /// Writes a fake MCP stdio server that speaks newline-delimited JSON,
+    /// like spec-compliant servers do.
+    private func makeFakeServer() throws -> String {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("fake-mcp-\(UUID().uuidString).sh")
+        let script = """
+        #!/bin/sh
+        while IFS= read -r line; do
+          case "$line" in
+            *'"initialize"'*)
+              resp='{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"fake","version":"1"}}}'
+              printf '%s\\n' "$resp"
+              ;;
+            *'"tools/list"'*)
+              resp='{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo_tool","description":"Echoes input","inputSchema":{"type":"object"}}]}}'
+              printf '%s\\n' "$resp"
+              ;;
+          esac
+        done
+        """
+        try script.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url.path
+    }
+
+    @Test func `fetch tools over stdio using newline framing`() async throws {
+        let path = try makeFakeServer()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let client = MCPClient(command: path)
+
+        // Fail fast instead of hanging if the write framing regresses.
+        let result = try await withThrowingTaskGroup(of: [MCPToolInfo].self) { group in
+            group.addTask { try await client.fetchTools() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(10))
+                await client.terminate()
+                throw MCPClientError.processError("stdio fetch timed out")
+            }
+            guard let first = try await group.next() else {
+                throw MCPClientError.invalidResponse
+            }
+            group.cancelAll()
+            return first
+        }
+        await client.terminate()
+        #expect(result.map(\.name) == ["echo_tool"])
+    }
+}
 
 @Suite(.serialized) struct MCPClientMockTests {
     struct MCPClientToolTests {

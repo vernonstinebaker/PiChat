@@ -14,7 +14,9 @@ extension MCPClient {
             "method": .string(method),
             "params": params
         ])
-        let data = try JSONEncoder().encode(body)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let data = try encoder.encode(body)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout(for: method)
@@ -63,7 +65,9 @@ extension MCPClient {
             "jsonrpc": .string("2.0"),
             "method": .string(method)
         ])
-        let data = try JSONEncoder().encode(body)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let data = try encoder.encode(body)
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = httpRequestTimeout

@@ -53,7 +53,7 @@ public actor MCPClient {
     var stdioOutput: Pipe?
     var stdioError: Pipe?
     var stdioErrorCapture: StdioPipeCapture?
-    var stdioBuffer = Data()
+    var stdioOutputBuffer = StdioOutputBuffer()
     var cachedStdioErrorText = ""
     var didDrainStdioError = false
     var maxReconnectAttempts = 3
@@ -62,6 +62,13 @@ public actor MCPClient {
     public var isProcessTerminated: Bool {
         guard let process = stdioProcess else { return true }
         return !process.isRunning
+    }
+
+    /// Stops the stdio child process. Used to unblock a hung connection so a
+    /// timed-out refresh can move on instead of leaking the process.
+    public func terminate() {
+        stdioError?.fileHandleForReading.readabilityHandler = nil
+        stdioProcess?.terminate()
     }
 
     public func setReconnectDelay(_ delay: TimeInterval) {
@@ -225,8 +232,10 @@ public actor MCPClient {
     }
 
     private func jsonString(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
         guard
-            let data = try? JSONEncoder().encode(value),
+            let data = try? encoder.encode(value),
             let str = String(data: data, encoding: .utf8) else { return "" }
         return str
     }
