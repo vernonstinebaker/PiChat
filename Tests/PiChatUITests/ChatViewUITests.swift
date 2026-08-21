@@ -167,7 +167,9 @@ final class ChatViewUITests: XCTestCase {
         XCTAssertTrue(btn.waitForExistence(timeout: 5))
         btn.click()
         sleep(3)
-        if app.sheets.firstMatch.exists { app.typeKey(.escape, modifierFlags: []) }
+        if app.sheets.firstMatch.exists {
+            app.typeKey(.escape, modifierFlags: [])
+        }
         XCTAssertTrue(btn.exists)
     }
 

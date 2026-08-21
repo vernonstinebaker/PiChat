@@ -46,7 +46,15 @@ final class ScriptedSummaryProvider: Provider, @unchecked Sendable {
             for event in script {
                 continuation.yield(event)
             }
-            if script.contains(where: { if case .error = $0 { return true } else { return false } }) {
+            if
+                script.contains(where: {
+                    if case .error = $0 {
+                        true
+                    } else {
+                        false
+                    }
+                })
+            {
                 continuation.finish()
             } else {
                 continuation.yield(.done(finishReason: .stop))
@@ -190,8 +198,9 @@ struct SessionCompactorSummarizeTests {
         let result = try #require(compacted)
         #expect(result.count == 5) // system-less input: summary + 4 preserved
         let summaryMessage = try #require(result.first)
-        #expect(summaryMessage.role == .system)
-        #expect(summaryMessage.contentText == "Real LLM summary of the earlier conversation.")
+        #expect(summaryMessage.role == .user)
+        #expect(summaryMessage
+            .contentText == "[Earlier conversation summary]\nReal LLM summary of the earlier conversation.")
         #expect(result.dropFirst().count == 4)
     }
 
@@ -277,7 +286,7 @@ struct AgentCompactionIntegrationTests {
         for try await _ in agent.run(input: String(repeating: "q", count: 200)) {}
 
         let final = await agent.messages
-        #expect(final.contains { $0.contentText == "LLM summary of history" })
+        #expect(final.contains { $0.contentText.contains("LLM summary of history") })
         #expect(final.contains { $0.contentText.contains("final answer") })
         #expect(final.count < historyCount + 2)
     }

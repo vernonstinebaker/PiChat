@@ -86,7 +86,7 @@ public struct AgentConfig: Sendable {
         compactionEnabled: Bool = false,
         compactionTokenThreshold: Int = 32000,
         contextWindow: Int? = nil,
-        compactionTriggerFraction: Double = 0.8,
+        compactionTriggerFraction: Double = 0.85,
         streamingBatchInterval: Duration = .milliseconds(16),
         streamRetryPolicy: RetryPolicy? = .standard,
         loopWarnThreshold: Int = 2,
@@ -121,7 +121,8 @@ public struct AgentConfig: Sendable {
         temperature: Double?,
         maxTokens: Int?,
         contextWindow: Int?,
-        compactionEnabled: Bool
+        compactionEnabled: Bool,
+        compactionTriggerFraction: Double = 0.85
     ) -> AgentConfig {
         var copy = self
         copy.systemPrompt = systemPrompt
@@ -129,6 +130,7 @@ public struct AgentConfig: Sendable {
         copy.maxTokens = maxTokens
         copy.contextWindow = contextWindow
         copy.compactionEnabled = compactionEnabled
+        copy.compactionTriggerFraction = compactionTriggerFraction
         return copy
     }
 }

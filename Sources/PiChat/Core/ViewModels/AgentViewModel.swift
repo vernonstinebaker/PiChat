@@ -14,7 +14,7 @@ public final class AgentViewModel {
     public var temperature: Double
     public var maxTokens: Int
     public var systemPrompt: String
-    public var compactionEnabled: Bool = true
+    public var compactionEnabled = AppSettings.contextCompactionEnabled
     public var projectPath: String?
     public var providerProfileID: String
     public var modelID: String {
@@ -90,6 +90,10 @@ public final class AgentViewModel {
     public func send(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        if trimmed.lowercased() == "/compress" {
+            compressNow()
+            return
+        }
         if isStreaming, !abortSignal.isAborted {
             return
         }
@@ -122,7 +126,8 @@ public final class AgentViewModel {
                 temperature: temperature,
                 maxTokens: maxTokens,
                 contextWindow: contextWindow,
-                compactionEnabled: compactionEnabled
+                compactionEnabled: compactionEnabled,
+                compactionTriggerFraction: AppSettings.contextCompactionThreshold
             )
             await agent.applyConfig(currentConfig)
             do {
@@ -150,6 +155,32 @@ public final class AgentViewModel {
         abortSignal.abort()
         streamTask?.cancel()
         streamingMessageID = nil
+    }
+
+    /// Handles the user-initiated `/compress` command: forces compaction of
+    /// the agent history and appends a UI-only status note.
+    private func compressNow() {
+        guard !isStreaming else { return }
+        isStreaming = true
+        lastError = nil
+        currentToolName = nil
+        let runID = UUID()
+        currentRunID = runID
+        let previousRun = streamTask
+        streamTask = Task { [weak self] in
+            guard let self else { return }
+            await previousRun?.value
+            await lifecycleTask?.value
+            await agent.waitUntilIdle()
+            let beforeCount = await agent.messages.count
+            let didCompact = await agent.compactNow()
+            guard currentRunID == runID else { return }
+            isStreaming = false
+            let note = didCompact
+                ? "Compacted \(beforeCount) messages into a summary; recent context preserved."
+                : "Nothing to compact — not enough conversation history yet."
+            messages.append(Message(role: .assistant, content: [.text(TextContent(text: note))]))
+        }
     }
 
     public func clear() {

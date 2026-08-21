@@ -44,14 +44,16 @@ struct SessionCompactorTests {
         #expect(lastMessage.contentText == "Message 99", "Last message should be the most recent")
     }
 
-    @Test func `summary uses system role`() throws {
+    @Test func `summary uses user role with marker`() throws {
+        // Phase 28: .user role — a .system summary would shadow the persona prompt
+        // injected by prepareRequestMessages().
         let messages = makeMessages(count: 100)
         let compactor = SessionCompactor(preserveRecentCount: 6, maxMessages: 50)
         let result = compactor.compactIfNeeded(messages)
         #expect(result != nil)
         let summaryMessage = try result![#require(result?.count) - 7]
-        #expect(summaryMessage.role == MessageRole.system, "Summary message should have system role")
-        #expect(summaryMessage.contentText.contains("summary"), "Summary should contain 'summary'")
+        #expect(summaryMessage.role == MessageRole.user, "Summary message must use user role")
+        #expect(summaryMessage.contentText.contains("[Earlier conversation summary]"))
     }
 
     @Test func `compacts by token threshold when max messages nil`() {
@@ -113,5 +115,127 @@ struct TokenEstimatorTests {
                 "under-counting regression for sample of \(sample.utf8.count) bytes"
             )
         }
+    }
+}
+
+// MARK: - Phase 28: reserve-aware trigger + pair-safe boundary
+
+struct SessionCompactorPhase28Tests {
+    private func bulky(_ n: Int) -> [Message] {
+        (0 ..< n).map { i in
+            Message(role: i % 2 == 0 ? .user : .assistant, content: [
+                .text(TextContent(text: String(repeating: "x", count: 400)))
+            ])
+        }
+    }
+
+    @Test func `reserve counts toward trigger`() {
+        // 10 messages x ~167 tokens (400 chars / 3.6 rounded up) ≈ 1670 tokens.
+        // Window 2000 at 0.85 → threshold 1700. Without reserve 1670 < 1700: no
+        // compaction. With an 8192 reserve it must compact.
+        let messages = bulky(10)
+        let noReserve = SessionCompactor(contextWindow: 2000, triggerFraction: 0.85, preserveRecentCount: 4)
+        #expect(noReserve.compactIfNeeded(messages) == nil, "Under threshold without reserve")
+
+        let withReserve = SessionCompactor(
+            contextWindow: 2000, triggerFraction: 0.85, preserveRecentCount: 4, reserveTokens: 8192
+        )
+        #expect(withReserve.compactIfNeeded(messages) != nil, "Reserve must push over threshold")
+    }
+
+    @Test func `boundary never splits call from results`() throws {
+        var messages = bulky(10)
+        // Simulate a mid-run exchange tail: assistant tool_call + 2 tool results.
+        messages.append(Message(id: UUID(), role: .assistant, content: [
+            .toolCall(ToolCallBlock(id: "c1", name: "read", arguments: [:]))
+        ]))
+        messages.append(Message(
+            role: .tool,
+            content: [.text(TextContent(text: "r1"))],
+            toolCallID: "c1",
+            toolName: "read"
+        ))
+        messages.append(Message(
+            role: .tool,
+            content: [.text(TextContent(text: "r2"))],
+            toolCallID: "c1",
+            toolName: "read"
+        ))
+
+        let compactor = SessionCompactor(
+            contextWindow: 1000, triggerFraction: 0.85, preserveRecentCount: 3, reserveTokens: 0
+        )
+        let compacted = compactor.compactIfNeeded(messages)
+        let result = try #require(compacted)
+        // The preserved tail must contain the assistant tool_call together with
+        // both results (preserveRecentCount 3 = exactly the exchange).
+        let tail = result.suffix(3)
+        #expect(tail.first?.role == .assistant)
+        #expect(tail.first?.content.contains {
+            if case .toolCall = $0 {
+                true
+            } else {
+                false
+            }
+        } == true)
+        #expect(result.filter { $0.role == .tool }.count == 2)
+    }
+
+    @Test func `boundary inside result run pulls the call along`() throws {
+        var messages = bulky(10)
+        messages.append(Message(id: UUID(), role: .assistant, content: [
+            .toolCall(ToolCallBlock(id: "c1", name: "read", arguments: [:]))
+        ]))
+        messages.append(Message(
+            role: .tool,
+            content: [.text(TextContent(text: "r1"))],
+            toolCallID: "c1",
+            toolName: "read"
+        ))
+        messages.append(Message(
+            role: .tool,
+            content: [.text(TextContent(text: "r2"))],
+            toolCallID: "c1",
+            toolName: "read"
+        ))
+
+        // preserveRecentCount 2 would split between r1 and r2 — the boundary must
+        // move back to keep the whole exchange.
+        let compactor = SessionCompactor(
+            contextWindow: 1000, triggerFraction: 0.85, preserveRecentCount: 2, reserveTokens: 0
+        )
+        let compacted = compactor.compactIfNeeded(messages)
+        let result = try #require(compacted)
+        let tail = result.suffix(3)
+        #expect(tail.first?.role == .assistant, "Call must be pulled into the preserved tail")
+        #expect(result.filter { $0.role == .tool }.count == 2)
+    }
+
+    @Test func `clean boundary unchanged`() throws {
+        let messages = bulky(10)
+        let compactor = SessionCompactor(
+            contextWindow: 1000, triggerFraction: 0.85, preserveRecentCount: 4, reserveTokens: 0
+        )
+        let result = try #require(compactor.compactIfNeeded(messages))
+        #expect(result.filter { $0.role == .tool }.isEmpty)
+        #expect(result.count == 5) // summary + 4 preserved
+    }
+
+    @Test func `compactAlways ignores threshold`() async throws {
+        let messages = bulky(3)
+        let compactor = SessionCompactor(
+            contextWindow: 1_000_000, triggerFraction: 0.85, preserveRecentCount: 2
+        )
+        let result = try #require(await compactor.compactAlways(messages, summarize: { _ in "Forced summary." }))
+        #expect(result.count == 3) // summary + 2 preserved
+        #expect(result.first?.role == .user)
+        #expect(result.first?.contentText.contains("Forced summary.") == true)
+    }
+
+    @Test func `compactAlways returns nil when nothing to compact`() async {
+        let messages = bulky(1)
+        let compactor = SessionCompactor(preserveRecentCount: 6)
+        let result = await compactor.compactAlways(messages, summarize: { _ in "unused" })
+        #expect(result == nil)
     }
 }

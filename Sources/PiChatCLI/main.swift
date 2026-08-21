@@ -29,6 +29,15 @@ Task { @MainActor in
     while let line = readLine(strippingNewline: true) {
         guard !line.isEmpty else { continue }
 
+        if line.lowercased() == "/compress" {
+            if await agent.compactNow() {
+                print("[history compacted]")
+            } else {
+                print("[nothing to compact]")
+            }
+            continue
+        }
+
         do {
             for try await event in agent.run(input: line) {
                 switch event {

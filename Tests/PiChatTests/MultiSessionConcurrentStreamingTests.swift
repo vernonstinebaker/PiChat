@@ -237,7 +237,11 @@ struct MultiSessionConcurrentStreamingTests {
         #expect(assistantMessages.count >= 1, "Partial assistant message should be preserved")
         let combined = assistantMessages.map { msg in
             msg.content.compactMap { block -> String? in
-                if case let .text(text) = block { return text.text } else { return nil }
+                if case let .text(text) = block {
+                    return text.text
+                } else {
+                    return nil
+                }
             }.joined()
         }.joined()
         #expect(combined.contains("partial-1"), "Partial text should be preserved")

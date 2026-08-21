@@ -48,7 +48,7 @@ public final class OpenAIProvider: Provider {
 
     private let session: URLSession
     let timeoutInterval: TimeInterval
-    let resourceTimeout: TimeInterval
+    let resourceTimeout: TimeInterval // periphery:ignore - asserted by LiveTimeoutTests
     private let retryPolicy: RetryPolicy
     private let decoder = JSONDecoder()
 

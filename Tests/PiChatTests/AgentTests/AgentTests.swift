@@ -31,11 +31,15 @@ struct AgentTests {
             events.append(event)
         }
         let startCount = events.count(where: { event in
-            if case .agentStart = event { return true }
+            if case .agentStart = event {
+                return true
+            }
             return false
         })
         let endCount = events.count(where: { event in
-            if case .agentEnd = event { return true }
+            if case .agentEnd = event {
+                return true
+            }
             return false
         })
         #expect(startCount == 1)
@@ -51,7 +55,9 @@ struct AgentTests {
             events.append(event)
         }
         let messageEnds = events.filter { event in
-            if case .messageEnd = event { return true }
+            if case .messageEnd = event {
+                return true
+            }
             return false
         }
         #expect(!messageEnds.isEmpty)
@@ -117,13 +123,17 @@ struct AgentTests {
         let events = try await task.value
         let successResults = events.compactMap { event -> String? in
             if case let .toolExecutionEnd(_, _, result) = event {
-                if case let .success(text) = result { return text }
+                if case let .success(text) = result {
+                    return text
+                }
             }
             return nil
         }
         let failureResults = events.compactMap { event -> String? in
             if case let .toolExecutionEnd(_, _, result) = event {
-                if case let .failure(error) = result { return error.localizedDescription }
+                if case let .failure(error) = result {
+                    return error.localizedDescription
+                }
             }
             return nil
         }
@@ -175,7 +185,9 @@ struct AgentTests {
         let events = try await task.value
         let failureResults = events.compactMap { event -> String? in
             if case let .toolExecutionEnd(_, _, result) = event {
-                if case let .failure(error) = result { return error.localizedDescription }
+                if case let .failure(error) = result {
+                    return error.localizedDescription
+                }
             }
             return nil
         }
@@ -359,10 +371,10 @@ struct AgentTests {
         // Should have compacted the early messages into a summary,
         // keeping the most recent ones intact.
         #expect(finalMessages.count < seed.count + 2, "Messages should be compacted")
-        let summaryCount = finalMessages.count(where: { $0.role == .system })
+        let summaryCount = finalMessages.count(where: { $0.contentText.hasPrefix("[Earlier conversation summary]") })
         #expect(summaryCount == 1, "Should contain exactly one summary message")
         // The summary text now comes from the provider (NoOpProvider answers "Done.")
-        #expect(finalMessages.contains { $0.contentText == "Done." }, "Summary is provider-generated")
+        #expect(finalMessages.contains { $0.contentText.contains("Done.") }, "Summary is provider-generated")
     }
 
     @Test func `agent run with messages`() async throws {
@@ -410,7 +422,9 @@ struct AgentTests {
             }
         } catch {
             #expect(events.contains(where: { event in
-                if case .agentStart = event { return true }
+                if case .agentStart = event {
+                    return true
+                }
                 return false
             }))
         }
@@ -448,11 +462,15 @@ struct AgentTests {
         }
 
         let thinking = finalAssistant?.content.compactMap { block -> String? in
-            if case let .thinking(content) = block { return content.thinking }
+            if case let .thinking(content) = block {
+                return content.thinking
+            }
             return nil
         }.joined(separator: "")
         let response = finalAssistant?.content.compactMap { block -> String? in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         }.joined(separator: "")
 
@@ -591,13 +609,17 @@ struct AgentTests {
 
         // run1 should complete successfully
         #expect(events1.contains(where: {
-            if case .agentStart = $0 { return true }
+            if case .agentStart = $0 {
+                return true
+            }
             return false
         }))
 
         // run2 should fail with Agent is already running
         #expect(events2.contains(where: {
-            if case let .error(err) = $0, err == "Agent is already running" { return true }
+            if case let .error(err) = $0, err == "Agent is already running" {
+                return true
+            }
             return false
         }))
     }
@@ -746,7 +768,9 @@ struct AgentTests {
         for try await event in agent.run(input: "Please inspect the folder") {
             if case let .messageEnd(message) = event, message.role == .assistant {
                 let hasToolCall = message.content.contains { block in
-                    if case .toolCall = block { return true }
+                    if case .toolCall = block {
+                        return true
+                    }
                     return false
                 }
                 if hasToolCall {
@@ -761,11 +785,15 @@ struct AgentTests {
         #expect(executedArgument.contains("ls -la"))
 
         let textBlocks = toolCallAssistant?.content.compactMap { block -> String? in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         } ?? []
         let toolCallBlocks = toolCallAssistant?.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(content) = block { return content }
+            if case let .toolCall(content) = block {
+                return content
+            }
             return nil
         } ?? []
 
@@ -839,15 +867,21 @@ struct AgentTests {
 
         let toolTurnAssistant = assistantMessages[1]
         let toolTurnThinking = toolTurnAssistant.content.compactMap { block -> String? in
-            if case let .thinking(content) = block { return content.thinking }
+            if case let .thinking(content) = block {
+                return content.thinking
+            }
             return nil
         }.joined(separator: "")
         let toolTurnText = toolTurnAssistant.content.compactMap { block -> String? in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         }.joined(separator: "")
         let toolCalls = toolTurnAssistant.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(call) = block { return call }
+            if case let .toolCall(call) = block {
+                return call
+            }
             return nil
         }
 
@@ -883,11 +917,15 @@ struct AgentTests {
         #expect(assistantMessages[0].contentText == "I'll inspect the file first.")
 
         let toolTurnText = assistantMessages[1].content.compactMap { block -> String? in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         }.joined(separator: "")
         let toolCalls = assistantMessages[1].content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(call) = block { return call }
+            if case let .toolCall(call) = block {
+                return call
+            }
             return nil
         }
         #expect(toolTurnText.isEmpty)
@@ -966,11 +1004,15 @@ struct AgentTests {
         }
 
         let thinking = finalAssistant?.content.compactMap { block -> String? in
-            if case let .thinking(content) = block { return content.thinking }
+            if case let .thinking(content) = block {
+                return content.thinking
+            }
             return nil
         }.joined(separator: "")
         let response = finalAssistant?.content.compactMap { block -> String? in
-            if case let .text(content) = block { return content.text }
+            if case let .text(content) = block {
+                return content.text
+            }
             return nil
         }.joined(separator: "") ?? ""
 

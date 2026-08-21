@@ -14,6 +14,49 @@ func isSameModelIdentity(_ served: String, requested: String) -> Bool {
 }
 
 extension Agent {
+    /// Per-turn compaction check. Runs between turns (never mid-stream):
+    /// when the estimated prompt plus the maxTokens reserve crosses
+    /// `triggerFraction × contextWindow`, the oldest messages are folded into
+    /// a summary so the next request fits instead of 400ing.
+    func compactContextIfNeeded() async {
+        guard config.compactionEnabled else { return }
+        await performCompaction(force: false)
+    }
+
+    /// User-initiated compaction (`/compress`): folds older messages into a
+    /// summary regardless of the threshold and regardless of the
+    /// auto-compaction setting. Returns false when there was nothing to
+    /// compact.
+    @discardableResult
+    public func compactNow() async -> Bool {
+        await performCompaction(force: true)
+    }
+
+    @discardableResult
+    private func performCompaction(force: Bool) async -> Bool {
+        let compactor = SessionCompactor(
+            contextWindow: config.contextWindow,
+            triggerFraction: config.compactionTriggerFraction,
+            fallbackThreshold: config.compactionTokenThreshold,
+            reserveTokens: config.maxTokens ?? 0
+        )
+        let summarizer = SessionSummarizer(provider: provider)
+        let compacted: [Message]? = if force {
+            await compactor.compactAlways(messages, summarize: { slice in
+                await summarizer.summarize(slice)
+            })
+        } else {
+            await compactor.compactIfNeeded(messages, summarize: { slice in
+                await summarizer.summarize(slice)
+            })
+        }
+        guard let compacted else { return false }
+        // swiftformat:disable:next redundantSelf
+        agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
+        messages = compacted
+        return true
+    }
+
     /// Applies graduated loop detection to a turn's tool calls: warn-level
     /// repeats inject a one-shot steering message; veto-level repeats are
     /// refused with an explanatory tool result; a tripped breaker closes the
