@@ -77,6 +77,7 @@ extension MCPClient {
         stdioError = nil
         stdioErrorCapture = nil
         stdioOutputBuffer.reset()
+        pendingStdioResponses.removeAll()
         cachedStdioErrorText = ""
         didDrainStdioError = false
         isInitialized = false
@@ -151,7 +152,7 @@ extension MCPClient {
             "params": params
         ])
         try writeStdioMessage(body)
-        return try await readStdioLine()
+        return try await readStdioResponse(expectedID: id)
     }
 
     func sendStdioNotification(method: String) throws {
@@ -170,26 +171,32 @@ extension MCPClient {
         }
     }
 
-    func readStdioLine() async throws -> JSONValue {
+    /// Awaits the response with `expectedID`, parking any other responses
+    /// that arrive first so their own callers can claim them. Concurrent
+    /// calls against one server interleave on the shared stdio pipe, so
+    /// replies must be routed by request id, not arrival order.
+    func readStdioResponse(expectedID: Int) async throws -> JSONValue {
         guard stdioOutput != nil else {
             throw MCPClientError.invalidResponse
         }
 
         while true {
-            if let payload = stdioOutputBuffer.extractFrame() {
-                if payload.isEmpty {
-                    continue
-                }
-                guard let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: payload) else {
-                    continue
-                }
-                if decoded.id == nil {
-                    continue
-                }
-                if let error = decoded.error {
+            if let stored = pendingStdioResponses.removeValue(forKey: expectedID) {
+                if let error = stored.error {
                     throw MCPClientError.rpcError(error.code, error.message)
                 }
-                return decoded.result ?? .null
+                return stored.result ?? .null
+            }
+
+            if let payload = stdioOutputBuffer.extractFrame() {
+                if
+                    !payload.isEmpty,
+                    let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: payload),
+                    let id = decoded.id
+                {
+                    pendingStdioResponses[id] = decoded
+                }
+                continue
             }
 
             if stdioOutputBuffer.isAtEOF {

@@ -54,6 +54,10 @@ public actor MCPClient {
     var stdioError: Pipe?
     var stdioErrorCapture: StdioPipeCapture?
     var stdioOutputBuffer = StdioOutputBuffer()
+    /// Responses decoded off the wire but not yet claimed by their request.
+    /// Concurrent calls against one server interleave on the shared stdio
+    /// pipe, so replies must be routed by request id, not arrival order.
+    var pendingStdioResponses: [Int: JSONRPCResponse] = [:]
     var cachedStdioErrorText = ""
     var didDrainStdioError = false
     var maxReconnectAttempts = 3
@@ -175,9 +179,9 @@ public actor MCPClient {
     }
 
     private func rpc(method: String, params: JSONValue) async throws -> JSONValue {
-        let id = nextID()
         switch transport {
         case let .http(url, headers):
+            let id = nextID()
             return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
         case let .stdio(command, arguments, environment):
             var lastError: Error?
@@ -191,6 +195,10 @@ public actor MCPClient {
                         try await initializeProcess()
                     }
                 }
+                // Assign the id after any restart: restartStdioProcess resets
+                // the counter, and reusing a live id on one process would
+                // cross-wire strictly routed responses.
+                let id = nextID()
                 do {
                     return try await sendStdioRPC(method: method, params: params, id: id)
                 } catch {
