@@ -40,7 +40,6 @@ struct ModelPickerView: View {
     @State private var searchText: String = ""
     @State private var showLocal = true
     @State private var collapsedProviders: Set<String> = []
-    @State private var modelToProvider: [String: String] = [:]
     @Environment(\.dismiss) private var dismiss
 
     private struct ProviderModelGroup: Identifiable {
@@ -231,8 +230,14 @@ struct ModelPickerView: View {
     private func modelRow(_ model: String, isLocal: Bool) -> some View {
         Button {
             modelName = model
-            if let providerID = modelToProvider[model], providerID != currentProviderID {
-                onProviderSwitch?(providerID)
+            let resolvedID = ModelProviderResolver.resolve(
+                modelID: model,
+                profiles: providerProfiles,
+                catalogs: cachedCatalogs,
+                currentProviderID: currentProviderID
+            )
+            if let resolvedID, resolvedID != currentProviderID {
+                onProviderSwitch?(resolvedID)
             }
             dismiss()
         } label: {
@@ -259,6 +264,15 @@ struct ModelPickerView: View {
 
                 Spacer()
 
+                if let ownerName = ownerProfileName(for: model), ownerName != currentProviderName {
+                    Text(ownerName)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(.quaternary, in: .capsule)
+                        .lineLimit(1)
+                }
                 if modelPreferences.isFavorite(model) {
                     Image(systemName: "star.fill")
                         .font(.caption)
@@ -284,6 +298,20 @@ struct ModelPickerView: View {
             }
             .tint(.yellow)
         }
+    }
+
+    private var currentProviderName: String? {
+        providerProfiles.first(where: { $0.id == currentProviderID })?.name
+    }
+
+    private func ownerProfileName(for model: String) -> String? {
+        guard
+            let ownerID = ModelProviderResolver.owner(
+                of: model,
+                profiles: providerProfiles,
+                catalogs: cachedCatalogs
+            ) else { return nil }
+        return providerProfiles.first(where: { $0.id == ownerID })?.name
     }
 
     // MARK: - Helpers
@@ -336,7 +364,6 @@ struct ModelPickerView: View {
 
         var allLocal: [String] = []
         var groups: [ProviderModelGroup] = []
-        var mapping: [String: String] = [:]
         var lastError: Error?
 
         for profile in providerProfiles {
@@ -357,9 +384,6 @@ struct ModelPickerView: View {
                             }
                     ))
                 }
-                for model in catalog.local + catalog.remote {
-                    mapping[model] = profile.id
-                }
             } catch {
                 lastError = error
             }
@@ -367,7 +391,6 @@ struct ModelPickerView: View {
 
         localModels = modelPreferences.orderedLocalModels(allLocal)
         remoteGroups = groups
-        modelToProvider = mapping
 
         let allRemote = groups.flatMap(\.models)
         autoSelectModel(local: localModels, remote: allRemote)
@@ -384,7 +407,6 @@ struct ModelPickerView: View {
     private func populateFromCache() {
         var allLocal: [String] = []
         var groups: [ProviderModelGroup] = []
-        var mapping: [String: String] = [:]
 
         for profile in providerProfiles {
             guard let catalog = cachedCatalogs[profile.id] else { continue }
@@ -397,14 +419,10 @@ struct ModelPickerView: View {
                         .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
                 ))
             }
-            for model in catalog.local + catalog.remote {
-                mapping[model] = profile.id
-            }
         }
 
         localModels = modelPreferences.orderedLocalModels(allLocal)
         remoteGroups = groups
-        modelToProvider = mapping
 
         let allRemote = groups.flatMap(\.models)
         autoSelectModel(local: localModels, remote: allRemote)

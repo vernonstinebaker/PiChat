@@ -186,6 +186,25 @@ private final class ScriptedRetryURLProtocol: URLProtocol, @unchecked Sendable {
         #expect(receivedText == "recovered")
     }
 
+    @Test func `terminal connection failure names the endpoint`() async throws {
+        ScriptedRetryURLProtocol.reset([
+            .urlError(.cannotConnectToHost)
+        ])
+        let provider = try makeProvider()
+
+        var thrown: Error?
+        do {
+            for try await _ in provider.stream(
+                model: "test-model", messages: [], tools: [], options: StreamOptions()
+            ) {}
+        } catch {
+            thrown = error
+        }
+
+        let message = thrown?.localizedDescription ?? ""
+        #expect(message.contains("retry.local"), "endpoint must appear in connection error, got: \(message)")
+    }
+
     @Test func `mid-stream failure is not retried at provider level`() async throws {
         let partialSSE = "data: {\"id\":\"1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"partial\"},\"finish_reason\":null}]}\n\n"
         ScriptedRetryURLProtocol.reset([

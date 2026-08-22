@@ -24,7 +24,12 @@ final class TestAppState {
         sessionDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("pichat-test-\(UUID().uuidString)")
         defaults = UserDefaults(suiteName: suiteName)!
-        state = AppState(credentialStore: credentialStore, defaults: defaults, sessionDirectory: sessionDir)
+        state = AppState(
+            credentialStore: credentialStore,
+            defaults: defaults,
+            sessionDirectory: sessionDir,
+            autoRefreshMCP: false
+        )
     }
 
     func trackSession(_ session: AgentSession) {

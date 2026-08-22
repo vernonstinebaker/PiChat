@@ -267,7 +267,9 @@ public final class OpenAIProvider: Provider {
             do {
                 let (bytes, response) = try await session.bytes(for: request)
                 guard let http = response as? HTTPURLResponse else {
-                    throw ProviderError.noConnection
+                    throw ProviderError.noConnection(
+                        endpoint: request.url?.absoluteString ?? "server"
+                    )
                 }
                 guard (200 ... 299).contains(http.statusCode) else {
                     throw await ProviderError.httpError(
@@ -281,7 +283,7 @@ public final class OpenAIProvider: Provider {
                 return (bytes, http)
             } catch {
                 guard attempt < retryPolicy.maxAttempts, RetryClassifier.isRetryable(error) else {
-                    throw error
+                    throw Self.terminalConnectionError(error, url: request.url)
                 }
                 let retryAfter: TimeInterval? = if
                     let providerError = error as? ProviderError,
@@ -304,6 +306,20 @@ public final class OpenAIProvider: Provider {
             body += line
         }
         return body
+    }
+
+    /// Wraps terminal connection-establishment failures so the endpoint is
+    /// always named; non-connection errors pass through untouched.
+    private static func terminalConnectionError(_ error: Error, url: URL?) -> Error {
+        guard let url else { return error }
+        guard let urlError = error as? URLError else { return error }
+        switch urlError.code {
+        case .cannotConnectToHost, .timedOut, .networkConnectionLost, .cannotFindHost,
+             .dnsLookupFailed, .notConnectedToInternet:
+            return ProviderError.noConnection(endpoint: url.absoluteString)
+        default:
+            return error
+        }
     }
 
     private func buildRequest(

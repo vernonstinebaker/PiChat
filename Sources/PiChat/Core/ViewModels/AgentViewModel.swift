@@ -173,6 +173,10 @@ public final class AgentViewModel {
         streamingMessageID = nil
     }
 
+    public func dismissError() {
+        lastError = nil
+    }
+
     /// Re-estimates the agent's request-context size. Same estimator the
     /// compactor uses, so the badge and the trigger agree.
     private func refreshContextTokensUsed() {

@@ -47,7 +47,7 @@ struct RetryClassifierTests {
     }
 
     @Test func `noConnection is retryable`() {
-        #expect(RetryClassifier.isRetryable(ProviderError.noConnection))
+        #expect(RetryClassifier.isRetryable(ProviderError.noConnection(endpoint: "http://retry.local")))
     }
 
     @Test func `invalidURL and encodingError are not retryable`() {
