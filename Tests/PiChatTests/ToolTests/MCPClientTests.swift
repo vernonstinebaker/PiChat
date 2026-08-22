@@ -169,6 +169,53 @@ struct MCPToolInfoParseTests {
         await client.terminate()
         #expect(result.map(\.name) == ["echo_tool"])
     }
+
+    /// Writes a fake MCP stdio server that answers the SECOND request first
+    /// (delaying the first), exposing response cross-wiring when calls run
+    /// concurrently against one server.
+    private func makeReorderingServer() throws -> String {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("reorder-mcp-\(UUID().uuidString).sh")
+        let script = """
+        #!/bin/sh
+        while IFS= read -r line; do
+          rid=$(printf '%s' "$line" | sed -n 's/.*"id":\\([0-9]*\\).*/\\1/p')
+          case "$line" in
+            *'"initialize"'*)
+              printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2024-11-05","capabilities":{},"serverInfo":{"name":"reorder","version":"1"}}}\\n' "$rid"
+              ;;
+            *'"tools/list"'*)
+              printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"pick","description":"picks","inputSchema":{"type":"object"}}]}}\\n' "$rid"
+              ;;
+            *'"which":"first"'*)
+              sleep 2
+              printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"answer-first"}]}}\\n' "$rid"
+              ;;
+            *'"which":"second"'*)
+              printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"answer-second"}]}}\\n' "$rid"
+              ;;
+          esac
+        done
+        """
+        try script.write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        return url.path
+    }
+
+    @Test func `concurrent calls receive their own responses`() async throws {
+        let path = try makeReorderingServer()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let client = MCPClient(command: path)
+        _ = try await client.fetchTools()
+
+        async let first = client.callTool(name: "pick", arguments: ["which": .string("first")])
+        async let second = client.callTool(name: "pick", arguments: ["which": .string("second")])
+        let (a, b) = try await (first, second)
+
+        await client.terminate()
+        #expect(a == "answer-first", "first call must get its own response, got: \(a)")
+        #expect(b == "answer-second", "second call must get its own response, got: \(b)")
+    }
 }
 
 @Suite(.serialized) struct MCPClientMockTests {
