@@ -216,6 +216,55 @@ struct MCPToolInfoParseTests {
         #expect(a == "answer-first", "first call must get its own response, got: \(a)")
         #expect(b == "answer-second", "second call must get its own response, got: \(b)")
     }
+
+    /// Agent-level regression: a provider that emits TWO tool calls in one
+    /// turn (the parallel-fanout shape DeepSeek produces) must get each
+    /// call's own result even when the server answers out of order.
+    @Test func `agent parallel tool calls keep results matched end to end`() async throws {
+        let path = try makeReorderingServer()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let client = MCPClient(command: path)
+        let infos = try await client.fetchTools()
+        let pick = try MCPClientTool(info: #require(infos.first { $0.name == "pick" }), client: client, prefix: "")
+
+        final class TwoCallProvider: Provider {
+            let name = "two-call"
+            let modelID = "two-call"
+            func stream(
+                model: String,
+                messages: [Message],
+                tools: [ToolDefinition],
+                options: StreamOptions
+            ) -> AsyncThrowingStream<StreamEvent, Error> {
+                AsyncThrowingStream { continuation in
+                    continuation.yield(.start)
+                    continuation.yield(.toolCallStart(id: "call_first", name: "pick"))
+                    continuation.yield(.toolCallDelta(delta: #"{"which":"first"}"#))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.toolCallStart(id: "call_second", name: "pick"))
+                    continuation.yield(.toolCallDelta(delta: #"{"which":"second"}"#))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
+                    continuation.finish()
+                }
+            }
+        }
+
+        let agent = Agent(
+            provider: TwoCallProvider(),
+            tools: ToolRegistry(tools: [pick]),
+            config: AgentConfig(maxToolIterations: 3)
+        )
+
+        for try await _ in agent.run(input: "pick both") {}
+
+        let finalMessages = await agent.messages
+        await client.terminate()
+        let first = finalMessages.first { $0.toolCallID == "call_first" }
+        let second = finalMessages.first { $0.toolCallID == "call_second" }
+        #expect(first?.contentText == "answer-first", "got: \(first?.contentText ?? "nil")")
+        #expect(second?.contentText == "answer-second", "got: \(second?.contentText ?? "nil")")
+    }
 }
 
 @Suite(.serialized) struct MCPClientMockTests {
