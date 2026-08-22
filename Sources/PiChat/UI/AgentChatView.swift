@@ -284,6 +284,9 @@ private extension AgentChatView {
 
     private var inputArea: some View {
         VStack(spacing: 10) {
+            if let errorMessage = viewModel?.lastError {
+                errorBanner(errorMessage)
+            }
             VStack(spacing: 10) {
                 composerStatusRow
 
@@ -340,6 +343,41 @@ private extension AgentChatView {
         }
     }
 
+    private func errorBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.yellow)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Request failed")
+                    .font(.caption.weight(.semibold))
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: 8)
+            Button {
+                viewModel?.dismissError()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("chat.errorBanner.dismiss")
+        }
+        .padding(10)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.yellow.opacity(0.12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.yellow.opacity(0.35), lineWidth: 1)
+                }
+        }
+        .accessibilityIdentifier("chat.errorBanner")
+    }
+
     private var composerStatusRow: some View {
         HStack(spacing: 10) {
             Label(
@@ -347,6 +385,13 @@ private extension AgentChatView {
                 systemImage: "cpu"
             )
             .foregroundStyle(selectedModelName.isEmpty ? .secondary : .primary)
+
+            if let endpoint = selectedEndpointHost {
+                Text(endpoint)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
 
             if let vm = viewModel, vm.contextWindow > 0 {
                 tokenUsageBadge(vm: vm)
@@ -628,6 +673,14 @@ private extension AgentChatView {
 
     var selectedProviderProfile: ProviderProfile? {
         appState.resolvedProviderProfile(for: appState.sessionService.selectedSession)
+    }
+
+    var selectedEndpointHost: String? {
+        guard
+            let profile = selectedProviderProfile,
+            let url = URL(string: profile.baseURL),
+            let host = url.host else { return nil }
+        return url.port.map { "\(host):\($0)" } ?? host
     }
 
     var selectedModelName: String {

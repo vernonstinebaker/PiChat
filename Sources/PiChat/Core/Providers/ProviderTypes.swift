@@ -55,7 +55,7 @@ public struct ToolCall: Codable, Hashable, Sendable, Equatable {
 
 public enum ProviderError: LocalizedError, Sendable {
     case invalidURL
-    case noConnection
+    case noConnection(endpoint: String)
     case httpError(statusCode: Int, message: String, retryAfter: TimeInterval? = nil)
     case encodingError(Error)
     case networkError(Error)
@@ -64,7 +64,7 @@ public enum ProviderError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case .invalidURL: "Invalid server URL"
-        case .noConnection: "Cannot connect to server"
+        case let .noConnection(endpoint): "Cannot connect to \(endpoint)"
         case let .httpError(code, msg, _): "HTTP \(code): \(msg)"
         case let .encodingError(err): "Encoding error: \(err.localizedDescription)"
         case let .networkError(err): "Network error: \(err.localizedDescription)"

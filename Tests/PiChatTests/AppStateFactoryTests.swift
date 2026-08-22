@@ -2,6 +2,31 @@ import Foundation
 @testable import PiChat
 import Testing
 
+// Own phantom-typed mock state: MCPClientMockTests resets its shared
+// MockURLProtocol at each test start, which wiped responses enqueued here
+// whenever the suites ran concurrently.
+private typealias FactoryMockURLProtocol = TestURLProtocol<AppStateFactoryTests>
+
+private func makeFactorySession() -> URLSession {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [FactoryMockURLProtocol.self]
+    return URLSession(configuration: config)
+}
+
+/// Enqueues initialize → initialized-ack → tools/list responses for one fetch.
+private func enqueueFactoryFetchTools(tools: [[String: Any]], url: URL) {
+    FactoryMockURLProtocol.reset()
+    FactoryMockURLProtocol.enqueue(
+        makeHTTP(200, url: url),
+        jsonData(["jsonrpc": "2.0", "id": 1, "result": [:] as [String: Any]])
+    )
+    FactoryMockURLProtocol.enqueue(makeHTTP(200, url: url), Data())
+    FactoryMockURLProtocol.enqueue(
+        makeHTTP(200, url: url),
+        jsonData(["jsonrpc": "2.0", "id": 2, "result": ["tools": tools]])
+    )
+}
+
 struct AppStateFactoryTests {
     @MainActor
     private func waitForCondition(
@@ -303,16 +328,16 @@ struct AppStateFactoryTests {
         let original = test.state.agentViewModel(for: session)
         #expect(original === test.state.sessionService.agentViewModels[session.id])
 
+        let serverURL = try #require(URL(string: "http://127.0.0.1:9971"))
         test.state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
+            MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: serverURL.absoluteString)
         ]
 
-        let sessionStub = mockSession()
-        try enqueueFetchTools(
+        enqueueFactoryFetchTools(
             tools: [["name": "get_weather", "description": "Get weather forecast"]],
-            url: #require(URL(string: "http://127.0.0.1:9999"))
+            url: serverURL
         )
-        await test.state.mcpService.refreshMCPTools(session: sessionStub)
+        await test.state.mcpService.refreshMCPTools(session: makeFactorySession())
 
         let rebuilt = try #require(test.state.sessionService.agentViewModels[session.id])
         #expect(rebuilt !== original)

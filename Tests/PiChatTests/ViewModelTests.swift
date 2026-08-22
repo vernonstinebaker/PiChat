@@ -337,6 +337,20 @@ struct AgentViewModelTests {
     }
 
     @MainActor
+    @Test func `dismissError clears the surfaced error`() async {
+        let provider = ErrorMockProvider()
+        let registry = ToolRegistry(tools: [])
+        let agent = Agent(provider: provider, tools: registry)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("Hi")
+        _ = await waitForCondition { vm.lastError != nil }
+        vm.dismissError()
+
+        #expect(vm.lastError == nil)
+    }
+
+    @MainActor
     @Test func `compress command compacts history and appends status note`() async {
         let provider = MockProvider(name: "test", modelID: "m")
         let registry = ToolRegistry(tools: [])

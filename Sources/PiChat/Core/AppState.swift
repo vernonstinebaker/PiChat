@@ -33,7 +33,8 @@ public final class AppState {
     public init(
         credentialStore: any ProviderCredentialStore = KeychainProviderCredentialStore(),
         defaults: UserDefaults = .standard,
-        sessionDirectory: URL? = nil
+        sessionDirectory: URL? = nil,
+        autoRefreshMCP: Bool = true
     ) {
         providerService = ProviderService(credentialStore: credentialStore)
         self.defaults = defaults
@@ -69,7 +70,7 @@ public final class AppState {
         for session in sessionService.sessions where session.selectedProviderID.isEmpty {
             session.selectedProviderID = providerService.defaultProviderIDForNewSession()
         }
-        if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
+        if autoRefreshMCP, ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] != "1" {
             Task { await mcpService.refreshMCPTools() }
             Task { await refreshModelCatalogs() }
         }
