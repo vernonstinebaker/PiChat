@@ -354,11 +354,19 @@ private extension AgentChatView {
 
             Spacer(minLength: 12)
 
-            Label(
-                viewModel?.isStreaming == true ? "Generating" : "Cmd-Return sends",
-                systemImage: viewModel?.isStreaming == true ? "ellipsis.message" : "command"
-            )
-            .foregroundStyle(.secondary)
+            if viewModel?.isStreaming == true {
+                // Long tool fan-outs otherwise look like a hang; name what's
+                // running so the turn's activity is visible in the chat.
+                let toolName = viewModel?.currentToolName
+                Label(
+                    toolName.map { "Running \($0)…" } ?? "Generating",
+                    systemImage: "wrench.and.screwdriver"
+                )
+                .foregroundStyle(.secondary)
+            } else {
+                Label("Cmd-Return sends", systemImage: "command")
+                    .foregroundStyle(.secondary)
+            }
         }
         .font(.caption)
     }
