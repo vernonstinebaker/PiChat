@@ -222,7 +222,8 @@ public final class OpenAIProvider: Provider {
                         continuation.yield(.usage(ChatUsage(
                             promptTokens: usage.promptTokens,
                             completionTokens: usage.completionTokens ?? 0,
-                            totalTokens: usage.totalTokens
+                            totalTokens: usage.totalTokens,
+                            cachedTokens: usage.cachedTokens
                         )))
                     }
 

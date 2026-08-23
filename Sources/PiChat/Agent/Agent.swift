@@ -241,7 +241,7 @@ public actor Agent {
                         case .toolCallEnd:
                             break
                         case let .usage(usage):
-                            continuation.yield(.usageUpdate(usage))
+                            continuation.yield(.usageUpdate(usage.stampingSchemaCount(toolDefs.count)))
                         case let .servedModel(served):
                             let requestedModelID = provider.modelID
                             if !isSameModelIdentity(served, requested: requestedModelID) {

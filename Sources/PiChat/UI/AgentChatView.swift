@@ -423,6 +423,7 @@ private extension AgentChatView {
         let window = vm.contextWindow
         let percent = Double(usedTokens) / Double(window)
         let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
+        let cacheHelp = cacheHelpText(for: vm.lastUsage)
         return Label(
             "\(formatTokenCount(usedTokens)) / \(formatTokenCount(window)) \(formatTokenCount(vm.sessionTokensTotal))",
             systemImage: "chart.bar.xaxis"
@@ -430,6 +431,23 @@ private extension AgentChatView {
         .foregroundStyle(color)
         .monospacedDigit()
         .accessibilityIdentifier("chat.tokenUsage")
+        .help(cacheHelp)
+        .accessibilityValue(cacheHelp)
+        .overlay {
+            Text(cacheHelp)
+                .accessibilityIdentifier("chat.cachedTokens")
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .accessibilityHidden(cacheHelp.isEmpty)
+        }
+    }
+
+    private func cacheHelpText(for usage: ChatUsage?) -> String {
+        guard let usage else { return "" }
+        let percent = usage.promptTokens == 0
+            ? 0
+            : Int((Double(usage.cachedTokens) / Double(usage.promptTokens)) * 100)
+        return "cached \(usage.cachedTokens) / prompt \(usage.promptTokens) (\(percent)%) · \(usage.toolSchemaCount) schemas"
     }
 
     private func formatTokenCount(_ count: Int) -> String {
