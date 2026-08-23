@@ -10,6 +10,9 @@
 Pi-style minimalism: prefer small, composable tools over feature bloat.
 Prioritize local MLX performance and low latency.
 Trust the model — narrow tool surface, no hand-holding validation.
+MCP catalogues are delivered on demand (keyword filter + mcp_list), never
+eagerly. External evidence: Alier et al. 2026 (arXiv:2608.08654) — scaffolding
+cost dominates MCP vs CLI; eager catalogues were 3× on-demand delivery.
 
 ## Code style
 - `.swiftlint.yml` + `.swiftformat` (same settings as `llmservercontrol`)

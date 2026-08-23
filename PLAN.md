@@ -6,7 +6,7 @@
 > - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
 >   31 (failure economics) → 32 (sub-agent hygiene) →
 >   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up)
-> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [ ] 34
+> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [x] 34
 > - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
 >   Interface* (arXiv:2608.08654), compared against two independent
 >   mappings onto this tree (session analysis + companion analysis).
@@ -753,7 +753,7 @@ project path still returns `base` unchanged.
 
 ---
 
-## Phase 34 — World-state fixture, docs, wrap-up gates `[ ]`
+## Phase 34 — World-state fixture, docs, wrap-up gates `[x]`
 
 **Goal.** One agent test that inspects the filesystem, a one-bullet
 citation in AGENTS.md, dead-code sweep, full gates recorded here.
@@ -833,6 +833,24 @@ disk.
 
 **Commit.** `phase 34: world-state fixture, paper citation, wrap-up gates`
 
+### Completion (2026-08-23)
+
+Phases 29–34 are done. Fast gates are green. Live matrix was not re-run
+(documented variance / hang from PLAN-19-28); unit suite is the blocker.
+
+| Gate | Result |
+|---|---|
+| `xcodegen generate` | created `PiChat.xcodeproj` |
+| `swiftformat --lint Sources` | clean |
+| `swiftlint --strict` | 0 violations |
+| `periphery scan` | no unused code. `WorkspaceContextBuilder` kept (`retain_public: true`; still covered by `WorkspaceContextTests`) |
+| `swift test --filter PiChatTests` | **649 tests / 103 suites** passed |
+| `xcodebuild test` `-only-testing:PiChatUnitTests` | **TEST SUCCEEDED** (649 / 103, 21.2 s) → `/tmp/PiChat.xcresult` |
+| App launch | Debug `PiChat.app` stayed up 8 s (`pgrep` saw the process), then quit |
+
+**Not deleted:** `WorkspaceContextBuilder` — public API, periphery
+`retain_public` does not flag it; unit tests still cover the builder.
+
 ---
 
 ## Future plans (do not start unless this plan is complete)
@@ -856,4 +874,4 @@ disk.
 - [x] 31 Run outcome and loop events
 - [x] 32 Sub-agent inherits thin tools and loop policy
 - [x] 33 System prompt is path-only
-- [ ] 34 World-state fixture, paper citation, wrap-up gates
+- [x] 34 World-state fixture, paper citation, wrap-up gates
