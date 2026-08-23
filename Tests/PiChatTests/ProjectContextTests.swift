@@ -14,8 +14,21 @@ struct ProjectContextTests {
         let prompt = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: tmpDir.path)
 
         #expect(prompt.contains("Project folder:"))
-        #expect(prompt.contains("README.md"))
-        #expect(prompt.contains("This is the README"))
+        #expect(!prompt.contains("This is the README"))
+    }
+
+    @Test func `build system prompt is stable after mutating project files`() throws {
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let readmeURL = tmpDir.appendingPathComponent("README.md")
+        try "first".write(to: readmeURL, atomically: true, encoding: .utf8)
+        let before = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: tmpDir.path)
+        try "second body that must not appear".write(to: readmeURL, atomically: true, encoding: .utf8)
+        let after = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: tmpDir.path)
+        #expect(before == after)
+        #expect(!after.contains("second body that must not appear"))
     }
 
     @Test func `build system prompt omits context for missing directory`() {

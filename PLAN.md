@@ -6,7 +6,7 @@
 > - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
 >   31 (failure economics) → 32 (sub-agent hygiene) →
 >   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up)
-> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [ ] 33 [ ] 34
+> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [ ] 34
 > - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
 >   Interface* (arXiv:2608.08654), compared against two independent
 >   mappings onto this tree (session analysis + companion analysis).
@@ -701,7 +701,7 @@ narrow sub-agent, not a hidden MCP dump.
 
 ---
 
-## Phase 33 — Thin, stable system prompt `[ ]`
+## Phase 33 — Thin, stable system prompt `[x]`
 
 **Goal.** `ProjectContext.buildSystemPrompt` injects the project path
 and the relative-path instruction, not file bodies.
@@ -855,5 +855,5 @@ disk.
 - [x] 30 Deferred MCP catalog and stable tool prefix
 - [x] 31 Run outcome and loop events
 - [x] 32 Sub-agent inherits thin tools and loop policy
-- [ ] 33 System prompt is path-only
+- [x] 33 System prompt is path-only
 - [ ] 34 World-state fixture, paper citation, wrap-up gates
