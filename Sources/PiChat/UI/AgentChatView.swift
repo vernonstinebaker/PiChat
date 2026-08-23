@@ -153,6 +153,9 @@ private extension AgentChatView {
                 refreshFrozenRuns()
                 withAnimation { proxy.scrollTo("streaming", anchor: .bottom) }
             }
+            .onChange(of: viewModel?.recentLoopObservations.count ?? 0) { _, _ in
+                refreshFrozenRuns()
+            }
             .onChange(of: viewModel?.isStreaming ?? false) { _, isStreaming in
                 refreshFrozenRuns()
                 if isStreaming {
@@ -577,7 +580,8 @@ private extension AgentChatView {
         frozenRuns = ChatTranscriptLayout.frozenTimelineRuns(
             messages: vm.messages,
             isStreaming: vm.isStreaming,
-            streamingID: vm.streamingMessageID
+            streamingID: vm.streamingMessageID,
+            loopObservations: vm.recentLoopObservations
         )
     }
 

@@ -18,4 +18,28 @@ public enum AgentEvent: Sendable {
     /// transcript — and whatever gets persisted from it — matches what the
     /// model actually sees.
     case messagesReplaced([Message])
+    case loopObservation(ToolLoopObservation)
+    case runEnd(RunOutcome)
+}
+
+public struct RunOutcome: Sendable, Equatable {
+    public enum Kind: String, Sendable {
+        case completed
+        case maxIterations
+        case loopBreaker
+        case error
+        case aborted
+    }
+
+    public let kind: Kind
+    public let promptTokens: Int
+    public let cachedTokens: Int
+    public let toolSchemaCount: Int
+
+    public init(kind: Kind, promptTokens: Int, cachedTokens: Int, toolSchemaCount: Int) {
+        self.kind = kind
+        self.promptTokens = promptTokens
+        self.cachedTokens = cachedTokens
+        self.toolSchemaCount = toolSchemaCount
+    }
 }

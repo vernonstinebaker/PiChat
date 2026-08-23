@@ -47,6 +47,9 @@ public final class AgentViewModel {
     public private(set) var sessionPromptTokens = 0
     public private(set) var sessionCachedTokens = 0
     public private(set) var lastToolSchemaCount = 0
+    public private(set) var lastRunOutcome: RunOutcome?
+    public private(set) var wastedPromptTokens = 0
+    public private(set) var recentLoopObservations: [ToolLoopObservation] = []
 
     /// Estimated tokens of the COMPLETE session transcript — the full
     /// context including everything compaction has folded away. Never
@@ -234,6 +237,9 @@ public final class AgentViewModel {
         sessionPromptTokens = 0
         sessionCachedTokens = 0
         lastToolSchemaCount = 0
+        lastRunOutcome = nil
+        wastedPromptTokens = 0
+        recentLoopObservations = []
         contextSnapshot = []
         enqueueReset(messages: [])
     }
@@ -254,6 +260,9 @@ public final class AgentViewModel {
         sessionPromptTokens = 0
         sessionCachedTokens = 0
         lastToolSchemaCount = 0
+        lastRunOutcome = nil
+        wastedPromptTokens = 0
+        recentLoopObservations = []
         enqueueReset(messages: context ?? messages)
     }
 
@@ -315,6 +324,8 @@ public final class AgentViewModel {
             // snapshot adopts the compacted form.
             contextSnapshot = replaced
             refreshContextTokensUsed()
+        case .agentStart:
+            recentLoopObservations = []
         case .turnStart:
             // Fired after the per-turn compaction check, so the badge
             // reflects auto-compaction before the next request streams.
@@ -324,6 +335,16 @@ public final class AgentViewModel {
             sessionPromptTokens += usage.promptTokens
             sessionCachedTokens += usage.cachedTokens
             lastToolSchemaCount = usage.toolSchemaCount
+        case let .loopObservation(observation):
+            recentLoopObservations.append(observation)
+        case let .runEnd(outcome):
+            lastRunOutcome = outcome
+            switch outcome.kind {
+            case .maxIterations, .loopBreaker, .error:
+                wastedPromptTokens += outcome.promptTokens
+            case .completed, .aborted:
+                break
+            }
         default:
             break
         }

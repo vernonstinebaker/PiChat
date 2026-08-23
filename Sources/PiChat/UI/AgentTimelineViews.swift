@@ -200,6 +200,11 @@ private struct TimelineEntryRow: View {
                 Spacer()
             }
             .padding(.vertical, 4)
+        case let .loop(_, level, tool, count):
+            Text("loop \(level) \(tool) ×\(count)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.vertical, 2)
         }
     }
 
