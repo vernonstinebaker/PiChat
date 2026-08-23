@@ -17,6 +17,7 @@ public extension Agent {
             return false
         }
         self.messages = messages
+        exposedMCPNames = []
         queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
         return true
     }

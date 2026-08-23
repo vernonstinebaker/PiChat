@@ -15,49 +15,48 @@ extension Agent {
         agentLog.debug("filteredToolDefinitions: \(allTools.count) total tools registered")
         guard !allTools.isEmpty else { return [] }
 
+        let builtinDefs = allTools.compactMap { tool -> ToolDefinition? in
+            tool.definition.name.contains("__") ? nil : tool.definition
+        }
+        let mcpTools = allTools.filter { $0.definition.name.contains("__") }
+        let mcpByName = Dictionary(uniqueKeysWithValues: mcpTools.map {
+            ($0.definition.name.lowercased(), $0.definition)
+        })
+
+        func emit(_ mcpDefs: [ToolDefinition]) -> [ToolDefinition] {
+            rankToolDefinitions(builtinDefs + mcpDefs)
+        }
+
         let context = ToolMatchContext(messages: requestMessages)
         guard !context.isEmpty else {
-            return allTools.compactMap { tool in
-                tool.definition.name.contains("__") ? nil : tool.definition
-            }
+            return emit([])
         }
 
-        let asksForInventory = context.latestUserText.isToolInventoryRequest
-        let definitions = allTools.map(\.definition)
-        let index = MCPToolKeywordIndex(tools: definitions)
-        let keywordMatches = index.matchingToolNames(for: context)
-
-        let result = allTools.compactMap { tool -> ToolDefinition? in
-            let definition = tool.definition
-            let name = definition.name.lowercased()
-
-            // Built-in tools stay available every turn.
-            guard definition.name.contains("__") else {
-                return definition
-            }
-
-            if asksForInventory {
-                return definition
-            }
-
-            // Keep recently-invoked MCP tools available across follow-up turns.
-            if context.recentToolNames.contains(name) {
-                return definition
-            }
-
-            if keywordMatches.contains(name) {
-                return definition
-            }
-
-            return nil
+        if context.latestUserText.isToolInventoryRequest {
+            return emit([])
         }
 
-        let mcpTools = allTools.filter { $0.definition.name.contains("__") }
-        let exposedMCPNames = result.filter { $0.name.contains("__") }.map(\.name)
+        let index = MCPToolKeywordIndex(tools: mcpTools.map(\.definition))
+        let ranked = index.rankedCandidates(for: context)
+        let exactNames = index.exactNameMentions(in: context)
+
+        var selected = exposedMCPNames
+        selected.formUnion(context.recentToolNames.filter { mcpByName[$0] != nil })
+        selected.formUnion(exactNames)
+
+        let cap = config.maxMCPSchemasPerRequest
+        if selected.count < cap {
+            let newcomers = ranked.map(\.name).filter { !selected.contains($0) }
+            selected.formUnion(newcomers.prefix(cap - selected.count))
+        }
+
+        exposedMCPNames.formUnion(selected)
+
+        let mcpDefs = selected.compactMap { mcpByName[$0] }
         agentLog.debug(
-            "filteredToolDefinitions: \(mcpTools.count) MCP tools, exposing \(exposedMCPNames.count): \(exposedMCPNames.joined(separator: ", "))"
+            "filteredToolDefinitions: \(mcpTools.count) MCP tools, exposing \(mcpDefs.count): \(mcpDefs.map(\.name).sorted().joined(separator: ", "))"
         )
-        return result
+        return emit(mcpDefs)
     }
 
     func parseXMLToolCallsFromMessages(assistantMessageID: UUID) -> [ToolCall] {
@@ -93,6 +92,34 @@ struct StreamToolCall {
 extension ToolCallBlock {
     var hasValidIdentity: Bool {
         isValidToolCallIdentity(id: id, name: name)
+    }
+}
+
+private let builtinEmissionOrder = [
+    "read",
+    "grep",
+    "write",
+    "edit",
+    "shell",
+    "mcp_list",
+    "delegate_to_agent"
+]
+
+func rankToolDefinitions(_ definitions: [ToolDefinition]) -> [ToolDefinition] {
+    definitions.sorted { lhs, rhs in
+        let lhsMCP = lhs.name.contains("__")
+        let rhsMCP = rhs.name.contains("__")
+        if lhsMCP != rhsMCP {
+            return !lhsMCP
+        }
+        if !lhsMCP {
+            let leftRank = builtinEmissionOrder.firstIndex(of: lhs.name) ?? Int.max
+            let rightRank = builtinEmissionOrder.firstIndex(of: rhs.name) ?? Int.max
+            if leftRank != rightRank {
+                return leftRank < rightRank
+            }
+        }
+        return lhs.name < rhs.name
     }
 }
 

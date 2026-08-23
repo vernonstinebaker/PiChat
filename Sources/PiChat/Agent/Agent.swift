@@ -26,6 +26,7 @@ public actor Agent {
     public let artifactCache: ToolOutputCache
     public var visionDisabledModels: Set<String>
     var isRunning = false
+    var exposedMCPNames: Set<String> = []
 
     public init(
         provider: any Provider,
