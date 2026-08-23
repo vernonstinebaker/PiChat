@@ -16,6 +16,20 @@ DEST="${PICHAT_RELEASE_DEST:-/Applications}"
 
 cd "$PROJECT_DIR"
 
+if [[ -n "$(git status --porcelain)" ]]; then
+    echo "ERROR: Working tree is dirty. Commit or stash before releasing." >&2
+    git status --short >&2
+    exit 1
+fi
+
+TAG=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null | sed 's/^v//' || echo "")
+COMMIT=$(git rev-parse --short HEAD)
+if [[ -z "$TAG" ]]; then
+    echo "ERROR: No v* git tag found. Create one first, e.g. git tag v0.2.0" >&2
+    exit 1
+fi
+echo "==> Releasing $TAG (commit $COMMIT)"
+
 echo "==> Regenerating project (xcodegen)"
 xcodegen generate
 
@@ -37,6 +51,7 @@ if [ ! -x "$APP/Contents/MacOS/$APP_NAME" ]; then
     exit 1
 fi
 codesign --verify --strict "$APP"
+"$PROJECT_DIR/Scripts/check_version.sh" "$APP"
 
 echo "==> Installing to $DEST"
 osascript -e "tell application \"$APP_NAME\" to quit" >/dev/null 2>&1 || true

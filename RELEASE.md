@@ -7,9 +7,26 @@ Scripts/release.sh
 ```
 
 That regenerates the project, builds the Release configuration, verifies the
-bundle, installs it to `/Applications`, and relaunches the app. Overrides:
-`PICHAT_RELEASE_DEST=<dir>` installs elsewhere; `PICHAT_RELEASE_DERIVED=<dir>`
-chooses the DerivedData path (default `/tmp/pichat-release-build`).
+bundle (including git tag/commit injection), installs it to `/Applications`,
+and relaunches the app. Overrides: `PICHAT_RELEASE_DEST=<dir>` installs
+elsewhere; `PICHAT_RELEASE_DERIVED=<dir>` chooses the DerivedData path
+(default `/tmp/pichat-release-build`).
+
+## Versioning
+
+Same scheme as LLMServerPlus: **marketing version is the latest `v*` git tag**,
+**build number is the short commit**. A post-build script writes those into the
+*built* app's Info.plist. The repo plist stays at placeholder `1.0` / `1`.
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+Scripts/release.sh
+```
+
+`Scripts/check_version.sh` (also invoked by `release.sh`) fails if the tree is
+dirty, no `vN.N.N` tag exists, or a built app's plist does not match tag +
+commit. Feature tags such as `multi-agent` are ignored (`--match 'v[0-9]*'`).
 
 ## What the script does, step by step
 
@@ -21,9 +38,11 @@ chooses the DerivedData path (default `/tmp/pichat-release-build`).
        -derivedDataPath /tmp/pichat-release-build build
    ```
 3. **Bundle verification** — `Info.plist` must lint clean, the executable must
-   exist, and the ad-hoc signature must verify. A partial bundle (empty
-   `Contents/MacOS`, missing `Info.plist`) means the build failed partway;
-   the script refuses to install it.
+   exist, the ad-hoc signature must verify, and `Scripts/check_version.sh`
+   must confirm the injected version matches the `v*` tag and short commit.
+   A partial bundle (empty `Contents/MacOS`, missing `Info.plist`) means the
+   build failed partway; the script refuses to install it. The tree must be
+   clean and a `v*` tag must exist or `release.sh` exits before building.
 4. **Install** — quits any running instance, replaces `/Applications/PiChat.app` (and removes the legacy `PiChatApp.app`).
 5. **Launch + health check** — the process must be alive 3 s after `open`.
 
