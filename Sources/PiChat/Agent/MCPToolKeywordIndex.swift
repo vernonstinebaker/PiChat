@@ -135,10 +135,6 @@ struct MCPToolKeywords {
             .subtracting(covered)
     }
 
-    func matches(tokens: Set<String>) -> Bool {
-        matchesStrong(tokens: tokens) || matchesWeak(tokens: tokens)
-    }
-
     func matchesStrong(tokens: Set<String>) -> Bool {
         !strongTerms.isDisjoint(with: tokens)
     }
