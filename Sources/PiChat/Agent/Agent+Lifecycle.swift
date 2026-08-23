@@ -25,6 +25,10 @@ public extension Agent {
     func applyConfig(_ config: AgentConfig) {
         self.config = config
     }
+
+    func seedExposedMCPNames(_ names: [String]) {
+        exposedMCPNames.formUnion(names.map { $0.lowercased() }.filter { $0.contains("__") })
+    }
 }
 
 extension Agent {

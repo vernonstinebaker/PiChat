@@ -156,6 +156,16 @@ public final class AppState {
                 "makeAgentViewModel for \(modelID): including \(mcpTools.count) MCP tools: \(mcpTools.map(\.definition.name).joined(separator: ", "))"
             )
 
+        let provider = makeAgentProvider(for: modelID, session: session)
+        let profileID = resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
+        let resolvedWindow = resolvedContextWindow(for: modelID, profileID: profileID)
+        let parentConfig = AgentConfig(
+            systemPrompt: session.systemPrompt.isEmpty ? defaultSystemPrompt : session.systemPrompt,
+            temperature: session.temperature,
+            maxTokens: session.maxTokens,
+            compactionEnabled: true,
+            contextWindow: resolvedWindow
+        )
         if !subAgentDefinitions.isEmpty {
             let fallbackURL = PiChatDefaults.localBaseURL
             let subAgentTool = SubAgentTool(
@@ -170,24 +180,16 @@ public final class AppState {
                     return makeAgentProvider(for: modelID, session: session)
                 },
                 allTools: ToolRegistry(tools: tools),
-                limiter: subAgentConcurrencyLimiter
+                limiter: subAgentConcurrencyLimiter,
+                parentConfig: parentConfig
             )
             tools.append(subAgentTool)
         }
 
-        let provider = makeAgentProvider(for: modelID, session: session)
-        let profileID = resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
-        let resolvedWindow = resolvedContextWindow(for: modelID, profileID: profileID)
         let agent = Agent(
             provider: provider,
             tools: ToolRegistry(tools: tools),
-            config: AgentConfig(
-                systemPrompt: session.systemPrompt.isEmpty ? defaultSystemPrompt : session.systemPrompt,
-                temperature: session.temperature,
-                maxTokens: session.maxTokens,
-                compactionEnabled: true,
-                contextWindow: resolvedWindow
-            ),
+            config: parentConfig,
             initialMessages: session.messages.map { Message(from: $0) }
         )
         let viewModel = AgentViewModel(
