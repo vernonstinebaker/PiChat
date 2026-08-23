@@ -6,7 +6,7 @@
 > - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
 >   31 (failure economics) → 32 (sub-agent hygiene) →
 >   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up)
-> - Progress: [x] 29 [x] 30 [x] 31 [ ] 32 [ ] 33 [ ] 34
+> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [ ] 33 [ ] 34
 > - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
 >   Interface* (arXiv:2608.08654), compared against two independent
 >   mappings onto this tree (session analysis + companion analysis).
@@ -638,7 +638,7 @@ timeline and `wastedPromptTokens` without changing loop policy.
 
 ---
 
-## Phase 32 — Sub-agent hygiene `[ ]`
+## Phase 32 — Sub-agent hygiene `[x]`
 
 **Goal.** A sub-agent is a thin clone of the parent: same loop/compaction
 policy, builtin tools unless the definition names more, usage rolled up.
@@ -854,6 +854,6 @@ disk.
 - [x] 29 Cached-token accounting and schema count
 - [x] 30 Deferred MCP catalog and stable tool prefix
 - [x] 31 Run outcome and loop events
-- [ ] 32 Sub-agent inherits thin tools and loop policy
+- [x] 32 Sub-agent inherits thin tools and loop policy
 - [ ] 33 System prompt is path-only
 - [ ] 34 World-state fixture, paper citation, wrap-up gates

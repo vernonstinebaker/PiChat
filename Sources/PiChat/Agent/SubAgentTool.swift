@@ -93,33 +93,77 @@ public struct SubAgentTool: Tool {
         defer { Task { await limiter.release() } }
 
         let provider = await providerFactory()
-        let filteredTools = allTools.allTools().filter { tool in
-            subDef.tools.isEmpty || subDef.tools.contains(tool.definition.name)
-        }
-        let subConfig = AgentConfig(
-            systemPrompt: subDef.systemPrompt,
-            maxToolIterations: parentConfig.maxToolIterations,
-            temperature: parentConfig.temperature,
-            maxTokens: parentConfig.maxTokens
-        )
+        let filteredTools = resolvedTools(for: subDef)
+        let subConfig = resolvedConfig(for: subDef)
         let subAgent = Agent(
             provider: provider,
             tools: ToolRegistry(tools: filteredTools),
             config: subConfig
         )
+        await subAgent.seedExposedMCPNames(subDef.tools)
 
         var response = ""
+        var promptTokens = 0
+        var cachedTokens = 0
         let taskMessage = Message(role: .user, content: [.text(TextContent(text: task))])
         for try await event in subAgent.run(messages: [taskMessage]) {
-            if case let .messageEnd(msg) = event, msg.role == .assistant {
+            switch event {
+            case let .messageEnd(msg) where msg.role == .assistant:
                 response = msg.contentText
+            case let .usageUpdate(usage):
+                promptTokens += usage.promptTokens
+                cachedTokens += usage.cachedTokens
+            default:
+                break
             }
         }
 
         if response.isEmpty {
             response = "[\(agentName) completed with no output]"
         }
+        if promptTokens > 0 || cachedTokens > 0 {
+            response += "\n[sub-agent usage prompt=\(promptTokens) cached=\(cachedTokens)]"
+        }
         return response
+    }
+
+    func resolvedTools(for subDef: SubAgentDefinition) -> [any Tool] {
+        let registered = allTools.allTools()
+        if subDef.tools.isEmpty {
+            return registered.filter { tool in
+                let name = tool.definition.name
+                return !name.contains("__") && name != "mcp_list" && name != "delegate_to_agent"
+            }
+        }
+        let allowed = Set(subDef.tools)
+        return registered.filter { allowed.contains($0.definition.name) }
+    }
+
+    func resolvedConfig(for agentName: String) -> AgentConfig? {
+        guard let subDef = definitions[agentName] else { return nil }
+        return resolvedConfig(for: subDef)
+    }
+
+    func resolvedConfig(for subDef: SubAgentDefinition) -> AgentConfig {
+        var config = AgentConfig(
+            systemPrompt: subDef.systemPrompt,
+            maxToolIterations: parentConfig.maxToolIterations,
+            temperature: parentConfig.temperature,
+            maxTokens: parentConfig.maxTokens
+        )
+        config.softHandoffThreshold = parentConfig.softHandoffThreshold
+        config.softHandoffMinCap = parentConfig.softHandoffMinCap
+        config.loopWarnThreshold = parentConfig.loopWarnThreshold
+        config.loopVetoThreshold = parentConfig.loopVetoThreshold
+        config.loopBreakerVetoStreak = parentConfig.loopBreakerVetoStreak
+        config.compactionEnabled = parentConfig.compactionEnabled
+        config.compactionTokenThreshold = parentConfig.compactionTokenThreshold
+        config.contextWindow = parentConfig.contextWindow
+        config.compactionTriggerFraction = parentConfig.compactionTriggerFraction
+        config.streamRetryPolicy = parentConfig.streamRetryPolicy
+        config.maxConcurrentTools = parentConfig.maxConcurrentTools
+        config.maxMCPSchemasPerRequest = parentConfig.maxMCPSchemasPerRequest
+        return config
     }
 }
 

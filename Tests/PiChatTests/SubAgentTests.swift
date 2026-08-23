@@ -102,6 +102,90 @@ struct SubAgentTests {
         #expect(result.contains("Code looks good!"))
     }
 
+    @Test func `empty tools list exposes builtins not MCP`() async throws {
+        let read = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in "" }
+        )
+        let mcp = CustomTool(
+            definition: ToolDefinition(name: "vk__list", description: "list"),
+            handler: { _ in "" }
+        )
+        let list = MCPListTool(tools: [mcp])
+        let provider = CapturingProvider(modelID: "mock")
+        let tool = SubAgentTool(
+            definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: [])],
+            providerFactory: { provider },
+            allTools: ToolRegistry(tools: [read, mcp, list]),
+            limiter: SubAgentConcurrencyLimiter(max: 3)
+        )
+        _ = try await tool.execute(ToolCall(
+            id: "c1",
+            name: "delegate_to_agent",
+            argumentsJSON: #"{"agentName":"worker","task":"Hello"}"#
+        ))
+        let names = await provider.capturedTools.map(\.name)
+        #expect(names.contains("read"))
+        #expect(!names.contains("vk__list"))
+        #expect(!names.contains("mcp_list"))
+    }
+
+    @Test func `named tools list is exact`() async throws {
+        let read = CustomTool(
+            definition: ToolDefinition(name: "read", description: "reads"),
+            handler: { _ in "" }
+        )
+        let mcp = CustomTool(
+            definition: ToolDefinition(name: "vk__list", description: "list"),
+            handler: { _ in "" }
+        )
+        let provider = CapturingProvider(modelID: "mock")
+        let tool = SubAgentTool(
+            definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: ["vk__list"])],
+            providerFactory: { provider },
+            allTools: ToolRegistry(tools: [read, mcp]),
+            limiter: SubAgentConcurrencyLimiter(max: 3)
+        )
+        _ = try await tool.execute(ToolCall(
+            id: "c1",
+            name: "delegate_to_agent",
+            argumentsJSON: #"{"agentName":"worker","task":"Hello"}"#
+        ))
+        let names = await provider.capturedTools.map(\.name)
+        #expect(names.contains("vk__list"))
+        #expect(!names.contains("read"))
+    }
+
+    @Test func `child inherits parent loop veto threshold`() {
+        let provider = CapturingProvider(modelID: "mock")
+        let parent = AgentConfig(loopVetoThreshold: 9)
+        let tool = SubAgentTool(
+            definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: [])],
+            providerFactory: { provider },
+            allTools: ToolRegistry(tools: []),
+            limiter: SubAgentConcurrencyLimiter(max: 3),
+            parentConfig: parent
+        )
+        #expect(tool.resolvedConfig(for: "worker")?.loopVetoThreshold == 9)
+    }
+
+    @Test func `child usage is appended to the result`() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let tool = SubAgentTool(
+            definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: [])],
+            providerFactory: { provider },
+            allTools: ToolRegistry(tools: []),
+            limiter: SubAgentConcurrencyLimiter(max: 3)
+        )
+        let result = try await tool.execute(ToolCall(
+            id: "c1",
+            name: "delegate_to_agent",
+            argumentsJSON: #"{"agentName":"worker","task":"Hello"}"#
+        ))
+        #expect(result.contains("prompt=10"))
+        #expect(result.contains("cached="))
+    }
+
     @Test func `execute with invalid arguments throws`() async {
         let tool = SubAgentTool(
             definitions: [],
