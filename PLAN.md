@@ -6,7 +6,7 @@
 > - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
 >   31 (failure economics) → 32 (sub-agent hygiene) →
 >   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up)
-> - Progress: [x] 29 [ ] 30 [ ] 31 [ ] 32 [ ] 33 [ ] 34
+> - Progress: [x] 29 [x] 30 [ ] 31 [ ] 32 [ ] 33 [ ] 34
 > - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
 >   Interface* (arXiv:2608.08654), compared against two independent
 >   mappings onto this tree (session analysis + companion analysis).
@@ -363,7 +363,7 @@ may show `cached=0`; that is success.
 
 ---
 
-## Phase 30 — MCP delivery: list-as-result, grow-only prefix, cap `[ ]`
+## Phase 30 — MCP delivery: list-as-result, grow-only prefix, cap `[x]`
 
 **Goal.** The request `tools` array is small, ordered, and grow-only for
 the life of an `Agent`. Inventory no longer dumps the catalog. A
@@ -515,6 +515,19 @@ Commit message notes which app-lifecycle paths call `Agent.reset`
 (and any path that reuses an Agent without clearing `exposedMCPNames`).
 
 **Commit.** `phase 30: deferred MCP catalog and stable tool prefix`
+
+### Phase 30 as-shipped
+
+- `mcp_list` registered in `makeAgentViewModel` when MCP tools exist; description
+  includes the self-orienting call instruction.
+- Emission order comes from `rankToolDefinitions`, not `allTools()` name-sort.
+- `Agent.exposedMCPNames` grow-only; `Agent.reset` clears it.
+- **Reset call sites:** `AgentViewModel.clear` and `restoreSession` both
+  `enqueueReset` → `agent.reset`. MCP/tool rebuilds (`rebuildAgentViewModel`,
+  `SessionService.rebuildViewModel`) construct a **new** Agent then
+  `restoreSession`, so the ratchet clears. New-chat / factory paths construct a
+  new Agent. **Same sitting:** `send()` reuses the Agent without reset — the
+  ratchet holds across user turns until clear/restore/rebuild (intended).
 
 ---
 
@@ -839,7 +852,7 @@ disk.
 ## Phase checklist (tick in the status header **and** here)
 
 - [x] 29 Cached-token accounting and schema count
-- [ ] 30 Deferred MCP catalog and stable tool prefix
+- [x] 30 Deferred MCP catalog and stable tool prefix
 - [ ] 31 Run outcome and loop events
 - [ ] 32 Sub-agent inherits thin tools and loop policy
 - [ ] 33 System prompt is path-only

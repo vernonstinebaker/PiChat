@@ -70,6 +70,10 @@ public struct AgentConfig: Sendable {
     /// Consecutive vetoes of the same signature before the run ends gracefully.
     public var loopBreakerVetoStreak: Int
 
+    /// Soft cap on MCP tool schemas included in one request. Already-exposed
+    /// names and exact mentions may exceed this; new matches fill remaining slots.
+    public var maxMCPSchemasPerRequest: Int
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -91,7 +95,8 @@ public struct AgentConfig: Sendable {
         streamRetryPolicy: RetryPolicy? = .standard,
         loopWarnThreshold: Int = 2,
         loopVetoThreshold: Int = 3,
-        loopBreakerVetoStreak: Int = 2
+        loopBreakerVetoStreak: Int = 2,
+        maxMCPSchemasPerRequest: Int = 8
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -114,6 +119,7 @@ public struct AgentConfig: Sendable {
         self.loopWarnThreshold = loopWarnThreshold
         self.loopVetoThreshold = loopVetoThreshold
         self.loopBreakerVetoStreak = loopBreakerVetoStreak
+        self.maxMCPSchemasPerRequest = max(1, maxMCPSchemasPerRequest)
     }
 
     public func overlaying(

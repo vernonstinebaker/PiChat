@@ -148,6 +148,9 @@ public final class AppState {
             EditTool(workingDirectory: workdir),
             ShellTool(workingDirectory: workdir)
         ] + mcpTools
+        if !mcpTools.isEmpty {
+            tools.append(MCPListTool(tools: mcpTools))
+        }
         agentLog
             .debug(
                 "makeAgentViewModel for \(modelID): including \(mcpTools.count) MCP tools: \(mcpTools.map(\.definition.name).joined(separator: ", "))"

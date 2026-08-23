@@ -20,52 +20,68 @@ struct MCPToolKeywordIndex {
 
     /// Returns the names of tools whose metadata matches the current conversation context.
     /// Does not include recently-invoked tools or inventory overrides — those are handled
-    /// by the caller.
+    /// by the caller. Prefix hits are candidates, not a request-level insert-all.
     func matchingToolNames(for context: ToolMatchContext) -> Set<String> {
-        let exactNames = Set(
+        Set(rankedCandidates(for: context).map(\.name))
+    }
+
+    func exactNameMentions(in context: ToolMatchContext) -> Set<String> {
+        Set(
             entries
                 .filter { context.rawText.contains($0.definition.name.lowercased()) }
                 .map { $0.definition.name.lowercased() }
         )
+    }
+
+    func rankedCandidates(for context: ToolMatchContext) -> [MCPToolCandidate] {
+        let exactNames = exactNameMentions(in: context)
         let suppressedPrefixes = Set(
             entries
                 .filter { exactNames.contains($0.definition.name.lowercased()) }
                 .compactMap(\.keywords.serverPrefix)
         )
 
-        var result = exactNames
+        var candidates: [MCPToolCandidate] = []
         for entry in entries {
             let name = entry.definition.name.lowercased()
             let keywords = entry.keywords
-
-            // Exact tool-name mention is the strongest signal (e.g. assistant planning names a tool).
             if exactNames.contains(name) {
-                result.insert(name)
+                candidates.append(MCPToolCandidate(name: name, rank: 0))
                 continue
             }
-
-            // Server prefix (e.g. "docs", "vk") exposes the whole server unless a specific
-            // tool from that server was already named exactly.
+            if keywords.matchesStrong(tokens: context.tokens) {
+                candidates.append(MCPToolCandidate(name: name, rank: 1))
+                continue
+            }
             if
                 let prefix = keywords.serverPrefix,
                 !suppressedPrefixes.contains(prefix),
                 context.rawText.contains(prefix)
             {
-                result.insert(name)
+                candidates.append(MCPToolCandidate(name: name, rank: 2))
                 continue
             }
-
-            if keywords.matches(tokens: context.tokens) {
-                result.insert(name)
+            if keywords.matchesWeak(tokens: context.tokens) {
+                candidates.append(MCPToolCandidate(name: name, rank: 3))
             }
         }
 
-        agentLog
-            .debug(
-                "MCPToolKeywordIndex: context tokens=\(context.tokens.sorted()); matched \(result.sorted().joined(separator: ", "))"
-            )
-        return result
+        let sorted = candidates.sorted { lhs, rhs in
+            if lhs.rank != rhs.rank {
+                return lhs.rank < rhs.rank
+            }
+            return lhs.name < rhs.name
+        }
+        agentLog.debug(
+            "MCPToolKeywordIndex: context tokens=\(context.tokens.sorted()); matched \(sorted.map(\.name).joined(separator: ", "))"
+        )
+        return sorted
     }
+}
+
+struct MCPToolCandidate: Equatable {
+    let name: String
+    let rank: Int
 }
 
 // MARK: - Per-tool keywords
@@ -120,11 +136,15 @@ struct MCPToolKeywords {
     }
 
     func matches(tokens: Set<String>) -> Bool {
-        if !strongTerms.isDisjoint(with: tokens) {
-            return true
-        }
-        let weakMatches = weakTerms.intersection(tokens)
-        return weakMatches.count >= 2
+        matchesStrong(tokens: tokens) || matchesWeak(tokens: tokens)
+    }
+
+    func matchesStrong(tokens: Set<String>) -> Bool {
+        !strongTerms.isDisjoint(with: tokens)
+    }
+
+    func matchesWeak(tokens: Set<String>) -> Bool {
+        weakTerms.intersection(tokens).count >= 2
     }
 
     // MARK: - Parameter extraction
