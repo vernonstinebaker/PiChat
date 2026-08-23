@@ -331,11 +331,30 @@ struct RawUsage: Decodable {
     let promptTokens: Int
     let completionTokens: Int?
     let totalTokens: Int
+    let cachedTokens: Int
 
     enum CodingKeys: String, CodingKey {
         case promptTokens = "prompt_tokens"
         case completionTokens = "completion_tokens"
         case totalTokens = "total_tokens"
+        case promptTokensDetails = "prompt_tokens_details"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        promptTokens = try container.decode(Int.self, forKey: .promptTokens)
+        completionTokens = try container.decodeIfPresent(Int.self, forKey: .completionTokens)
+        totalTokens = try container.decode(Int.self, forKey: .totalTokens)
+        let details = try container.decodeIfPresent(RawPromptTokensDetails.self, forKey: .promptTokensDetails)
+        cachedTokens = details?.cachedTokens ?? 0
+    }
+}
+
+private struct RawPromptTokensDetails: Decodable {
+    let cachedTokens: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case cachedTokens = "cached_tokens"
     }
 }
 

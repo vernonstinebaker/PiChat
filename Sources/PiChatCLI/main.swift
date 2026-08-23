@@ -39,10 +39,19 @@ Task { @MainActor in
         }
 
         do {
+            var lastUsage: ChatUsage?
             for try await event in agent.run(input: line) {
                 switch event {
-                case .agentStart, .agentEnd, .turnStart, .turnEnd, .usageUpdate:
+                case .agentStart, .turnStart, .turnEnd:
                     break
+                case let .usageUpdate(usage):
+                    lastUsage = usage
+                case .agentEnd:
+                    if let usage = lastUsage {
+                        print(
+                            "[usage prompt=\(usage.promptTokens) cached=\(usage.cachedTokens) completion=\(usage.completionTokens) schemas=\(usage.toolSchemaCount)]"
+                        )
+                    }
                 case let .messageStart(msg):
                     if msg.role == .assistant {
                         print()

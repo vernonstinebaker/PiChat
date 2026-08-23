@@ -495,6 +495,40 @@ struct AgentTests {
         #expect(usageReceived?.totalTokens == 30)
     }
 
+    @Test func `agent stamps schema count and passes cached tokens on usage`() async throws {
+        let provider = CachedUsageProvider(
+            usage: ChatUsage(promptTokens: 1000, completionTokens: 50, totalTokens: 1050, cachedTokens: 900)
+        )
+        let read = CustomTool(
+            definition: ToolDefinition(name: "read", description: "Read a file"),
+            handler: { _ in "" }
+        )
+        let grep = CustomTool(
+            definition: ToolDefinition(name: "grep", description: "Search files"),
+            handler: { _ in "" }
+        )
+        let mcp = CustomTool(
+            definition: ToolDefinition(name: "weather__get_weather", description: "Get weather"),
+            handler: { _ in "sunny" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [read, grep, mcp])
+        )
+
+        var usageReceived: ChatUsage?
+        for try await event in agent.run(input: "Hello") {
+            if case let .usageUpdate(usage) = event {
+                usageReceived = usage
+            }
+        }
+
+        #expect(usageReceived?.cachedTokens == 900)
+        #expect(usageReceived?.toolSchemaCount == 2)
+        let captured = await provider.capturedToolCount
+        #expect(captured == 2)
+    }
+
     @Test func `agent filters MCP tools per turn`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let registry = ToolRegistry(tools: [
@@ -1195,6 +1229,38 @@ struct AgentTests {
 }
 
 // MARK: - Capturing Provider
+
+final class CachedUsageProvider: Provider, @unchecked Sendable {
+    let name = "cached-usage"
+    let modelID = "mock"
+    let usage: ChatUsage
+    private let state = CapturedProviderState()
+
+    var capturedToolCount: Int {
+        get async { await state.tools.count }
+    }
+
+    init(usage: ChatUsage) {
+        self.usage = usage
+    }
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                await state.capture(messages: messages, tools: tools, options: options)
+                continuation.yield(.start)
+                continuation.yield(.usage(usage))
+                continuation.yield(.done(finishReason: .stop))
+                continuation.finish()
+            }
+        }
+    }
+}
 
 final class CapturingProvider: Provider, @unchecked Sendable {
     let name = "capturing"

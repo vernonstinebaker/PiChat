@@ -43,6 +43,10 @@ public final class AgentViewModel {
     /// sitting: zero when a session is opened, grows as messages are sent,
     /// and drops when auto-compaction or `/compress` folds history.
     public private(set) var contextTokensUsed = 0
+    public private(set) var lastUsage: ChatUsage?
+    public private(set) var sessionPromptTokens = 0
+    public private(set) var sessionCachedTokens = 0
+    public private(set) var lastToolSchemaCount = 0
 
     /// Estimated tokens of the COMPLETE session transcript — the full
     /// context including everything compaction has folded away. Never
@@ -226,6 +230,10 @@ public final class AgentViewModel {
         lastError = nil
         streamingMessageID = nil
         contextTokensUsed = 0
+        lastUsage = nil
+        sessionPromptTokens = 0
+        sessionCachedTokens = 0
+        lastToolSchemaCount = 0
         contextSnapshot = []
         enqueueReset(messages: [])
     }
@@ -242,6 +250,10 @@ public final class AgentViewModel {
         streamingMessageID = nil
         // Nothing has been sent this sitting yet.
         contextTokensUsed = 0
+        lastUsage = nil
+        sessionPromptTokens = 0
+        sessionCachedTokens = 0
+        lastToolSchemaCount = 0
         enqueueReset(messages: context ?? messages)
     }
 
@@ -307,6 +319,11 @@ public final class AgentViewModel {
             // Fired after the per-turn compaction check, so the badge
             // reflects auto-compaction before the next request streams.
             refreshContextTokensUsed()
+        case let .usageUpdate(usage):
+            lastUsage = usage
+            sessionPromptTokens += usage.promptTokens
+            sessionCachedTokens += usage.cachedTokens
+            lastToolSchemaCount = usage.toolSchemaCount
         default:
             break
         }

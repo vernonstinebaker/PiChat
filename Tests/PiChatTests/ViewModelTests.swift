@@ -527,6 +527,53 @@ struct AgentViewModelTests {
         #expect(vm.messages.count == 8, "transcript keeps full history")
         #expect(vm.contextSnapshot.count == 2)
     }
+
+    @MainActor
+    @Test func `usage update accumulates session totals and schema count`() {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+
+        vm.handleEvent(.usageUpdate(ChatUsage(
+            promptTokens: 100,
+            completionTokens: 20,
+            totalTokens: 120,
+            cachedTokens: 80,
+            toolSchemaCount: 5
+        )))
+        vm.handleEvent(.usageUpdate(ChatUsage(
+            promptTokens: 150,
+            completionTokens: 10,
+            totalTokens: 160,
+            cachedTokens: 90,
+            toolSchemaCount: 6
+        )))
+
+        #expect(vm.lastUsage?.promptTokens == 150)
+        #expect(vm.lastUsage?.cachedTokens == 90)
+        #expect(vm.sessionPromptTokens == 250)
+        #expect(vm.sessionCachedTokens == 170)
+        #expect(vm.lastToolSchemaCount == 6)
+    }
+
+    @MainActor
+    @Test func `clear zeros usage accumulators`() {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+        vm.handleEvent(.usageUpdate(ChatUsage(
+            promptTokens: 100,
+            completionTokens: 20,
+            totalTokens: 120,
+            cachedTokens: 80,
+            toolSchemaCount: 5
+        )))
+        vm.clear()
+        #expect(vm.lastUsage == nil)
+        #expect(vm.sessionPromptTokens == 0)
+        #expect(vm.sessionCachedTokens == 0)
+        #expect(vm.lastToolSchemaCount == 0)
+    }
 }
 
 final class StreamingMockProvider: Provider {

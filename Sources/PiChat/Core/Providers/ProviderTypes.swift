@@ -6,11 +6,40 @@ public struct ChatUsage: Codable, Sendable, Equatable {
     public let promptTokens: Int
     public let completionTokens: Int
     public let totalTokens: Int
+    public let cachedTokens: Int
+    public let toolSchemaCount: Int
 
-    public init(promptTokens: Int, completionTokens: Int, totalTokens: Int) {
+    public init(
+        promptTokens: Int,
+        completionTokens: Int,
+        totalTokens: Int,
+        cachedTokens: Int = 0,
+        toolSchemaCount: Int = 0
+    ) {
         self.promptTokens = promptTokens
         self.completionTokens = completionTokens
         self.totalTokens = totalTokens
+        self.cachedTokens = cachedTokens
+        self.toolSchemaCount = toolSchemaCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        promptTokens = try container.decode(Int.self, forKey: .promptTokens)
+        completionTokens = try container.decode(Int.self, forKey: .completionTokens)
+        totalTokens = try container.decode(Int.self, forKey: .totalTokens)
+        cachedTokens = try container.decodeIfPresent(Int.self, forKey: .cachedTokens) ?? 0
+        toolSchemaCount = try container.decodeIfPresent(Int.self, forKey: .toolSchemaCount) ?? 0
+    }
+
+    func stampingSchemaCount(_ count: Int) -> ChatUsage {
+        ChatUsage(
+            promptTokens: promptTokens,
+            completionTokens: completionTokens,
+            totalTokens: totalTokens,
+            cachedTokens: cachedTokens,
+            toolSchemaCount: count
+        )
     }
 }
 

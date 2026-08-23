@@ -81,5 +81,31 @@ struct StreamEventTests {
         let data = try JSONEncoder().encode(original)
         let decoded = try JSONDecoder().decode(ChatUsage.self, from: data)
         #expect(original == decoded)
+        #expect(decoded.cachedTokens == 0)
+        #expect(decoded.toolSchemaCount == 0)
+    }
+
+    @Test func `chat usage round trip includes cache and schema fields`() throws {
+        let original = ChatUsage(
+            promptTokens: 1000,
+            completionTokens: 50,
+            totalTokens: 1050,
+            cachedTokens: 900,
+            toolSchemaCount: 6
+        )
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(ChatUsage.self, from: data)
+        #expect(decoded == original)
+        #expect(decoded.cachedTokens == 900)
+        #expect(decoded.toolSchemaCount == 6)
+    }
+
+    @Test func `chat usage decodes missing cache fields as zero`() throws {
+        let json = """
+        {"promptTokens":10,"completionTokens":2,"totalTokens":12}
+        """.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(ChatUsage.self, from: json)
+        #expect(decoded.cachedTokens == 0)
+        #expect(decoded.toolSchemaCount == 0)
     }
 }
