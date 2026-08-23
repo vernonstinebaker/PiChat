@@ -81,6 +81,7 @@ extension Agent {
             guard tracker.shouldEmitWarning(key: observation.warningKey, count: observation.count) else {
                 continue
             }
+            continuation.yield(.loopObservation(observation))
             let steeringText = "Note: The tool \"\(observation.tool)\" has now been called "
                 + "\(observation.count) times with identical arguments and returned the same information. "
                 + "Do not repeat it again. Use a different tool, different arguments, or reply "
@@ -126,8 +127,16 @@ extension Agent {
             ))
             continuation.yield(.messageStart(refusedMessage))
             continuation.yield(.messageEnd(refusedMessage))
+            if
+                let veto = observations.first(where: {
+                    $0.level == .veto && $0.warningKey == ToolLoopTracker.warningKey(for: call)
+                })
+            {
+                continuation.yield(.loopObservation(veto))
+            }
 
-            if tracker.recordVetoed(call) != nil {
+            if let breaker = tracker.recordVetoed(call) {
+                continuation.yield(.loopObservation(breaker))
                 trippedBreaker = true
             }
         }

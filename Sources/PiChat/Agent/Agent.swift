@@ -102,14 +102,27 @@ public actor Agent {
             breakerVetoStreak: config.loopBreakerVetoStreak
         )
         var didSendSoftHandoff = false
+        var runPromptTokens = 0
+        var runCachedTokens = 0
+        var runMaxSchemas = 0
+        func finishRun(_ kind: RunOutcome.Kind) {
+            continuation.yield(.runEnd(RunOutcome(
+                kind: kind,
+                promptTokens: runPromptTokens,
+                cachedTokens: runCachedTokens,
+                toolSchemaCount: runMaxSchemas
+            )))
+        }
 
         while turnIndex < config.maxToolIterations {
             if let abort, abort.isAborted {
                 agentLog.debug("Agent.run loop exiting: abort signal set at turn start")
+                finishRun(.aborted)
                 return
             }
             if Task.isCancelled {
                 agentLog.debug("Agent.run loop exiting: Task.isCancelled at turn start")
+                finishRun(.aborted)
                 return
             }
 
@@ -199,11 +212,13 @@ public actor Agent {
                         if let abort, abort.isAborted {
                             agentLog.debug("Agent.run stream exiting: abort signal set")
                             persistPartialIfNeeded()
+                            finishRun(.aborted)
                             return
                         }
                         if Task.isCancelled {
                             agentLog.debug("Agent.run stream exiting: Task.isCancelled")
                             persistPartialIfNeeded()
+                            finishRun(.aborted)
                             return
                         }
 
@@ -242,7 +257,11 @@ public actor Agent {
                         case .toolCallEnd:
                             break
                         case let .usage(usage):
-                            continuation.yield(.usageUpdate(usage.stampingSchemaCount(toolDefs.count)))
+                            let stamped = usage.stampingSchemaCount(toolDefs.count)
+                            runPromptTokens += stamped.promptTokens
+                            runCachedTokens += stamped.cachedTokens
+                            runMaxSchemas = max(runMaxSchemas, stamped.toolSchemaCount)
+                            continuation.yield(.usageUpdate(stamped))
                         case let .servedModel(served):
                             let requestedModelID = provider.modelID
                             if !isSameModelIdentity(served, requested: requestedModelID) {
@@ -343,14 +362,17 @@ public actor Agent {
                         ))
                         if let abort, abort.isAborted {
                             persistPartialIfNeeded()
+                            finishRun(.aborted)
                             return
                         }
                         if Task.isCancelled {
                             persistPartialIfNeeded()
+                            finishRun(.aborted)
                             return
                         }
                         continue streamLoop
                     }
+                    finishRun(.error)
                     throw error
                 }
 
@@ -367,6 +389,7 @@ public actor Agent {
                     trimMessagesIfNeeded()
                     continue
                 }
+                finishRun(.error)
                 throw PiChatError.wrapProviderError(error, providerName: provider.name)
             }
 
@@ -376,6 +399,7 @@ public actor Agent {
             if allToolCalls.isEmpty {
                 let followUp = queue.popFollowUp()
                 if followUp.isEmpty {
+                    finishRun(.completed)
                     return
                 }
                 for msg in followUp {
@@ -391,6 +415,7 @@ public actor Agent {
                     continuation: continuation
                 ) else
             {
+                finishRun(.loopBreaker)
                 return
             }
             let scheduler = ToolScheduler()
@@ -597,5 +622,6 @@ public actor Agent {
         continuation.yield(.messageEnd(closure))
         // swiftformat:disable:next redundantSelf
         agentLog.warning("Agent.run exhausted maxToolIterations (\(self.config.maxToolIterations))")
+        finishRun(.maxIterations)
     }
 }

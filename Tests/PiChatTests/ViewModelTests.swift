@@ -573,6 +573,34 @@ struct AgentViewModelTests {
         #expect(vm.sessionPromptTokens == 0)
         #expect(vm.sessionCachedTokens == 0)
         #expect(vm.lastToolSchemaCount == 0)
+        #expect(vm.lastRunOutcome == nil)
+        #expect(vm.wastedPromptTokens == 0)
+    }
+
+    @MainActor
+    @Test func `run end accumulates wasted tokens only for failed kinds`() {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+
+        vm.handleEvent(.runEnd(RunOutcome(
+            kind: .loopBreaker,
+            promptTokens: 100,
+            cachedTokens: 10,
+            toolSchemaCount: 8
+        )))
+        #expect(vm.wastedPromptTokens == 100)
+        #expect(vm.lastRunOutcome?.kind == .loopBreaker)
+        #expect(vm.lastRunOutcome?.toolSchemaCount == 8)
+
+        vm.handleEvent(.runEnd(RunOutcome(
+            kind: .completed,
+            promptTokens: 50,
+            cachedTokens: 0,
+            toolSchemaCount: 6
+        )))
+        #expect(vm.wastedPromptTokens == 100)
+        #expect(vm.lastRunOutcome?.toolSchemaCount == 6)
     }
 }
 

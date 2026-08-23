@@ -19,6 +19,7 @@ public enum AgentTimelineEntry: Identifiable, Equatable {
     case runningTool(id: String, name: String)
     case pendingAssistant(id: String)
     case error(id: String, content: String)
+    case loop(id: String, level: String, tool: String, count: Int)
 
     public var id: String {
         switch self {
@@ -28,6 +29,7 @@ public enum AgentTimelineEntry: Identifiable, Equatable {
         case let .runningTool(id, _): id
         case let .pendingAssistant(id): id
         case let .error(id, _): id
+        case let .loop(id, _, _, _): id
         }
     }
 }
@@ -63,13 +65,15 @@ public enum ChatTranscriptLayout {
     public static func frozenTimelineRuns(
         messages: [Message],
         isStreaming: Bool,
-        streamingID: UUID?
+        streamingID: UUID?,
+        loopObservations: [ToolLoopObservation] = []
     ) -> [AgentTimelineRun] {
         AgentTimelineBuilder.build(
             from: frozenMessages(messages, isStreaming: isStreaming, streamingID: streamingID),
             isStreaming: false,
             currentToolName: nil,
-            lastError: nil
+            lastError: nil,
+            loopObservations: loopObservations
         )
     }
 }
@@ -79,7 +83,8 @@ public enum AgentTimelineBuilder {
         from messages: [Message],
         isStreaming: Bool,
         currentToolName: String?,
-        lastError: String?
+        lastError: String?,
+        loopObservations: [ToolLoopObservation] = []
     ) -> [AgentTimelineRun] {
         var runs: [AgentTimelineRun] = []
         var currentPrompt: Message?
@@ -124,6 +129,17 @@ public enum AgentTimelineBuilder {
 
         if let lastError, !lastError.isEmpty {
             currentEntries.append(.error(id: "timeline-error", content: lastError))
+        }
+
+        for (index, observation) in loopObservations.enumerated() {
+            currentEntries.append(
+                .loop(
+                    id: "loop-\(index)-\(observation.warningKey)",
+                    level: observation.level.rawValue,
+                    tool: observation.tool,
+                    count: observation.count
+                )
+            )
         }
 
         flushCurrentRun()

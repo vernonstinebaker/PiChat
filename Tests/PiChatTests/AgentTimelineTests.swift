@@ -244,4 +244,24 @@ struct AgentTimelineTests {
             Issue.record("Expected final response entry")
         }
     }
+
+    @Test func `builder appends loop observations to the current run`() {
+        let prompt = Message(role: .user, content: [.text(TextContent(text: "Read it"))])
+        let observation = ToolLoopObservation(level: .warn, tool: "read", count: 2, warningKey: "read|{}")
+        let runs = AgentTimelineBuilder.build(
+            from: [prompt],
+            isStreaming: false,
+            currentToolName: nil,
+            lastError: nil,
+            loopObservations: [observation]
+        )
+        #expect(runs.count == 1)
+        guard case let .loop(_, level, tool, count) = runs[0].entries.last else {
+            Issue.record("Expected a loop caption entry")
+            return
+        }
+        #expect(level == "warn")
+        #expect(tool == "read")
+        #expect(count == 2)
+    }
 }

@@ -91,8 +91,12 @@ Task { @MainActor in
                     }
                 case let .error(message):
                     print("\nError: \(message)")
-                case .messagesReplaced:
+                case .messagesReplaced, .loopObservation:
                     break
+                case let .runEnd(outcome):
+                    if outcome.kind != .completed {
+                        print("[run \(outcome.kind.rawValue) prompt=\(outcome.promptTokens)]")
+                    }
                 }
             }
         } catch {
