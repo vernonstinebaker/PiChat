@@ -12,6 +12,10 @@ public final class AgentSession {
     public var temperature: Double = 0.7
     public var maxTokens: Int = 8192
     public var systemPrompt: String = "You are a helpful assistant."
+    /// Context limit reported by the server in a context-length rejection.
+    /// Overrides the catalog-resolved window, which can advertise model
+    /// capability instead of the configured KV-cache size.
+    public var learnedContextWindow: Int?
     public var messages: [ChatMessage] = []
     /// Compacted request-context snapshot. Nil means the context equals the
     /// full transcript. The transcript is the user's record and is never

@@ -24,6 +24,13 @@ public struct SessionCompactor: Sendable {
     /// Output-token reserve counted against the threshold so a prompt that
     /// fits alone cannot overflow once max_tokens is included (the DGX 400).
     public let reserveTokens: Int
+    /// Fixed per-request overhead (system prompt injection, serialized tool
+    /// schemas, framing) counted against the threshold. Not part of any
+    /// message, so the message walk alone undercounts the real request.
+    public let requestOverheadTokens: Int
+    /// Multiplier derived from provider-reported prompt tokens vs the
+    /// estimate. Tokenizers vary per model; 1.0 trusts the heuristic.
+    public let calibrationFactor: Double
 
     /// Resolved token threshold used for the compaction decision.
     /// When `contextWindow` is set, this is `triggerFraction * contextWindow`.
@@ -41,7 +48,9 @@ public struct SessionCompactor: Sendable {
         fallbackThreshold: Int = 32000,
         preserveRecentCount: Int = 6,
         maxMessages: Int? = nil,
-        reserveTokens: Int = 0
+        reserveTokens: Int = 0,
+        requestOverheadTokens: Int = 0,
+        calibrationFactor: Double = 1.0
     ) {
         self.contextWindow = contextWindow
         self.triggerFraction = triggerFraction
@@ -49,10 +58,15 @@ public struct SessionCompactor: Sendable {
         self.preserveRecentCount = preserveRecentCount
         self.maxMessages = maxMessages
         self.reserveTokens = reserveTokens
+        self.requestOverheadTokens = requestOverheadTokens
+        self.calibrationFactor = calibrationFactor
     }
 
     private func needsCompaction(_ messages: [Message]) -> Bool {
-        let totalTokens = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+        let messageTokens = messages.reduce(0) { $0 + $1.estimatedTokens }
+        let totalTokens = Int(
+            (Double(messageTokens + requestOverheadTokens) * calibrationFactor).rounded(.up)
+        )
         let exceedsTokenThreshold = totalTokens + reserveTokens > tokenThreshold
         let exceedsMessageCount = maxMessages.map { messages.count > $0 } ?? false
         return exceedsTokenThreshold || exceedsMessageCount

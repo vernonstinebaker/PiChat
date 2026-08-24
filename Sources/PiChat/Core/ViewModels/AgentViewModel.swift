@@ -39,6 +39,14 @@ public final class AgentViewModel {
 
     public var resolveContextWindow: ((String) -> Int)?
 
+    /// Context limit the server itself reported in a rejection. Takes
+    /// precedence over the catalog-resolved window for this session+model.
+    public private(set) var learnedContextWindow: Int?
+
+    public var effectiveContextWindow: Int {
+        min(contextWindow, learnedContextWindow ?? Int.max)
+    }
+
     /// Estimated tokens in the agent's request context for the CURRENT
     /// sitting: zero when a session is opened, grows as messages are sent,
     /// and drops when auto-compaction or `/compress` folds history.
@@ -148,7 +156,7 @@ public final class AgentViewModel {
                 systemPrompt: rendered,
                 temperature: temperature,
                 maxTokens: maxTokens,
-                contextWindow: contextWindow,
+                contextWindow: effectiveContextWindow,
                 compactionEnabled: compactionEnabled,
                 compactionTriggerFraction: AppSettings.contextCompactionThreshold
             )
@@ -184,13 +192,15 @@ public final class AgentViewModel {
         lastError = nil
     }
 
-    /// Re-estimates the agent's request-context size. Same estimator the
-    /// compactor uses, so the badge and the trigger agree.
+    /// Re-estimates the agent's request-context size. Same estimator and
+    /// calibration the compactor uses, so the badge and the trigger agree.
     private func refreshContextTokensUsed() {
         Task { [weak self] in
             guard let self else { return }
             let messages = await agent.messages
-            contextTokensUsed = messages.reduce(0) { $0 + estimateTokens($1.contentText) }
+            let calibration = await agent.tokenCalibration
+            let raw = messages.reduce(0) { $0 + $1.estimatedTokens }
+            contextTokensUsed = Int((Double(raw) * calibration).rounded(.up))
         }
     }
 
@@ -240,11 +250,17 @@ public final class AgentViewModel {
         lastRunOutcome = nil
         wastedPromptTokens = 0
         recentLoopObservations = []
+        learnedContextWindow = nil
         contextSnapshot = []
         enqueueReset(messages: [])
     }
 
-    public func restoreSession(id: UUID, messages: [Message], context: [Message]? = nil) {
+    public func restoreSession(
+        id: UUID,
+        messages: [Message],
+        context: [Message]? = nil,
+        learnedContextWindow: Int? = nil
+    ) {
         stop()
         sessionID = id
         self.messages = messages
@@ -263,6 +279,7 @@ public final class AgentViewModel {
         lastRunOutcome = nil
         wastedPromptTokens = 0
         recentLoopObservations = []
+        self.learnedContextWindow = learnedContextWindow
         enqueueReset(messages: context ?? messages)
     }
 
@@ -337,6 +354,8 @@ public final class AgentViewModel {
             lastToolSchemaCount = usage.toolSchemaCount
         case let .loopObservation(observation):
             recentLoopObservations.append(observation)
+        case let .contextWindowLearned(limit):
+            learnedContextWindow = limit
         case let .runEnd(outcome):
             lastRunOutcome = outcome
             switch outcome.kind {

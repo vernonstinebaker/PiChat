@@ -396,7 +396,7 @@ private extension AgentChatView {
                     .lineLimit(1)
             }
 
-            if let vm = viewModel, vm.contextWindow > 0 {
+            if let vm = viewModel, vm.effectiveContextWindow > 0 {
                 tokenUsageBadge(vm: vm)
             }
 
@@ -423,7 +423,7 @@ private extension AgentChatView {
         // Format: current sitting's context use / context window / complete
         // session total (includes everything compaction folded away).
         let usedTokens = vm.contextTokensUsed
-        let window = vm.contextWindow
+        let window = vm.effectiveContextWindow
         let percent = Double(usedTokens) / Double(window)
         let color: Color = percent > 0.95 ? .red : (percent > 0.8 ? .orange : .secondary)
         let cacheHelp = cacheHelpText(for: vm.lastUsage)

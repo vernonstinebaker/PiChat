@@ -133,7 +133,8 @@ public final class AppState {
         viewModel.restoreSession(
             id: session.id,
             messages: session.messages.map { Message(from: $0) },
-            context: session.contextMessages?.map { Message(from: $0) }
+            context: session.contextMessages?.map { Message(from: $0) },
+            learnedContextWindow: session.learnedContextWindow
         )
         return viewModel
     }
@@ -434,6 +435,7 @@ public extension AppState {
         session.temperature = viewModel.temperature
         session.maxTokens = viewModel.maxTokens
         session.systemPrompt = viewModel.systemPrompt
+        session.learnedContextWindow = viewModel.learnedContextWindow
         session.messages = viewModel.messages.map(ChatMessage.init)
         session.contextMessages = viewModel.contextSnapshot.map(ChatMessage.init)
         if

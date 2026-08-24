@@ -65,6 +65,22 @@ struct ChatSettingsPopover: View {
             Toggle("Compact long sessions", isOn: $viewModel.compactionEnabled)
                 .font(.caption)
                 .accessibilityIdentifier("chat.compactionEnabled")
+
+            HStack {
+                Text("Context Window")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(
+                    viewModel.learnedContextWindow == nil
+                        ? "\(viewModel.effectiveContextWindow) tokens"
+                        : "\(viewModel.effectiveContextWindow) tokens (server-reported)"
+                )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            }
+            .accessibilityIdentifier("chat.contextWindow")
         }
         .padding(16)
         .frame(width: 300)
