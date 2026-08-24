@@ -149,6 +149,7 @@ public struct SessionData: Codable, Sendable {
     public var temperature: Double
     public var maxTokens: Int
     public var systemPrompt: String
+    public var learnedContextWindow: Int?
 
     public init(
         id: String,
@@ -162,7 +163,8 @@ public struct SessionData: Codable, Sendable {
         thinkingEnabled: Bool,
         temperature: Double,
         maxTokens: Int,
-        systemPrompt: String = "You are a helpful assistant."
+        systemPrompt: String = "You are a helpful assistant.",
+        learnedContextWindow: Int? = nil
     ) {
         self.id = id
         self.title = title
@@ -176,11 +178,13 @@ public struct SessionData: Codable, Sendable {
         self.temperature = temperature
         self.maxTokens = maxTokens
         self.systemPrompt = systemPrompt
+        self.learnedContextWindow = learnedContextWindow
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, createdAt, updatedAt, messages, contextMessages, selectedModel
         case selectedProviderID, thinkingEnabled, temperature, maxTokens, systemPrompt
+        case learnedContextWindow
     }
 
     public init(from decoder: Decoder) throws {
@@ -198,6 +202,7 @@ public struct SessionData: Codable, Sendable {
         maxTokens = try container.decodeIfPresent(Int.self, forKey: .maxTokens) ?? 8192
         systemPrompt = try container.decodeIfPresent(String.self, forKey: .systemPrompt)
             ?? "You are a helpful assistant."
+        learnedContextWindow = try container.decodeIfPresent(Int.self, forKey: .learnedContextWindow)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -214,6 +219,7 @@ public struct SessionData: Codable, Sendable {
         try container.encode(temperature, forKey: .temperature)
         try container.encode(maxTokens, forKey: .maxTokens)
         try container.encode(systemPrompt, forKey: .systemPrompt)
+        try container.encodeIfPresent(learnedContextWindow, forKey: .learnedContextWindow)
     }
 }
 
@@ -300,7 +306,8 @@ public extension AgentSession {
             thinkingEnabled: false,
             temperature: temperature,
             maxTokens: maxTokens,
-            systemPrompt: systemPrompt
+            systemPrompt: systemPrompt,
+            learnedContextWindow: learnedContextWindow
         )
     }
 
@@ -312,6 +319,7 @@ public extension AgentSession {
         temperature = data.temperature
         maxTokens = data.maxTokens
         systemPrompt = data.systemPrompt
+        learnedContextWindow = data.learnedContextWindow
         messages = data.messages.map { $0.toChatMessage() }
         contextMessages = data.contextMessages?.map { $0.toChatMessage() }
     }

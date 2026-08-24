@@ -20,6 +20,9 @@ public enum AgentEvent: Sendable {
     case messagesReplaced([Message])
     case loopObservation(ToolLoopObservation)
     case runEnd(RunOutcome)
+    /// The server rejected a request for exceeding its context limit and the
+    /// agent adopted that limit as the effective window before retrying.
+    case contextWindowLearned(Int)
 }
 
 public struct RunOutcome: Sendable, Equatable {

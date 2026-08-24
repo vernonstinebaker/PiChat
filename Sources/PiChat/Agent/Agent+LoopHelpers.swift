@@ -40,10 +40,12 @@ extension Agent {
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
     ) async -> Bool {
         let compactor = SessionCompactor(
-            contextWindow: config.contextWindow,
+            contextWindow: effectiveContextWindow,
             triggerFraction: config.compactionTriggerFraction,
             fallbackThreshold: config.compactionTokenThreshold,
-            reserveTokens: config.maxTokens ?? 0
+            reserveTokens: config.maxTokens ?? 0,
+            requestOverheadTokens: requestOverheadTokens(),
+            calibrationFactor: tokenCalibration
         )
         let summarizer = SessionSummarizer(provider: provider)
         let compacted: [Message]? = if force {
@@ -63,6 +65,73 @@ extension Agent {
             continuation.yield(.messagesReplaced(compacted))
         }
         return true
+    }
+
+    /// Estimated tokens of a full request: every message block plus the
+    /// injected system prompt, serialized tool schemas, and framing.
+    func predictedRequestTokens(_ messages: [Message], toolCount: Int) -> Int {
+        let messageTokens = messages.reduce(0) { $0 + $1.estimatedTokens }
+        return messageTokens + requestOverheadTokens(toolCount: toolCount)
+    }
+
+    /// Fixed per-request overhead not present in any message: the system
+    /// prompt (injected by `prepareRequestMessages` when no system message
+    /// exists), tool schemas, and role/framing tokens.
+    func requestOverheadTokens(toolCount: Int? = nil) -> Int {
+        let systemPromptTokens = messages.contains(where: { $0.role == .system })
+            ? 0
+            : estimateTokens(config.systemPrompt ?? "")
+        let schemas = toolCount ?? lastRequestSchemaCount
+        return systemPromptTokens + schemas * estimatedSchemaOverheadTokens + 32
+    }
+
+    /// Nudges the estimator multiplier toward the provider's real tokenizer.
+    /// EMA-weighted so one odd response cannot swing it; clamped so a bad
+    /// report cannot paralyze (or unleash) compaction.
+    func updateTokenCalibration(measured: Int, predicted: Int) {
+        guard measured > 0, predicted > 0 else { return }
+        let observed = Double(measured) / Double(predicted)
+        tokenCalibration = min(3.0, max(0.5, 0.5 * tokenCalibration + 0.5 * observed))
+    }
+
+    /// Pre-flight guarantee that the request fits: after compaction, when the
+    /// calibrated estimate still exceeds the window (minus the output
+    /// reserve and headroom), degrade the model-facing context. Compaction
+    /// folds history but preserves the recent tail verbatim; only eliding or
+    /// truncating can bound a tail that is itself oversized.
+    func clampContextIfNeeded(
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    ) async {
+        guard let window = effectiveContextWindow, window > 0 else { return }
+        let headroom = max(256, window / 20)
+        let budget = window - (config.maxTokens ?? 0) - headroom
+        guard budget > 0 else { return }
+        let rawBudget = Int((Double(budget) / tokenCalibration).rounded(.down))
+        let rawTokens = predictedRequestTokens(messages, toolCount: lastRequestSchemaCount)
+        guard rawTokens > rawBudget else { return }
+        let clamped = ContextClamp.clamped(messages, toBudget: rawBudget)
+        guard clamped != messages else { return }
+        agentLog.info(
+            "Clamped request context from \(rawTokens) to ≤\(rawBudget) estimated tokens"
+        )
+        messages = clamped
+        if let continuation {
+            continuation.yield(.messagesReplaced(clamped))
+        }
+    }
+
+    /// Adopts a server-reported context limit, shrinks the request context as
+    /// far as it will go, and lets the caller retry once. Called after the
+    /// server has already rejected the oversized request.
+    func recoverFromContextOverflow(
+        limit: Int,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) async {
+        agentLog.info("Server reported a \(limit)-token context limit; adopting and retrying")
+        learnedContextWindow = limit
+        continuation.yield(.contextWindowLearned(limit))
+        await performCompaction(force: true, continuation: continuation)
+        await clampContextIfNeeded(continuation: continuation)
     }
 
     /// Applies graduated loop detection to a turn's tool calls: warn-level

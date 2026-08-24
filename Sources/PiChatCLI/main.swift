@@ -93,6 +93,8 @@ Task { @MainActor in
                     print("\nError: \(message)")
                 case .messagesReplaced, .loopObservation:
                     break
+                case let .contextWindowLearned(limit):
+                    print("[context window learned: \(limit) tokens]")
                 case let .runEnd(outcome):
                     if outcome.kind != .completed {
                         print("[run \(outcome.kind.rawValue) prompt=\(outcome.promptTokens)]")

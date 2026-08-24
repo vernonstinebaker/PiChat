@@ -30,6 +30,7 @@ Package.resolved
 *~
 .idea/
 .vscode/
+.zcode/
 
 # Test artifacts
 /tmp/

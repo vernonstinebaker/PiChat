@@ -27,6 +27,19 @@ public actor Agent {
     public var visionDisabledModels: Set<String>
     var isRunning = false
     var exposedMCPNames: Set<String> = []
+    /// Calibration of the token estimator against provider-reported
+    /// `prompt_tokens`. 1.0 trusts the heuristic; grows when the real
+    /// tokenizer is denser than the estimate.
+    var tokenCalibration: Double = 1.0
+    /// Context limit observed from a server rejection; overrides the
+    /// catalog-resolved window, which can advertise model capability
+    /// instead of the configured KV-cache size.
+    var learnedContextWindow: Int?
+    var lastRequestSchemaCount = 0
+
+    var effectiveContextWindow: Int? {
+        learnedContextWindow ?? config.contextWindow
+    }
 
     public init(
         provider: any Provider,
@@ -102,6 +115,7 @@ public actor Agent {
             breakerVetoStreak: config.loopBreakerVetoStreak
         )
         var didSendSoftHandoff = false
+        var didRetryContextOverflow = false
         var runPromptTokens = 0
         var runCachedTokens = 0
         var runMaxSchemas = 0
@@ -127,6 +141,7 @@ public actor Agent {
             }
 
             await compactContextIfNeeded(continuation: continuation)
+            await clampContextIfNeeded(continuation: continuation)
 
             turnIndex += 1
 
@@ -195,6 +210,8 @@ public actor Agent {
 
                 let requestMessages = prepareRequestMessages()
                 let toolDefs = filteredToolDefinitions(for: requestMessages)
+                lastRequestSchemaCount = toolDefs.count
+                let predictedTokens = predictedRequestTokens(requestMessages, toolCount: toolDefs.count)
                 let stream = provider.stream(
                     model: provider.modelID,
                     messages: requestMessages,
@@ -261,6 +278,7 @@ public actor Agent {
                             runPromptTokens += stamped.promptTokens
                             runCachedTokens += stamped.cachedTokens
                             runMaxSchemas = max(runMaxSchemas, stamped.toolSchemaCount)
+                            updateTokenCalibration(measured: usage.promptTokens, predicted: predictedTokens)
                             continuation.yield(.usageUpdate(stamped))
                         case let .servedModel(served):
                             let requestedModelID = provider.modelID
@@ -344,7 +362,11 @@ public actor Agent {
                                 continue streamLoop
                             }
                             streamError = error
-                            continuation.yield(.error(error.localizedDescription))
+                            let recoverableOverflow = !didRetryContextOverflow
+                                && parseContextLengthLimit(error.localizedDescription) != nil
+                            if !recoverableOverflow {
+                                continuation.yield(.error(error.localizedDescription))
+                            }
                         }
                     }
 
@@ -372,6 +394,14 @@ public actor Agent {
                         }
                         continue streamLoop
                     }
+                    if
+                        let limit = parseContextLengthLimit(error.localizedDescription),
+                        !didRetryContextOverflow
+                    {
+                        didRetryContextOverflow = true
+                        await recoverFromContextOverflow(limit: limit, continuation: continuation)
+                        continue streamLoop
+                    }
                     finishRun(.error)
                     throw error
                 }
@@ -387,6 +417,11 @@ public actor Agent {
                     visionDisabledModels.insert(modelID)
                     stripImagesFromHistory()
                     trimMessagesIfNeeded()
+                    continue
+                }
+                if let limit = parseContextLengthLimit(errorText), !didRetryContextOverflow {
+                    didRetryContextOverflow = true
+                    await recoverFromContextOverflow(limit: limit, continuation: continuation)
                     continue
                 }
                 finishRun(.error)
