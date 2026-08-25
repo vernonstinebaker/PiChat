@@ -32,7 +32,9 @@ struct ModelPickerView: View {
     let currentProviderID: String
     let onProviderSwitch: ((String) -> Void)?
     let cachedCatalogs: [String: ModelCatalog]
+    let onCatalogsUpdated: (([String: ModelCatalog]) -> Void)?
     @State private var customModel: String = ""
+    @State private var catalogs: [String: ModelCatalog] = [:]
     @State private var localModels: [String] = []
     @State private var remoteGroups: [ProviderModelGroup] = []
     @State private var isLoading = false
@@ -42,22 +44,17 @@ struct ModelPickerView: View {
     @State private var collapsedProviders: Set<String> = []
     @Environment(\.dismiss) private var dismiss
 
-    private struct ProviderModelGroup: Identifiable {
-        let providerName: String
-        let providerID: String
-        let models: [String]
-        var id: String {
-            providerID
-        }
+    private var hasDisplayedModels: Bool {
+        !localModels.isEmpty || remoteGroups.contains { !$0.models.isEmpty }
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if isLoading {
+                if isLoading, !hasDisplayedModels {
                     ProgressView("Loading models…")
                         .frame(maxWidth: .infinity, minHeight: 200)
-                } else if let errorMessage {
+                } else if let errorMessage, !hasDisplayedModels {
                     VStack(spacing: 12) {
                         Text("Error loading models")
                             .font(.subheadline)
@@ -105,11 +102,9 @@ struct ModelPickerView: View {
             }
         }
         .task {
-            if cachedCatalogs.isEmpty {
-                await loadModels()
-            } else {
-                populateFromCache()
-            }
+            catalogs = cachedCatalogs
+            rebuildLists()
+            await loadModels()
         }
     }
 
@@ -164,7 +159,7 @@ struct ModelPickerView: View {
                         Section {
                             if !isCollapsed {
                                 ForEach(group.models, id: \.self) { model in
-                                    modelRow(model, isLocal: false)
+                                    modelRow(model, isLocal: false, preferredProviderID: group.providerID)
                                 }
                             }
                         } header: {
@@ -227,18 +222,19 @@ struct ModelPickerView: View {
 
     // MARK: - Row
 
-    private func modelRow(_ model: String, isLocal: Bool) -> some View {
+    private func modelRow(_ model: String, isLocal: Bool, preferredProviderID: String? = nil) -> some View {
         Button {
-            modelName = model
             let resolvedID = ModelProviderResolver.resolve(
                 modelID: model,
                 profiles: providerProfiles,
-                catalogs: cachedCatalogs,
-                currentProviderID: currentProviderID
+                catalogs: catalogs,
+                currentProviderID: currentProviderID,
+                preferredProviderID: preferredProviderID
             )
             if let resolvedID, resolvedID != currentProviderID {
                 onProviderSwitch?(resolvedID)
             }
+            modelName = model
             dismiss()
         } label: {
             HStack(spacing: 12) {
@@ -309,7 +305,7 @@ struct ModelPickerView: View {
             let ownerID = ModelProviderResolver.owner(
                 of: model,
                 profiles: providerProfiles,
-                catalogs: cachedCatalogs
+                catalogs: catalogs
             ) else { return nil }
         return providerProfiles.first(where: { $0.id == ownerID })?.name
     }
@@ -352,18 +348,15 @@ struct ModelPickerView: View {
     }
 
     private func loadModels() async {
-        // Populate from cache first for instant display
-        if !cachedCatalogs.isEmpty {
-            populateFromCache()
+        if catalogs.isEmpty, !cachedCatalogs.isEmpty {
+            catalogs = cachedCatalogs
         }
+        rebuildLists()
 
-        // Refresh from network
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
 
-        var allLocal: [String] = []
-        var groups: [ProviderModelGroup] = []
         var lastError: Error?
 
         for profile in providerProfiles {
@@ -373,63 +366,32 @@ struct ModelPickerView: View {
                     for: profile,
                     authToken: token
                 )
-                allLocal.append(contentsOf: catalog.local)
-                if !catalog.remote.isEmpty {
-                    groups.append(ProviderModelGroup(
-                        providerName: profile.name,
-                        providerID: profile.id,
-                        models: catalog.remote
-                            .sorted {
-                                shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending
-                            }
-                    ))
-                }
+                catalogs[profile.id] = catalog
+                rebuildLists()
+                onCatalogsUpdated?(catalogs)
             } catch {
                 lastError = error
             }
         }
 
-        localModels = modelPreferences.orderedLocalModels(allLocal)
-        remoteGroups = groups
-
-        let allRemote = groups.flatMap(\.models)
-        autoSelectModel(local: localModels, remote: allRemote)
-
-        if localModels.isEmpty, allRemote.isEmpty, let lastError {
+        if !hasDisplayedModels, let lastError {
             errorMessage = lastError.localizedDescription
         }
 
+        let allRemote = remoteGroups.flatMap(\.models)
+        autoSelectModel(local: localModels, remote: allRemote)
         if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
             showLocal = false
         }
     }
 
-    private func populateFromCache() {
-        var allLocal: [String] = []
-        var groups: [ProviderModelGroup] = []
-
-        for profile in providerProfiles {
-            guard let catalog = cachedCatalogs[profile.id] else { continue }
-            allLocal.append(contentsOf: catalog.local)
-            if !catalog.remote.isEmpty {
-                groups.append(ProviderModelGroup(
-                    providerName: profile.name,
-                    providerID: profile.id,
-                    models: catalog.remote
-                        .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
-                ))
-            }
-        }
-
-        localModels = modelPreferences.orderedLocalModels(allLocal)
-        remoteGroups = groups
-
-        let allRemote = groups.flatMap(\.models)
-        autoSelectModel(local: localModels, remote: allRemote)
-
-        if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
-            showLocal = false
-        }
+    private func rebuildLists() {
+        let snapshot = ModelCatalogAggregator.aggregate(
+            profiles: providerProfiles,
+            catalogs: catalogs
+        )
+        localModels = modelPreferences.orderedLocalModels(snapshot.local)
+        remoteGroups = snapshot.remoteGroups
     }
 
     private func autoSelectModel(local: [String], remote: [String]) {
