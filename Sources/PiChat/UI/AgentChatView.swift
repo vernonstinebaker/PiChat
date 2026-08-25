@@ -96,7 +96,8 @@ private extension AgentChatView {
                     appState.selectProviderProfile(providerID, for: session)
                 }
             },
-            cachedCatalogs: appState.cachedModelCatalogs
+            cachedCatalogs: appState.cachedModelCatalogs,
+            onCatalogsUpdated: { appState.cachedModelCatalogs = $0 }
         )
         .frame(width: 340, height: 440)
     }

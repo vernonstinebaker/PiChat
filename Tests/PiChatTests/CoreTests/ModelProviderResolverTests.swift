@@ -71,4 +71,82 @@ struct ModelProviderResolverTests {
 
         #expect(resolved == "deepseek")
     }
+
+    @Test func `local listing beats current providers remote listing`() {
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
+        let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
+        let catalogs = [
+            "spark": catalog(remote: [modelID]),
+            "local": catalog(local: [modelID])
+        ]
+
+        let resolved = ModelProviderResolver.resolve(
+            modelID: modelID,
+            profiles: [spark, local],
+            catalogs: catalogs,
+            currentProviderID: "spark"
+        )
+
+        #expect(resolved == "local")
+    }
+
+    @Test func `owner prefers local listing over earlier remote listing`() {
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
+        let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
+        let catalogs = [
+            "spark": catalog(remote: [modelID]),
+            "local": catalog(local: [modelID])
+        ]
+
+        let owner = ModelProviderResolver.owner(
+            of: modelID,
+            profiles: [spark, local],
+            catalogs: catalogs
+        )
+
+        #expect(owner == "local")
+    }
+
+    @Test func `preferred provider wins when it serves the model`() {
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
+        let modelID = "Openrouter/x-ai/grok-4.3"
+        let catalogs = [
+            "spark": catalog(remote: [modelID]),
+            "local": catalog(remote: [modelID])
+        ]
+
+        let resolved = ModelProviderResolver.resolve(
+            modelID: modelID,
+            profiles: [spark, local],
+            catalogs: catalogs,
+            currentProviderID: "spark",
+            preferredProviderID: "local"
+        )
+
+        #expect(resolved == "local")
+    }
+
+    @Test func `loopback local listing wins when current does not serve the model`() {
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
+        let lanPeer = profile("Studio", "studio", baseURL: "http://192.168.0.12:1234/v1")
+        let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
+        let catalogs = [
+            "spark": catalog(),
+            "studio": catalog(local: [modelID]),
+            "local": catalog(local: [modelID])
+        ]
+
+        let resolved = ModelProviderResolver.resolve(
+            modelID: modelID,
+            profiles: [spark, lanPeer, local],
+            catalogs: catalogs,
+            currentProviderID: "spark"
+        )
+
+        #expect(resolved == "local")
+    }
 }
