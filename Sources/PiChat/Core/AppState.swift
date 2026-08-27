@@ -481,13 +481,31 @@ public extension AppState {
         sessionService.evictFinishedViewModel(for: sessionID)
     }
 
-    func selectModel(_ modelID: String) {
-        if let session = sessionService.selectedSession {
-            session.selectedModel = modelID
-            sessionService.agentViewModels.removeValue(forKey: session.id)
+    func selectModel(
+        _ modelID: String,
+        providerID: String? = nil,
+        for session: AgentSession? = nil
+    ) {
+        let session = session ?? sessionService.selectedSession
+        if let session, sessionService.isSessionStreaming(session) {
+            return
         }
         modelName = modelID
         defaults.set(modelID, forKey: "lastSelectedModel")
+
+        guard let session else { return }
+
+        session.selectedModel = modelID
+        if
+            let providerID,
+            providerService.providerProfiles.contains(where: { $0.id == providerID })
+        {
+            session.selectedProviderID = providerID
+            providerService.selectProviderProfile(providerID)
+        }
+
+        sessionService.rebuildViewModel(for: session, ifNotStreaming: true)
+        saveSession(session)
     }
 }
 

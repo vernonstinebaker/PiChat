@@ -130,7 +130,7 @@ struct ProviderModelsView: View {
     }
 
     private func setCurrentModel(_ modelID: String) {
-        appState.selectModel(modelID)
+        appState.selectModel(modelID, providerID: profile.id)
     }
 }
 

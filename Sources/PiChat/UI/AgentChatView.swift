@@ -74,27 +74,16 @@ struct AgentChatView: View {
 
 private extension AgentChatView {
     private var modelPickerSheet: some View {
-        let modelBinding = Binding(
-            get: { selectedModelName },
-            set: {
-                updateSelectedModel($0)
-                UserDefaults.standard.set($0, forKey: "lastSelectedModel")
-            }
-        )
         let providerID = selectedProviderProfile?.id ?? appState.providerService.providerProfiles.first?.id ?? ""
         return ModelPickerView(
-            modelName: modelBinding,
-            preferredModelID: { catalog, currentModelID in
-                appState.preferredModelID(for: catalog, currentModelID: currentModelID)
-            },
+            modelName: selectedModelName,
             providerProfiles: appState.providerService.providerProfiles,
             authTokenProvider: { appState.cachedAuthToken(for: $0) },
             modelPreferences: appState.modelPreferences,
             currentProviderID: providerID,
-            onProviderSwitch: { providerID in
-                if let session = appState.sessionService.selectedSession {
-                    appState.selectProviderProfile(providerID, for: session)
-                }
+            onModelSelected: { modelID, providerID in
+                appState.selectModel(modelID, providerID: providerID)
+                loadSelectedSession()
             },
             cachedCatalogs: appState.cachedModelCatalogs,
             onCatalogsUpdated: { appState.cachedModelCatalogs = $0 }
@@ -209,6 +198,7 @@ private extension AgentChatView {
             }
             .buttonStyle(.plain)
             .frame(maxWidth: .infinity)
+            .disabled(viewModel?.isStreaming == true)
             .accessibilityIdentifier("Model Selector")
 
             Button {
@@ -607,26 +597,6 @@ private extension AgentChatView {
         refreshFrozenRuns()
     }
 
-    private func updateSelectedModel(_ modelID: String) {
-        appState.modelName = modelID
-        guard let session = appState.sessionService.selectedSession else { return }
-        session.selectedModel = modelID
-
-        if viewModel?.modelID == modelID {
-            syncSelectedSession()
-            return
-        }
-
-        let existingMessages = viewModel?.messages ?? appState.makeAgentViewModel(for: session).messages
-        let existingContext = viewModel?.contextSnapshot
-        let newViewModel = appState.makeAgentViewModel(for: modelID, session: session)
-        newViewModel.restoreSession(id: session.id, messages: existingMessages, context: existingContext)
-        viewModel = newViewModel
-        appState.sessionService.agentViewModels[session.id] = newViewModel
-        currentSessionID = session.id
-        syncSelectedSession()
-    }
-
     // MARK: - Startup model validation
 
     /// Fetches the available model list and, if the currently selected model is absent
@@ -649,8 +619,8 @@ private extension AgentChatView {
             let replacement = appState.preferredModelID(for: catalog, currentModelID: current) else { return }
         guard replacement != current else { return }
 
-        updateSelectedModel(replacement)
-        UserDefaults.standard.set(replacement, forKey: "lastSelectedModel")
+        appState.selectModel(replacement, providerID: providerProfile.id)
+        loadSelectedSession()
     }
 
     private func rebuildViewModelPreservingMessages() {
