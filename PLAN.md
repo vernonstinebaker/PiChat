@@ -963,6 +963,26 @@ at `/tmp/PiChat-v0.2.3-unit.xcresult`.
 
 ---
 
+## Phase 37 — CLI streaming output `[x]`
+
+**Goal.** Render each streamed assistant response once in the command-line
+client and exit cleanly when standard input closes.
+
+**Why.** Agent stream events carry complete message snapshots. The CLI printed
+every snapshot verbatim, duplicating all prior text as a response grew, and
+continued its run loop after EOF despite advertising Ctrl-D as an exit path.
+
+**Design (as implemented).** A framework-owned accumulator derives appended
+text and thinking content per assistant message. The CLI uses it for start,
+update, and end events, then clears the snapshot at completion. Its input task
+now exits successfully after `readLine()` reaches EOF.
+
+**Tests.** `MessageSnapshotDeltaAccumulatorTests` covers both successive
+snapshots and reset-before-retry behavior. A DGX Spark smoke test using
+`qwen3.8-27b` confirmed non-duplicated output and process exit at EOF.
+
+---
+
 ## Future plans (do not start unless this plan is complete)
 
 | Idea | Why later |
@@ -987,3 +1007,4 @@ at `/tmp/PiChat-v0.2.3-unit.xcresult`.
 - [x] 34 World-state fixture, paper citation, wrap-up gates
 - [x] 35 Calibrated context accounting and window learning
 - [x] 36 Provider-owned model selection
+- [x] 37 CLI streaming output
