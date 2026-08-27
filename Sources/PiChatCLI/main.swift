@@ -20,6 +20,16 @@ let agent = Agent(
     tools: ToolRegistry(tools: tools)
 )
 
+func printAssistantDelta(_ message: Message, accumulator: inout MessageSnapshotDeltaAccumulator) {
+    let delta = accumulator.delta(for: message)
+    if !delta.text.isEmpty {
+        print(delta.text, terminator: "")
+    }
+    if !delta.thinking.isEmpty {
+        print("[thinking] \(delta.thinking)", terminator: "")
+    }
+}
+
 print("PiChatCLI — Type your message (Ctrl+D to exit)")
 print("Server: \(baseURL.absoluteString), model: \(cliModel)")
 print()
@@ -40,6 +50,7 @@ Task { @MainActor in
 
         do {
             var lastUsage: ChatUsage?
+            var outputAccumulator = MessageSnapshotDeltaAccumulator()
             for try await event in agent.run(input: line) {
                 switch event {
                 case .agentStart, .turnStart, .turnEnd:
@@ -55,29 +66,19 @@ Task { @MainActor in
                 case let .messageStart(msg):
                     if msg.role == .assistant {
                         print()
+                        outputAccumulator.reset(for: msg.id)
+                        printAssistantDelta(msg, accumulator: &outputAccumulator)
                     }
                 case let .messageUpdate(msg):
-                    let text = msg.content.compactMap { block -> String? in
-                        if case let .text(c) = block {
-                            return c.text
-                        }
-                        return nil
-                    }.joined()
-                    if !text.isEmpty {
-                        print(text, terminator: "")
-                    }
-                    let thinking = msg.content.compactMap { block -> String? in
-                        if case let .thinking(c) = block {
-                            return c.thinking
-                        }
-                        return nil
-                    }.joined()
-                    if !thinking.isEmpty {
-                        print("[thinking] \(thinking)", terminator: "")
+                    if msg.role == .assistant {
+                        printAssistantDelta(msg, accumulator: &outputAccumulator)
                     }
                 case let .messageEnd(msg):
-                    _ = msg
-                    print()
+                    if msg.role == .assistant {
+                        printAssistantDelta(msg, accumulator: &outputAccumulator)
+                        outputAccumulator.remove(for: msg.id)
+                        print()
+                    }
                 case let .toolExecutionStart(_, toolName):
                     print("\n[\(toolName)...]", terminator: "")
                 case let .toolProgress(_, toolName, partialOutput):
@@ -105,6 +106,7 @@ Task { @MainActor in
             print("\nError: \(error.localizedDescription)")
         }
     }
+    exit(EXIT_SUCCESS)
 }
 
 RunLoop.main.run()
