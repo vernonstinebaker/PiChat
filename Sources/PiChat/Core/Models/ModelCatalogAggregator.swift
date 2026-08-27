@@ -18,10 +18,16 @@ public struct ProviderModelGroup: Equatable, Sendable, Identifiable {
 
 public struct ModelCatalogSnapshot: Equatable, Sendable {
     public var local: [String]
+    public var localGroups: [ProviderModelGroup]
     public var remoteGroups: [ProviderModelGroup]
 
-    public init(local: [String] = [], remoteGroups: [ProviderModelGroup] = []) {
+    public init(
+        local: [String] = [],
+        localGroups: [ProviderModelGroup] = [],
+        remoteGroups: [ProviderModelGroup] = []
+    ) {
         self.local = local
+        self.localGroups = localGroups
         self.remoteGroups = remoteGroups
     }
 }
@@ -38,10 +44,18 @@ public enum ModelCatalogAggregator {
     ) -> ModelCatalogSnapshot {
         var seenLocal = Set<String>()
         var local: [String] = []
+        var localGroups: [ProviderModelGroup] = []
         var remoteGroups: [ProviderModelGroup] = []
 
         for profile in profiles {
             guard let catalog = catalogs[profile.id] else { continue }
+            if !catalog.local.isEmpty {
+                localGroups.append(ProviderModelGroup(
+                    providerName: profile.name,
+                    providerID: profile.id,
+                    models: catalog.local
+                ))
+            }
             for modelID in catalog.local where seenLocal.insert(modelID).inserted {
                 local.append(modelID)
             }
@@ -56,7 +70,11 @@ public enum ModelCatalogAggregator {
             }
         }
 
-        return ModelCatalogSnapshot(local: local, remoteGroups: remoteGroups)
+        return ModelCatalogSnapshot(
+            local: local,
+            localGroups: localGroups,
+            remoteGroups: remoteGroups
+        )
     }
 
     private static func shortModelName(_ id: String) -> String {

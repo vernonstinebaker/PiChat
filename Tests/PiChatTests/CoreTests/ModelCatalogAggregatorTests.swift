@@ -43,6 +43,9 @@ struct ModelCatalogAggregatorTests {
 
         let snapshot = ModelCatalogAggregator.aggregate(profiles: [spark, local], catalogs: catalogs)
         #expect(snapshot.local == [ornith, "AtomicChat/ornith-9b-MLX-8bit"])
+        #expect(snapshot.localGroups.map(\.providerID) == ["spark", "local"])
+        #expect(snapshot.localGroups[0].models == [ornith])
+        #expect(snapshot.localGroups[1].models == [ornith, "AtomicChat/ornith-9b-MLX-8bit"])
     }
 
     @Test func `remote groups keep the serving profile identity`() {

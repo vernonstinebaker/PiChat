@@ -1,12 +1,14 @@
-# PLAN.md — Thin scaffolding, deferred MCP, honest cost (Phases 29–34)
+# PLAN.md — Thin scaffolding, deferred MCP, honest cost (Phases 29–36)
 
 > **Status header — update this block in every phase commit.**
 >
-> - Plan created: 2026-08-23 (addendum 4).
+> - Plan created: 2026-08-23 (addendum 4); phases 35–36 added 2026-08-24 (addenda 5–6).
 > - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
 >   31 (failure economics) → 32 (sub-agent hygiene) →
->   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up)
-> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [x] 34
+>   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up) →
+>   35 (calibrated context accounting + window learning) →
+>   36 (provider-owned model selection)
+> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [x] 34 [x] 35 [x] 36
 > - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
 >   Interface* (arXiv:2608.08654), compared against two independent
 >   mappings onto this tree (session analysis + companion analysis).
@@ -853,6 +855,114 @@ Phases 29–34 are done. Fast gates are green. Live matrix was not re-run
 
 ---
 
+## Phase 35 — Honest window: calibrated accounting, clamp, window learning `[x]`
+
+**Goal.** A session can no longer 400 against the context window: the
+estimate counts what is actually sent, is calibrated against provider
+usage, is clamped before every request, and learns the server's true
+limit from a rejection instead of dying.
+
+**Why.** A DGX Spark run failed at exactly one token over
+(65,536 window − 8,192 reserved = 57,344 input ceiling; the request
+carried 57,345). The reserve fix from PLAN-19-28 covered the output
+side; three input-side holes remained:
+
+1. `estimateTokens(contentText)` misses assistant tool-call arguments —
+   where `write`/`edit` file bodies live — plus injected system prompt,
+   tool schemas, and framing. JSON-dense arguments tokenize ~2.5-3
+   chars/token vs the 3.6 assumption, so real usage outran the cushion.
+2. `resolvedContextWindow` trusts catalog context lengths, which
+   advertise model *capability* (131072) while the runtime enforces a
+   smaller KV cache (65536).
+3. No hard guarantee: compaction preserves the last 6 messages verbatim,
+   so an oversized tail (tool results capped at 1 MB / 2,000 lines —
+   ~250k tokens) made compaction a no-op and the request went out anyway.
+
+**Design (as implemented).**
+
+- `Message.estimatedTokens` — text + thinking + tool-call arguments
+  (`encodeToolCallArguments`) + 1,100/image. The compactor and clamp
+  both use it; `contentText` remains display-only.
+- `SessionCompactor` gains `requestOverheadTokens` (system prompt
+  injection + `lastRequestSchemaCount × 100` schemas + 32 framing) and
+  `calibrationFactor`.
+- `Agent.tokenCalibration` — EMA (α 0.5, clamped 0.5–3.0) of provider
+  `prompt_tokens` ÷ predicted request tokens, updated on every `.usage`.
+  The badge (`refreshContextTokensUsed`) applies it too.
+- `ContextClamp.clamped(_:toBudget:)` (`Tool/ContextBudget.swift`) —
+  pre-flight degradation after compaction when the calibrated estimate
+  still exceeds window − reserve − 5% headroom: elide pre-tail tool-call
+  arguments (id/name survive so pairing holds), then floor-truncate tool
+  results (400 chars), then text blocks (2,000 chars; system and newest
+  message verbatim). Model-facing only, via `.messagesReplaced`.
+- `parseContextLengthLimit(_:)` — regex over the rejection text
+  (`context (length|window)\D{0,24}(\d+)`, case-insensitive); DGX and
+  OpenAI phrasings both parse.
+- Recovery: on a context-length error (stream-event or thrown), adopt
+  the parsed limit as `learnedContextWindow` (overriding the catalog),
+  yield `.contextWindowLearned`, force-compaction + clamp, retry **once**
+  per run; the error banner is suppressed for the recoverable first
+  failure. A second failure surfaces normally. `RetryClassifier` already
+  treats overflow as non-retryable, so the two policies cannot fight.
+- Persistence: `AgentSession.learnedContextWindow` → `SessionData`
+  (encodeIfPresent) → `restoreSession(learnedContextWindow:)`; the
+  ViewModel overlays `min(contextWindow, learned)` into every send.
+  Chat Settings shows the effective window ("server-reported" when
+  learned). CLI prints `[context window learned: N tokens]`.
+
+**Tests.** `Tests/PiChatTests/AgentTests/ContextAccountingTests.swift`
+(14): estimate basis (write args, images), overhead + calibration
+trigger, agent calibration from usage, clamp passes (elide / tail
+truncation / no-op) plus a run-level size bound, parser (DGX + OpenAI +
+negatives), learn-and-retry-once (events, request count, learned
+window), non-context errors still fail, single-retry bound, session
+round-trip. Full suite: 666 tests / 105 suites green; swiftlint
+`--strict` and swiftformat clean.
+
+**Deviations from the approved spec.** None of substance: the retry for
+event-delivered errors continues the outer turn loop (vision-retry
+precedent) while the thrown-path retry continues the stream loop; the
+error-banner suppression for the recoverable first failure is an
+addition the spec implied but did not state.
+
+**Commit.** `phase 35: calibrated context accounting and window learning`
+
+---
+
+## Phase 36 — Provider-owned model selection `[x]`
+
+**Goal.** Selecting a model always selects its serving provider too, even
+when model IDs overlap across local, LAN, and remote endpoints.
+
+**Why.** The picker flattened local models across provider profiles, which
+discarded the identity needed to route a selected DGX Spark model. Provider
+switching and model switching were separate UI mutations, so cache rebuilds
+and persistence could observe an intermediate provider/model pair.
+
+**Design (as implemented).**
+
+- `ModelCatalogSnapshot.localGroups` retains each profile's local catalog;
+  the picker presents both local and remote models under their serving
+  provider and passes that identity into resolution.
+- `AppState.selectModel(_:providerID:for:)` atomically updates the selected
+  session model and provider, global provider selection, cached agent view
+  model, defaults, and persisted session.
+- The provider-detail model list uses the same atomic path. Model switching
+  is unavailable while a response streams, avoiding a stale view model write
+  after selection.
+
+**Tests.** The selector regression creates a DGX Spark profile and verifies
+the selected model/provider pair in the session, provider service, rebuilt
+agent view model, and persisted `SessionData`. Aggregation coverage verifies
+local provider groups retain duplicate model ownership. Release gates:
+`swiftlint --strict`, `swiftformat --lint Sources`, and `periphery scan`
+are clean; `PiChatUnitTests` passed 674 tests across 106 suites with coverage
+at `/tmp/PiChat-v0.2.3-unit.xcresult`.
+
+**Commit.** `phase 36: make model selection provider-owned`
+
+---
+
 ## Future plans (do not start unless this plan is complete)
 
 | Idea | Why later |
@@ -875,3 +985,5 @@ Phases 29–34 are done. Fast gates are green. Live matrix was not re-run
 - [x] 32 Sub-agent inherits thin tools and loop policy
 - [x] 33 System prompt is path-only
 - [x] 34 World-state fixture, paper citation, wrap-up gates
+- [x] 35 Calibrated context accounting and window learning
+- [x] 36 Provider-owned model selection

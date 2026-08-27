@@ -24,18 +24,18 @@ struct TypingIndicatorView: View {
 }
 
 struct ModelPickerView: View {
-    @Binding var modelName: String
-    let preferredModelID: (ModelCatalog, String) -> String?
+    let modelName: String
     let providerProfiles: [ProviderProfile]
     let authTokenProvider: (String) -> String?
     let modelPreferences: ModelPreferences
     let currentProviderID: String
-    let onProviderSwitch: ((String) -> Void)?
+    let onModelSelected: (String, String?) -> Void
     let cachedCatalogs: [String: ModelCatalog]
     let onCatalogsUpdated: (([String: ModelCatalog]) -> Void)?
     @State private var customModel: String = ""
     @State private var catalogs: [String: ModelCatalog] = [:]
     @State private var localModels: [String] = []
+    @State private var localGroups: [ProviderModelGroup] = []
     @State private var remoteGroups: [ProviderModelGroup] = []
     @State private var isLoading = false
     @State private var errorMessage: String?
@@ -119,7 +119,15 @@ struct ModelPickerView: View {
             if searchText.isEmpty, !filteredFavs.isEmpty {
                 Section {
                     ForEach(filteredFavs, id: \.self) { model in
-                        modelRow(model, isLocal: localModels.contains(model))
+                        modelRow(
+                            model,
+                            isLocal: localModels.contains(model),
+                            preferredProviderID: ModelProviderResolver.owner(
+                                of: model,
+                                profiles: providerProfiles,
+                                catalogs: catalogs
+                            )
+                        )
                     }
                 } header: {
                     Label("Favorites", systemImage: "star.fill")
@@ -128,25 +136,34 @@ struct ModelPickerView: View {
             }
 
             if showLocal {
-                // Local — flat list, user-ordered when not searching
-                let filtered = filteredLocalModels(from: localModels)
-                Section {
-                    if filtered.isEmpty {
+                // Local models retain their serving provider so selection is unambiguous.
+                let groups = filteredLocalGroups()
+                if groups.isEmpty {
+                    Section {
                         ContentUnavailableView.search(text: searchText)
-                    } else {
-                        ForEach(filtered, id: \.self) { model in
-                            modelRow(model, isLocal: true)
-                        }
-                        .onMove { from, to in
-                            guard searchText.isEmpty else { return }
-                            var reordered = localModels
-                            reordered.move(fromOffsets: from, toOffset: to)
-                            localModels = reordered
-                            modelPreferences.setLocalOrder(reordered)
+                    }
+                } else {
+                    ForEach(groups, id: \.providerID) { group in
+                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.providerID)
+                        Section {
+                            if !isCollapsed {
+                                ForEach(group.models, id: \.self) { model in
+                                    modelRow(model, isLocal: true, preferredProviderID: group.providerID)
+                                }
+                                .onMove { from, to in
+                                    guard searchText.isEmpty else { return }
+                                    reorderLocalModels(in: group, from: from, to: to)
+                                }
+                            }
+                        } header: {
+                            providerHeader(
+                                name: group.providerName,
+                                id: group.providerID,
+                                count: group.models.count,
+                                isCollapsed: isCollapsed
+                            )
                         }
                     }
-                } header: {
-                    Text("Local (\(filtered.count))")
                 }
             } else {
                 // Remote — grouped by provider profile
@@ -155,7 +172,7 @@ struct ModelPickerView: View {
                     ContentUnavailableView.search(text: searchText)
                 } else {
                     ForEach(groups, id: \.providerID) { group in
-                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.providerName)
+                        let isCollapsed = !searchText.isEmpty ? false : collapsedProviders.contains(group.providerID)
                         Section {
                             if !isCollapsed {
                                 ForEach(group.models, id: \.self) { model in
@@ -163,7 +180,12 @@ struct ModelPickerView: View {
                                 }
                             }
                         } header: {
-                            providerHeader(group.providerName, count: group.models.count, isCollapsed: isCollapsed)
+                            providerHeader(
+                                name: group.providerName,
+                                id: group.providerID,
+                                count: group.models.count,
+                                isCollapsed: isCollapsed
+                            )
                         }
                     }
                 }
@@ -176,7 +198,7 @@ struct ModelPickerView: View {
                         .textFieldStyle(.plain)
                     Button("Use") {
                         guard !customModel.isEmpty else { return }
-                        modelName = customModel
+                        onModelSelected(customModel, currentProviderID)
                         dismiss()
                     }
                     .disabled(customModel.isEmpty)
@@ -189,18 +211,23 @@ struct ModelPickerView: View {
 
     // MARK: - Provider header
 
-    private func providerHeader(_ provider: String, count: Int, isCollapsed: Bool) -> some View {
+    private func providerHeader(
+        name: String,
+        id: String,
+        count: Int,
+        isCollapsed: Bool
+    ) -> some View {
         Button {
             withAnimation(.spring(response: 0.25)) {
                 if isCollapsed {
-                    collapsedProviders.remove(provider)
+                    collapsedProviders.remove(id)
                 } else {
-                    collapsedProviders.insert(provider)
+                    collapsedProviders.insert(id)
                 }
             }
         } label: {
             HStack {
-                Text(provider)
+                Text(name)
                     .font(.subheadline)
                     .fontWeight(.semibold)
                 Spacer()
@@ -231,10 +258,7 @@ struct ModelPickerView: View {
                 currentProviderID: currentProviderID,
                 preferredProviderID: preferredProviderID
             )
-            if let resolvedID, resolvedID != currentProviderID {
-                onProviderSwitch?(resolvedID)
-            }
-            modelName = model
+            onModelSelected(model, resolvedID)
             dismiss()
         } label: {
             HStack(spacing: 12) {
@@ -322,6 +346,30 @@ struct ModelPickerView: View {
             .sorted { shortModelName($0).localizedStandardCompare(shortModelName($1)) == .orderedAscending }
     }
 
+    private func filteredLocalGroups() -> [ProviderModelGroup] {
+        localGroups.compactMap { group in
+            let models = filteredLocalModels(from: group.models)
+            return models.isEmpty ? nil : ProviderModelGroup(
+                providerName: group.providerName,
+                providerID: group.providerID,
+                models: models
+            )
+        }
+    }
+
+    private func reorderLocalModels(in group: ProviderModelGroup, from: IndexSet, to: Int) {
+        var reordered = group.models
+        reordered.move(fromOffsets: from, toOffset: to)
+
+        let groupModelIDs = Set(group.models)
+        let existingOrder = modelPreferences.orderedLocalModels(localModels)
+        let insertionIndex = existingOrder.firstIndex { groupModelIDs.contains($0) } ?? existingOrder.count
+        var preferredOrder = existingOrder.filter { !groupModelIDs.contains($0) }
+        preferredOrder.insert(contentsOf: reordered, at: min(insertionIndex, preferredOrder.count))
+        modelPreferences.setLocalOrder(preferredOrder)
+        rebuildLists()
+    }
+
     /// Always sorts alphabetically — used for remote groups and favorites.
     private func filteredModels(from models: [String]) -> [String] {
         let filtered = searchText.isEmpty ? models : models.filter { $0.localizedCaseInsensitiveContains(searchText) }
@@ -379,7 +427,6 @@ struct ModelPickerView: View {
         }
 
         let allRemote = remoteGroups.flatMap(\.models)
-        autoSelectModel(local: localModels, remote: allRemote)
         if !modelName.isEmpty, allRemote.contains(modelName), !localModels.contains(modelName) {
             showLocal = false
         }
@@ -391,13 +438,14 @@ struct ModelPickerView: View {
             catalogs: catalogs
         )
         localModels = modelPreferences.orderedLocalModels(snapshot.local)
+        localGroups = snapshot.localGroups.map { group in
+            ProviderModelGroup(
+                providerName: group.providerName,
+                providerID: group.providerID,
+                models: modelPreferences.orderedLocalModels(group.models)
+            )
+        }
         remoteGroups = snapshot.remoteGroups
-    }
-
-    private func autoSelectModel(local: [String], remote: [String]) {
-        let catalog = ModelCatalog(local: local, remote: remote)
-        guard let preferred = preferredModelID(catalog, modelName) else { return }
-        modelName = preferred
     }
 }
 
