@@ -23,9 +23,10 @@ public final class SessionService {
     // MARK: - CRUD
 
     @discardableResult
-    public func newSession(defaultProviderID: String) -> AgentSession {
+    public func newSession(defaultProviderID: String, defaultModelID: String = "") -> AgentSession {
         let session = AgentSession()
         session.selectedProviderID = defaultProviderID
+        session.selectedModel = defaultModelID
         sessions.append(session)
         selectedSession = session
         return session

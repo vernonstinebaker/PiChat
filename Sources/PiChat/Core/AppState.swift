@@ -329,12 +329,23 @@ public final class AppState {
 
 public extension AppState {
     func newSession() {
-        autoTitleIfNeeded()
-        let defaultID = providerService.defaultProviderIDForNewSession()
-        let session = sessionService.newSession(defaultProviderID: defaultID)
-        if let model = defaults.string(forKey: "lastSelectedModel") {
-            session.selectedModel = model
+        let currentSession = sessionService.selectedSession
+        let providerID: String
+        if
+            let currentProviderID = currentSession?.selectedProviderID,
+            providerService.providerProfiles.contains(where: { $0.id == currentProviderID })
+        {
+            providerID = currentProviderID
+            providerService.selectProviderProfile(currentProviderID)
+        } else {
+            providerID = providerService.defaultProviderIDForNewSession()
         }
+        let modelID = currentSession.map(resolvedModelID(for:))
+            ?? defaults.string(forKey: "lastSelectedModel")
+            ?? ""
+
+        autoTitleIfNeeded()
+        let session = sessionService.newSession(defaultProviderID: providerID, defaultModelID: modelID)
         saveSession(session)
     }
 

@@ -132,6 +132,46 @@ struct AppStateFactoryTests {
     }
 
     @MainActor
+    @Test func `new session inherits the active session provider and model`() throws {
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.providerService.providerProfiles = [
+            ProviderProfile(
+                id: "local",
+                name: "Local Server",
+                kind: .openAICompatible,
+                baseURL: "http://127.0.0.1:5801"
+            ),
+            ProviderProfile(
+                id: "spark",
+                name: "DGX Spark",
+                kind: .openAICompatible,
+                baseURL: "http://192.168.0.87:8000/v1"
+            )
+        ]
+        test.state.providerService.selectedProviderProfileID = "local"
+        test.state.providerService.lastUsedProviderProfileID = "local"
+
+        let current = AgentSession(title: "DGX session")
+        current.selectedProviderID = "spark"
+        current.selectedModel = "qwen3.8-27b"
+        test.state.sessionService.sessions = [current]
+        test.state.sessionService.selectedSession = current
+        test.trackSession(current)
+
+        test.state.newSession()
+        let newSession = try #require(test.state.sessionService.selectedSession)
+        test.trackSession(newSession)
+
+        #expect(newSession.selectedProviderID == "spark")
+        #expect(newSession.selectedModel == "qwen3.8-27b")
+        #expect(test.state.providerService.selectedProviderProfileID == "spark")
+        #expect(test.state.providerService.lastUsedProviderProfileID == "spark")
+        #expect(SessionStore.load(newSession.id, directory: test.sessionDir)?.selectedProviderID == "spark")
+        #expect(SessionStore.load(newSession.id, directory: test.sessionDir)?.selectedModel == "qwen3.8-27b")
+    }
+
+    @MainActor
     @Test func `make agent provider uses session provider profile`() {
         let test = TestAppState()
         defer { test.cleanup() }
