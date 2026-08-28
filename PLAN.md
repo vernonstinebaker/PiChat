@@ -983,6 +983,27 @@ snapshots and reset-before-retry behavior. A DGX Spark smoke test using
 
 ---
 
+## Phase 38 — Session-derived new-session selection `[x]`
+
+**Goal.** A new session retains the active session's valid provider and model
+pair rather than resolving only a global default provider.
+
+**Why.** Opening a new session from DGX Spark could retain its Qwen model ID
+but route it to localhost when global last-used state was stale.
+
+**Design (as implemented).** `AppState` resolves the active session's valid
+provider and model before publishing the new session. `SessionService` assigns
+both fields before selection; absent or stale session configuration still uses
+the established global fallback.
+
+**Tests.** `AppStateFactoryTests` creates a DGX Spark/Qwen session while the
+global selection points to localhost, then verifies the new session, global
+selection, and persisted session retain the DGX provider/model pair.
+
+**Commit.** `phase 38: preserve active session model selection`
+
+---
+
 ## Future plans (do not start unless this plan is complete)
 
 | Idea | Why later |
@@ -1008,3 +1029,4 @@ snapshots and reset-before-retry behavior. A DGX Spark smoke test using
 - [x] 35 Calibrated context accounting and window learning
 - [x] 36 Provider-owned model selection
 - [x] 37 CLI streaming output
+- [x] 38 Session-derived new-session selection
