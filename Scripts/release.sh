@@ -1,7 +1,7 @@
 #!/bin/bash
 # Release build + deploy for PiChat.
 #
-# Regenerates the project, builds the Release configuration via the scheme,
+# Builds the Release configuration via the scheme,
 # verifies the bundle, installs to /Applications, and relaunches.
 #
 # Usage:
@@ -29,9 +29,6 @@ if [[ -z "$TAG" ]]; then
     exit 1
 fi
 echo "==> Releasing $TAG (commit $COMMIT)"
-
-echo "==> Regenerating project (xcodegen)"
-xcodegen generate
 
 echo "==> Building Release ($APP_NAME)"
 xcodebuild \

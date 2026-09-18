@@ -15,7 +15,6 @@ permissions:
 
 env:
   DEVELOPER_DIR: /Applications/Xcode-beta.app/Contents/Developer
-  XCODEGEN_VERSION: 2.45.4
 
 defaults:
   run:
@@ -42,29 +41,11 @@ jobs:
           git checkout --force "$GITEA_CHECKOUT_SHA"
           git submodule update --init --recursive --depth=1
 
-      - name: Install XcodeGen locally
-        run: |
-          set -euo pipefail
-
-          TOOL_DIR="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}"
-          ARCHIVE_PATH="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}.zip"
-
-          rm -rf "$TOOL_DIR"
-          mkdir -p "$TOOL_DIR"
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$ARCHIVE_PATH"
-          ditto -x -k "$ARCHIVE_PATH" "$TOOL_DIR"
-          echo "$TOOL_DIR/xcodegen/bin" >> "$GITHUB_PATH"
-          "$TOOL_DIR/xcodegen/bin/xcodegen" version
-
       - name: Show toolchain versions
         run: |
           set -euo pipefail
           xcodebuild -version
           swift --version
-          xcodegen version
-
-      - name: Generate project
-        run: xcodegen generate
 
       - name: Run macOS unit tests
         run: |
@@ -95,34 +76,16 @@ jobs:
           git checkout --force "$GITEA_CHECKOUT_SHA"
           git submodule update --init --recursive --depth=1
 
-      - name: Install XcodeGen locally
-        run: |
-          set -euo pipefail
-
-          TOOL_DIR="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}"
-          ARCHIVE_PATH="$RUNNER_TEMP/xcodegen-${XCODEGEN_VERSION}.zip"
-
-          rm -rf "$TOOL_DIR"
-          mkdir -p "$TOOL_DIR"
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$ARCHIVE_PATH"
-          ditto -x -k "$ARCHIVE_PATH" "$TOOL_DIR"
-          echo "$TOOL_DIR/xcodegen/bin" >> "$GITHUB_PATH"
-          "$TOOL_DIR/xcodegen/bin/xcodegen" version
-
       - name: Show toolchain versions
         run: |
           set -euo pipefail
           xcodebuild -version
           swift --version
-          xcodegen version
 
       - name: Verify GUI session exists
         run: |
           set -euo pipefail
           launchctl print "gui/$(id -u)" >/dev/null
-
-      - name: Generate project
-        run: xcodegen generate
 
       - name: Run macOS UI tests
         env:

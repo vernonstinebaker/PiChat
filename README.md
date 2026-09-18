@@ -22,8 +22,6 @@ Primary local model: `mlx-community/Qwen3.6-27B-4bit` via the 5801 proxy.
 ## Building
 
 ```bash
-xcodegen generate
-# or
 swift build
 ```
 

@@ -30,25 +30,24 @@ commit. Feature tags such as `multi-agent` are ignored (`--match 'v[0-9]*'`).
 
 ## What the script does, step by step
 
-1. **`xcodegen generate`** — the Xcode project is generated; never edit it by hand.
-2. **Release build via the scheme**
+1. **Release build via the scheme**
    ```bash
    xcodebuild -project PiChat.xcodeproj -scheme PiChat \
        -configuration Release -destination 'platform=macOS' \
        -derivedDataPath /tmp/pichat-release-build build
    ```
-3. **Bundle verification** — `Info.plist` must lint clean, the executable must
+2. **Bundle verification** — `Info.plist` must lint clean, the executable must
    exist, the ad-hoc signature must verify, and `Scripts/check_version.sh`
    must confirm the injected version matches the `v*` tag and short commit.
    A partial bundle (empty `Contents/MacOS`, missing `Info.plist`) means the
    build failed partway; the script refuses to install it. The tree must be
    clean and a `v*` tag must exist or `release.sh` exits before building.
-4. **Install** — quits any running instance, replaces `/Applications/PiChat.app` (and removes the legacy `PiChatApp.app`).
-5. **Launch + health check** — the process must be alive 3 s after `open`.
+3. **Install** — quits any running instance, replaces `/Applications/PiChat.app` (and removes the legacy `PiChatApp.app`).
+4. **Launch + health check** — the process must be alive 3 s after `open`.
 
 ## Why the scheme matters
 
-`project.yml` scopes `PiChatUnitTests` to the **test action only**
+The scheme scopes `PiChatUnitTests` to the **test action only**
 (`PiChatUnitTests: [test]`). Release builds disable testability, so building
 the unit-test target in Release fails on `@testable import PiChat` — and an
 aborted build leaves a half-written app bundle behind. If you add new test
