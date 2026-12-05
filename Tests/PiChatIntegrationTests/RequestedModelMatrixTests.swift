@@ -20,7 +20,7 @@ private enum ReasoningExpectation {
 // MARK: — Catalog model list (remote models accessed via local 5801 proxy)
 
 // One entry per model in AGENTS.md. Use the full provider-prefixed ID exactly as
-// the server advertises it. All route to .local (the a Mac proxy server).
+// the server advertises it. All route to .local (the local proxy server).
 
 /// Latest verified catalog models.  When a newer version becomes available
 /// (e.g. MiniMax M3, Grok 4.3, Claude Opus 4.8), prefer it over older variants.

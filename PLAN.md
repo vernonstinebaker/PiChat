@@ -232,7 +232,7 @@ Citations are signatures, not frozen line numbers. Locate by name.
 
 An agent with no memory of prior sessions must:
 
-1. `cd /Volumes/EnvoyUltra/Programming/Swift/PiChat && git status && git log --oneline -12`.
+1. `cd /path/to/PiChat && git status && git log --oneline -12`.
 2. Read **this** PLAN.md top to bottom. Cross-check the status header +
    checkboxes against `git log` (completed phases are `phase N: …`
    commits). Do not execute from `PLAN-19-28.md`.

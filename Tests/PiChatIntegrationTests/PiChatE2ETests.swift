@@ -180,7 +180,7 @@ struct PiChatE2ETests {
                 tools: registry,
                 config: AgentConfig(
                     systemPrompt: """
-                    Working directory: /Volumes/EnvoyUltra/Programming/Swift/PiChat
+                    Working directory: /path/to/PiChat
                     Call tools when told.
                     """,
                     maxTokens: 400

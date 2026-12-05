@@ -1,7 +1,6 @@
 # PiChat
 
-A local-first SwiftUI chat application with Pi-style agentic coding tools.
-Primary local model: `mlx-community/Qwen3.6-27B-4bit` via the 5801 proxy.
+Local-first SwiftUI chat with Pi-style agentic coding tools. Connect to a local model proxy, stream replies with reasoning/thinking support, and call small composable tools (Read, Grep, Write, Edit, Shell).
 
 ## Features
 
@@ -17,7 +16,7 @@ Primary local model: `mlx-community/Qwen3.6-27B-4bit` via the 5801 proxy.
 
 - macOS 26+
 - Xcode that ships Swift 6.3
-- A running [mlx-lm](https://github.com/ml-explore/mlx-examples) server or the local 5801 proxy
+- A running [mlx-lm](https://github.com/ml-explore/mlx-examples) server or another OpenAI-compatible local proxy
 
 ## Building
 
@@ -47,3 +46,7 @@ Sources/PiChat/          # Foundation + Swift Concurrency framework (no SwiftUI)
   App/ + UI/             # compiled only into PiChatApp
 Sources/PiChatCLI/       # REPL
 ```
+
+## License and support
+
+This project is licensed under the MIT License (see LICENSE). The software is provided "as is", without warranty of any kind, including merchantability or fitness for a particular purpose. There is no guarantee of ongoing development, maintenance, or support.

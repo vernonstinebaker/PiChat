@@ -6,12 +6,12 @@ import Testing
 
 struct ConnectionLostErrorTests {
     @Test func `connection lost error includes base URL`() throws {
-        let baseURL = try #require(URL(string: "http://a Mac:5801"))
+        let baseURL = try #require(URL(string: "http://localhost:5801"))
         let error = URLError(.networkConnectionLost)
         let wrapped = PiChatError.wrapProviderError(error, providerName: "XiaoMi MiMo", baseURL: baseURL)
         let description = wrapped.errorDescription ?? ""
         #expect(description.contains("XiaoMi MiMo"))
-        #expect(description.contains("a Mac:5801"))
+        #expect(description.contains("localhost:5801"))
     }
 
     @Test func `connection lost error without base URL works`() {

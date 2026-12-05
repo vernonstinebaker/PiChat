@@ -1,7 +1,7 @@
 #!/bin/bash
 # PiChat UI test runner — runs on current desktop (needs WindowServer)
 # Best run overnight or when workspace is idle
-# Cron: 0 3 * * * /Volumes/EnvoyUltra/Programming/Swift/PiChat/Scripts/run-ui-tests.sh
+# Cron: 0 3 * * * /path/to/PiChat/Scripts/run-ui-tests.sh
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"

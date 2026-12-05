@@ -146,7 +146,7 @@ struct AppStateFactoryTests {
                 id: "spark",
                 name: "DGX Spark",
                 kind: .openAICompatible,
-                baseURL: "http://192.168.0.87:8000/v1"
+                baseURL: "http://192.0.2.87:8000/v1"
             )
         ]
         test.state.providerService.selectedProviderProfileID = "local"

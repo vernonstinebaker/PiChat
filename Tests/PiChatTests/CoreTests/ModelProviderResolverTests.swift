@@ -12,8 +12,8 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `current provider wins ambiguous model collisions`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
-        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.168.0.87:8888/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
+        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.0.2.87:8888/v1")
         let catalogs = [
             "spark": catalog(local: ["deepseek-v4-flash-0731"]),
             "deepseek": catalog(local: ["deepseek-v4-flash-0731"])
@@ -30,8 +30,8 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `falls back to first other profile serving the model`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
-        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.168.0.87:8888/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
+        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.0.2.87:8888/v1")
         let catalogs = [
             "spark": catalog(),
             "deepseek": catalog(local: ["deepseek-v4-flash-0731"])
@@ -48,7 +48,7 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `unknown model resolves to nil`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let resolved = ModelProviderResolver.resolve(
             modelID: "not-listed",
             profiles: [spark],
@@ -60,8 +60,8 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `missing catalog entries are skipped`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
-        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.168.0.87:8888/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
+        let deepseek = profile("Spark - DeepSeek v4", "deepseek", baseURL: "http://192.0.2.87:8888/v1")
         let resolved = ModelProviderResolver.resolve(
             modelID: "deepseek-v4-flash-0731",
             profiles: [spark, deepseek],
@@ -73,7 +73,7 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `local listing beats current providers remote listing`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
         let catalogs = [
@@ -92,7 +92,7 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `owner prefers local listing over earlier remote listing`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
         let catalogs = [
@@ -110,7 +110,7 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `preferred provider wins when it serves the model`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let modelID = "Openrouter/x-ai/grok-4.3"
         let catalogs = [
@@ -130,9 +130,9 @@ struct ModelProviderResolverTests {
     }
 
     @Test func `loopback local listing wins when current does not serve the model`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
-        let lanPeer = profile("Studio", "studio", baseURL: "http://192.168.0.12:1234/v1")
+        let lanPeer = profile("Studio", "studio", baseURL: "http://192.0.2.12:1234/v1")
         let modelID = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
         let catalogs = [
             "spark": catalog(),

@@ -171,7 +171,7 @@ private func makeSession() -> URLSession {
             "name": "Mattermost",
             "transport": "streamable_http",
             "enabled": true,
-            "url": "https://mm.agility.plus/mcp"
+            "url": "https://example.com/mcp"
         ])
 
         let server = try JSONDecoder().decode(MCPServer.self, from: data)

@@ -23,11 +23,11 @@ defaults:
 jobs:
   unit-tests:
     name: Unit Tests
-    runs-on: a MacBook Air
+    runs-on: self-hosted
     steps:
       - name: Check out repository
         env:
-          GITEA_REPOSITORY_URL: git@orangepi:${{ gitea.repository }}.git
+          GITEA_REPOSITORY_URL: git@your-git-host:${{ gitea.repository }}.git
           GITEA_CHECKOUT_REF: ${{ gitea.ref }}
           GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
         run: |
@@ -58,11 +58,11 @@ jobs:
 
   ui-tests:
     name: UI Tests
-    runs-on: a MacBook Air
+    runs-on: self-hosted
     steps:
       - name: Check out repository
         env:
-          GITEA_REPOSITORY_URL: git@orangepi:${{ gitea.repository }}.git
+          GITEA_REPOSITORY_URL: git@your-git-host:${{ gitea.repository }}.git
           GITEA_CHECKOUT_REF: ${{ gitea.ref }}
           GITEA_CHECKOUT_SHA: ${{ gitea.sha }}
         run: |

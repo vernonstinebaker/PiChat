@@ -12,7 +12,7 @@ struct ModelCatalogAggregatorTests {
     }
 
     @Test func `partial cache omits local models until missing profiles load`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let ornith = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
         let partial = [
@@ -33,7 +33,7 @@ struct ModelCatalogAggregatorTests {
     }
 
     @Test func `aggregating local models drops duplicates across profiles`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let ornith = "ornith-ai/Ornith-1.5-35B-A3B-MLX"
         let catalogs = [
@@ -49,7 +49,7 @@ struct ModelCatalogAggregatorTests {
     }
 
     @Test func `remote groups keep the serving profile identity`() {
-        let spark = profile("DGX Spark", "spark", baseURL: "http://192.168.0.87:8000/v1")
+        let spark = profile("DGX Spark", "spark", baseURL: "http://192.0.2.87:8000/v1")
         let local = profile("llmserverplus", "local", baseURL: "http://127.0.0.1:5801")
         let catalogs = [
             "local": catalog(remote: ["Openrouter/minimax/minimax-m3", "Nvidia/nvidia/ai-synthetic-video-detector"])

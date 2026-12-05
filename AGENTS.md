@@ -1,10 +1,10 @@
 # AGENTS.md — Guidance for AI Coding Agents
 
 ## Project identity
-- Repo: `vds/PiChat` on `orangepi:3000`
+- Repo: `PiChat` (self-hosted remote)
 - Bundle ID prefix: `plus.agility`
 - Swift 6, macOS 26 deployment target
-- DEVELOPMENT_TEAM: `5UA94R9MZH`
+- DEVELOPMENT_TEAM: `TEAMID`
 
 ## Philosophy
 Pi-style minimalism: prefer small, composable tools over feature bloat.
@@ -78,7 +78,7 @@ See `RELEASE.md` for the procedure and the scheme/testability constraint behind 
 ## Commit conventions
 - One commit per phase after all gates pass
 - Format: `phase N: <summary>`
-- Push to `orangepi:3000` with `git push origin main`
+- Push to the configured remote with `git push origin main`
 
 ## Key reference files
 - `../LLMChat/AGENTS.md` — TDD workflow and architecture rules to mirror
