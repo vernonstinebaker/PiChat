@@ -1,91 +1,90 @@
-# PLAN.md — Thin scaffolding, deferred MCP, honest cost (Phases 29–36)
+# PLAN.md — Freehand lessons: meter, self-managed context, adaptive scaffolding, runtime description, project trust (Phases 39–44)
 
 > **Status header — update this block in every phase commit.**
 >
-> - Plan created: 2026-08-23 (addendum 4); phases 35–36 added 2026-08-24 (addenda 5–6).
-> - Phases: 29 (usage accounting) → 30 (MCP delivery + stable prefix) →
->   31 (failure economics) → 32 (sub-agent hygiene) →
->   33 (thin system prompt) → 34 (world-state fixture + docs + wrap-up) →
->   35 (calibrated context accounting + window learning) →
->   36 (provider-owned model selection)
-> - Progress: [x] 29 [x] 30 [x] 31 [x] 32 [x] 33 [x] 34 [x] 35 [x] 36
-> - Origin: Alier et al. 2026, *The Scaffolding Matters More Than the
->   Interface* (arXiv:2608.08654), compared against two independent
->   mappings onto this tree (session analysis + companion analysis).
->   Verdict: PiChat already sits on the winning side of the paper (pi
->   lineage, five primitives, keyword-filtered MCP, loop breaker). The
->   risk is MCP *delivery* accidentally turning us into the expensive
->   population — we currently advertise **122 tools across 7 servers**.
+> - Plan created: 2026-12-07.
+> - Phases: 39 (context meter) → 40 (runtime description) →
+>   41 (model-managed context) → 42 (model-adaptive scaffolding) →
+>   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
+> - Progress: [ ] 39 [ ] 40 [ ] 41 [ ] 42 [ ] 43 [ ] 44
+> - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
+>   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
+>   frontier model a ~200-word descriptive runtime prompt, one `bash`
+>   tool, model-managed context, and a per-turn meter (context, tokens,
+>   cost, time). Its own results reverse on weaker models: first-party
+>   harnesses win with GPT-6 Sol, Sonnet 5.5 and DeepSeek V4.1 Flash.
+>   PiChat serves both frontier APIs and small local MLX models, so the
+>   transferable lesson is **adaptive** scaffolding, not minimalism
+>   everywhere.
 >
-> **Historical archive**: phases 1–28 and post-28 hardening are complete
-> and pushed. Specs live in `PLAN-19-28.md`. Do not re-open 1–28 unless
-> a regression appears. This document is the next plan, not an append.
+> **Historical archive**: phases 1–28 live in `PLAN-19-28.md`; phases
+> 29–38 (usage accounting, deferred MCP, failure economics, sub-agent
+> hygiene, thin prompt, world-state tests, calibrated context, provider-
+> owned selection, CLI streaming, session-derived selection) live in
+> `PLAN-29-38.md`. Both are complete. Do not re-open them unless a
+> regression appears. This document is the next plan, not an append.
 
 ---
 
 ## Verdict (read this first)
 
-The paper’s principal finding is that **the scaffolding around the model
-dominates MCP vs CLI**. pi (no MCP client) was the cheapest and most
-reliable scaffolding they measured (14,660 median input tokens, 4/4 in
-the main matrix). PiChat is the Swift port of that design, with one
-deliberate addition: an MCP client.
+FreeHand's headline is "delete the harness", and most of that does **not**
+transfer. PiChat's five primitives plus the MCP seam are deliberate, and
+local models that emit XML tool-call markup need structured tool
+definitions. Do **not** collapse the catalog to one `bash` tool, delete
+auto-compaction, or rewrite the persona into a 200-word prompt.
 
-Do **not** grow the builtin catalog, add a Hermes `mcp_call` wrapper, or
-prompt-instruct the model to prefer MCP or shell. Keep MCP for services
-that have no mature CLI (Vikunja, WebDAV, custom). The work is to make
-MCP *delivery* as cheap as the rest of the scaffolding, especially on
-`mlx-community/Qwen3.6-27B-4bit` — the same 27B dense model whose cost
-varied **139×** across scaffoldings in the paper.
+Four mechanisms do transfer, and one security practice does:
 
-Two analyses of the same paper agreed on accounting, prefix stability,
-failure-cost visibility, and world-state tests. They disagreed on
-whether to replace keyword filtering with a two-tool gateway. This plan
-keeps the filter (no extra round-trip for a matched tool) and takes only
-the inventory half of the gateway (`mcp_list` as a tool *result*, not
-122 schemas in the request).
+1. **The model should see its own budget.** PiChat already measures usage
+   (`ChatUsage`, `RunOutcome`, token calibration) but the model never sees
+   it. A one-line meter appended to each request is cheap and lets the
+   model decide when to shorten output, prune, or stop.
+2. **The model should be able to edit its own context.** PiChat only
+   compacts at a threshold. A narrow `context` verb (`status`, `prune`)
+   gives the model agency while auto-compaction stays the safety net.
+3. **Scaffolding intensity should follow the model.** FreeHand beats
+   frontier first-party harnesses and loses to them on weaker models.
+   PiChat already classifies models in `ModelFormatConfig`; extend that to
+   prompt guidance, compaction aggressiveness, MCP schema cap, and meter
+   verbosity.
+4. **Describe the runtime, don't prescribe a workflow.** PiChat's prompt
+   is a persona plus a path line. Add stable runtime facts (platform,
+   project folder, capability summary) and keep everything that changes
+   per turn in the meter trailer, so the cacheable prefix stays stable.
+5. **Treat repository instructions as untrusted input.** `AGENTS.md`
+   currently loads sub-agent definitions automatically. Gate that on an
+   explicit per-folder trust decision.
 
----
-
-## How the two analyses were merged
-
-| Idea | Session analysis | Companion analysis | This plan |
-|---|---|---|---|
-| Replace keyword filter with `mcp_list` + `mcp_call` | Highest-value change | Filter is already more sophisticated than Hermes; do not replace | **Keep the filter.** Add `mcp_list` only. No `mcp_call` |
-| Cached-token accounting | Part of “measure schemas + cache” | Priority 1: decode `prompt_tokens_details.cached_tokens`, surface in the status row | Phase 29. Adopt the companion’s concrete decode path |
-| Tool-prefix cache stability | Stable 7-schema prefix | Grow-only within a run; do it *if* cache share measures low | Phase 30. Do **not** wait on cache share — local Qwen reported 0% cache in the paper, and `ToolRegistry.allTools()` is a `Dictionary` (nondeterministic order even when the set is unchanged) |
-| Inventory / “what tools?” | Dumping every schema is the eager-catalog path | Not called out | Phase 30. Inventory must not expand schemas |
-| Server-prefix match dumps a whole server | Called out | Not called out | Phase 30. Prefix is a ranking boost under a cap, not insert-all |
-| Failure cost | Surface loop events; do not raise `maxToolIterations` | Tag runs completed/errored/vetoed; accumulate wasted tokens | Phase 31. Both |
-| Sub-agents inherit the full MCP registry and a stripped `AgentConfig` | Called out | Not mentioned | Phase 32 |
-| `WorkspaceContextBuilder` injects file bodies into the system prompt | Drop it | Not mentioned | Phase 33. File bodies change after writes → prefix miss, and the model already has `read`/`grep` |
-| World-state verification | Mentioned loosely | One temp-dir agent test that asserts the filesystem, not token counts | Phase 34. Adopt the companion’s scope; do not expand the live matrix |
-| Cite the paper in AGENTS.md | Not emphasized | Yes | Phase 34. One short bullet, not a review |
-| Remove MCP / harvest PiChat into a task-specific CLI | Explicitly no | Implicitly no | Out of scope. PiChat is the open-ended product |
+Cost in dollars is deliberately out of scope: no pricing field exists in
+`ProviderProfile` or the catalog, so the meter reports tokens and elapsed
+time; add a cost field only when a price source exists.
 
 ---
 
 ## Current baseline (do not regress)
 
-Recorded 2026-08-23 on `main` (`fd39edc`, clean tree).
+Recorded 2026-12-07 on `main` (working tree has an untracked `build/`
+directory that is **not** part of this plan; leave it alone or ignore it).
 
 | Area | State | Do not redo |
 |---|---|---|
-| Agent loop | `Agent.runLoop` — loop tracker, soft handoff, max-iter close, vision retry, mid-stream resume, per-turn compaction | Phases 12–16, 19, 28 |
-| Five primitives | `read` / `grep` / `write` / `edit` / `shell` with short descriptions; `ReadTool` default 200 lines | 20, 21 |
-| MCP filter | `filteredToolDefinitions` + `MCPToolKeywordIndex` — builtins always on; MCP on keyword / recent invoke / inventory | Keep the *idea*; phase 30 changes inventory + prefix + order |
-| Loop tracker | warn → veto → breaker (`ToolLoopTracker`) | Keep thresholds; phase 31 only *surfaces* them |
-| Compaction | Per-turn, 85% default, transcript untouched, `contextSnapshot` is model-facing | 28 + addendum 3 |
-| Token badge | `current / window total` — sitting use / model window / complete transcript | Addendum 3. Phase 29 must **not** change this format; cache share goes in help/accessibility |
-| Usage events | Provider emits `.usage`; Agent forwards `.usageUpdate`; **ViewModel `default: break`s it** | Phase 29 wires it |
-| Tests | Unit suite green as of addendum 3 (611 / 97). Live matrix variance is documented — do not chase | Keep green |
+| Agent loop | `Agent.runLoop` — loop tracker, soft handoff, max-iter close, vision retry, mid-stream resume, per-turn compaction, clamp, window learning | Phases 12–16, 19, 28, 35 |
+| Five primitives | `read` / `grep` / `write` / `edit` / `shell`; `ShellTool` already takes a model-set `timeoutSeconds` | 20, 21 |
+| MCP filter | `filteredToolDefinitions` + `MCPToolKeywordIndex`; grow-only `exposedMCPNames`; `mcp_list` as a result | Keep; phase 41 only adds `context` to the emission order |
+| Loop tracker | warn → veto → breaker (`ToolLoopTracker`) | Keep thresholds |
+| Compaction | Per-turn, 85% default, calibrated estimate, clamp, pair-safe split, transcript untouched | 28, 34, 35 |
+| System prompt | `ProjectContext.buildSystemPrompt` is path-only; no file bodies | Phase 33 |
+| Usage pipeline | Provider `.usage` → Agent `.usageUpdate` (stamped) → ViewModel sums → CLI line | Phase 29 |
+| Project instructions | `AppState.reloadSubAgentDefinitions` parses `AGENTS.md` whenever a project folder is set | Phase 43 changes this deliberately |
+| Tests | `swift test --filter PiChatTests` green at the start of phase 39 (674 tests / 106 suites as of phase 36; re-record the count in the phase 39 commit message) | Keep green |
 
-Known non-blockers (do not chase unless a phase introduces a *new* failure):
+Known non-blockers (do not chase unless a phase introduces a *new*
+failure):
 
-- `refresh MCP tools rebuilds cached view model` parallel-only flake
-- iMCP server unresponsive as configured
-- Live-matrix catalog IDs not advertised on `:5801`; Qwen3.8-MTP empty output
-- Canonical live-matrix re-verification incomplete since gemma/om- entries
+- Live-matrix catalog IDs not advertised on `:5801`; server-side variance.
+- `refresh MCP tools rebuilds cached view model` parallel-only flake.
+- Untracked `build/` directory in the repo root.
 
 ---
 
@@ -93,100 +92,77 @@ Known non-blockers (do not chase unless a phase introduces a *new* failure):
 
 Citations are signatures, not frozen line numbers. Locate by name.
 
-### A. Usage is emitted and discarded (high)
+### A. The model never sees its budget (high)
 
-- `RawUsage` (`OpenAIResponseTypes.swift`) decodes only `prompt_tokens` /
-  `completion_tokens` / `total_tokens`. OpenAI-compatible providers
-  (OpenRouter catalog routes) send `prompt_tokens_details.cached_tokens`.
-- `OpenAIProvider.stream` maps `RawUsage` → `ChatUsage` without a cache
-  field (`OpenAI.swift` post-stream finalization).
-- `Agent.runLoop` yields `.usageUpdate` and the ViewModel ignores it
-  (`handleEvent` `default: break`). The badge uses the phase-16
-  character estimator, not provider usage.
-- CLI `main.swift` lists `.usageUpdate` in a no-op case.
-- The paper: production Claude Code sessions were **97.1% cached input**;
-  output is nearly constant across scaffoldings; input (and cache share)
-  is the comparison. Local Qwen reported 0% cache — zeros are a valid
-  measurement, not a reason to skip the field.
+- `Agent.runLoop` accumulates `runPromptTokens`, `runCachedTokens`,
+  `runMaxSchemas` into `RunOutcome`, and the ViewModel shows a badge, but
+  `prepareRequestMessages()` sends none of it back to the model.
+- `AgentViewModel` tracks `contextTokensUsed`, `lastUsage`,
+  `sessionPromptTokens`, `sessionCachedTokens`, `wastedPromptTokens`.
+  That is a user-facing instrument only.
+- There is no elapsed-time measurement per run anywhere in the framework.
+- FreeHand shows context, tokens (cached share), cost and elapsed after
+  every turn, and its paper credits the meter as part of handing
+  decisions to the model.
 
-### B. MCP delivery still has an eager-catalog path (high)
+### B. Context is managed only by the harness (high)
 
-- Production currently loads **122 tools across 7 servers** (addendum 3).
-  The paper’s expensive arm sent 44 GitHub schemas every turn.
-- `asksForInventory` (`String.isToolInventoryRequest`) returns **every**
-  MCP `ToolDefinition` (`Agent+Tools.swift`). Test
-  `exposes MCP tools when user asks what tools are available` pins this.
-  That test must change in phase 30 — it is the bug.
-- Server-prefix match (`MCPToolKeywordIndex.matchingToolNames`) inserts
-  every tool whose name shares the prefix (`vk` → all Vikunja tools). A
-  GitHub-class server would dump ~44 schemas on one token.
-- `ToolRegistry.allTools()` is `Array(tools.values)` — hash-order, so
-  the serialized `tools` array is not byte-stable even when the set is
-  unchanged. That busts any prefix/KV cache on its own.
-- `filteredToolDefinitions` recomputes every turn of `runLoop`. A match
-  that falls out of the last-8-message window (`ToolMatchContext`) can
-  drop a schema mid-run and bust the prefix again.
-- Empty context already hides MCP and keeps builtins (phase 26). Do not
-  regress that.
+- `SessionCompactor.compactIfNeeded` fires at
+  `triggerFraction × contextWindow` (default 0.85) or on `/compress`.
+  The model cannot drop a stale 40k-token tool result it no longer needs;
+  it can only wait for the threshold or ask the user.
+- `ContextClamp` degrades blindly when the tail is oversized. A model that
+  could prune deliberately would make the clamp a rarer last resort.
+- `SessionCompactor.pairSafeSplitIndex` already encodes the invariant a
+  model-driven prune must honor: never split an assistant tool call from
+  its tool results.
 
-### C. Failure is the expensive outcome and is invisible (medium–high)
+### C. One scaffolding for every model (high)
 
-- Paper: median failed run consumed ~2× a completed run; MCP-arm wasted
-  spend 12.9% vs CLI 2.2%; Codex + Qwen 27B MCP cell was 108 calls /
-  2.4M tokens. Failure *rate* was equal; failure *cost* was not.
-- `ToolLoopTracker` already warn/veto/breaks. Events are log lines and
-  steering messages, not `AgentEvent`s, so the timeline and badge cannot
-  show a spin.
-- `handleEvent` does not distinguish breaker / max-iter / error / clean
-  `agentEnd`. No wasted-token accumulator exists.
-- Soft handoff + max-iter close exist. Do not raise `maxToolIterations`.
+- `ModelFormatConfig.detect` classifies wire format (native vs XML tool
+  calls, reasoning channel, context window). It does not classify how much
+  scaffolding a model needs.
+- FreeHand's own table reverses: Codex 34.9% vs FreeHand 29.2% with GPT-6
+  Sol; Claude Code 41.6% vs 34.9% with Sonnet 5.5; DeepSeek Harness 28.9%
+  vs 23.8% with DeepSeek V4.1 Flash.
+- PiChat's verified list is dominated by local MLX models, which are the
+  weak-model population in that result. A global minimal prompt would
+  hurt exactly the models PiChat runs most.
 
-### D. Sub-agents reintroduce fat scaffolding (medium)
+### D. The runtime description is thin (medium)
 
-- `SubAgentTool.execute` builds `AgentConfig(systemPrompt:temperature:
-  maxTokens:)` — drops loop thresholds, compaction, stream retry
-  (`SubAgentTool.swift`).
-- `filteredTools = allTools.filter { subDef.tools.isEmpty || contains }`
-  — an omitted `Tools:` line in AGENTS.md means **every** MCP tool plus
-  builtins. Paper: sub-agent consumption is otherwise unrecorded.
-- Usage from the child stream is discarded; only the final assistant
-  text returns.
+- The rendered prompt is `base` + a think instruction for non-reasoning
+  models + `Project folder:` and one path sentence. It never says what
+  platform it is on or what kind of tools exist.
+- Injected file bodies were removed in phase 33; keep it that way.
+- Anything dynamic (context used, tools exposed, turn, elapsed) must not
+  go in the system prompt: it changes per turn and busts the prefix cache
+  that phase 30 worked to stabilize.
 
-### E. System prompt carries eager workspace file bodies (medium)
+### E. `AGENTS.md` is loaded without consent (medium–high)
 
-- `ProjectContext.buildSystemPrompt` calls `WorkspaceContextBuilder`
-  (`maxTokens: 500`) and appends truncated file contents. After the
-  model `write`s/`edit`s, the next `send` rebuilds the system prompt
-  (`AgentViewModel.send` → `buildSystemPrompt`) and the prefix changes.
-- The model already has `read` and `grep`. Trust it.
-- Keep the `Project folder:` line and the relative-path instruction.
-
-### F. Capability tests trust self-report (medium)
-
-- `NewAgentE2ETests` and the live matrix assert streamed text
-  (`#expect(total > 0)`, “hello” in assistant content). The paper’s
-  damning observations (agent reports success, repo unchanged) came from
-  inspecting the world.
-- One unit-level temp-directory fixture is enough. Do not add a live
-  GitHub task or expand `RequestedModelMatrixTests`.
+- `AppState.reloadSubAgentDefinitions()` reads `AGENTS.md` from the
+  project folder and turns `### name` sections into sub-agent
+  definitions with their own tool lists. Repo content decides tool policy.
+- `WorkspaceContextBuilder` also ranks `AGENTS.md` as a key file, though
+  production no longer calls it.
+- FreeHand: repository content is untrusted input; `AGENTS.md` and project
+  skills load only in folders the user has trusted.
 
 ---
 
 ## Deliberately not in this plan
 
-- Removing the MCP client, or adding GitHub/Playwright MCP as defaults
-  (`gh` / `git` / `playwright` already exist as CLIs).
-- A `mcp_call(name, arguments)` wrapper. Matched tools keep native
-  schemas so local models that emit `<tool_call>` markup do not learn a
-  second calling convention.
-- New builtins (`find`, `ls`, browser, GitHub). Shell + grep cover them.
-  Scheduler already names `find`/`ls`; do not grow the catalog to match.
-- Longer tool descriptions, “prefer MCP” / “prefer shell” prompt text.
-- Tool-approval UI, workspace path jail (trust-the-model).
-- Harvesting PiChat into a one-task CLI (*Agents All the Way Down*).
-- GBNF, KV-cache pinning at the server, a second provider protocol.
-- Making the live matrix fully green (server-side variance).
-- Changing the token-badge format `current / window total`.
+- Replacing the five primitives (or the MCP client) with a single `bash` tool.
+- Removing auto-compaction. It stays as the safety net; phase 41 is additive.
+- Replicating FreeHand's benchmarks or expanding the live model matrix.
+- A dollar-cost meter. No pricing data exists in the repo; tokens + elapsed
+  time only.
+- Dynamic tool creation by the model (generating new tools), beyond what
+  `shell` already allows.
+- Rewriting the default persona or adding workflow rules to frontier prompts.
+- Tool-approval UI, workspace path jail, new provider protocols, new
+  builtins beyond the `context` control verb.
 - Session fork/branch, image paste/drop, `ChatMessage`/`Message` merge.
 
 ---
@@ -195,7 +171,9 @@ Citations are signatures, not frozen line numbers. Locate by name.
 
 1. Follow `AGENTS.md` exactly: TDD (red → green → refactor), no
    force-unwraps outside test fixtures, minimal comments, `@MainActor`
-   only for ViewModels. PiChat framework: **zero SwiftUI imports**.
+   only for ViewModels. The PiChat framework target has **zero SwiftUI
+   imports** (`App` and `UI` are excluded from the framework target in
+   `Package.swift`).
 2. **Red first**: write the failing test, run it, confirm the specific
    failure. Only then implement.
 3. Fast gate loop per phase (repo root):
@@ -207,24 +185,42 @@ Citations are signatures, not frozen line numbers. Locate by name.
    ```
 
    If format drifts: `swiftformat Sources` then re-lint.
-4. `xcodegen generate` if a file is added or renamed (Xcode project is
-   gitignored; `swift test` does not need it, `xcodebuild` does). New
-   files under `Sources/PiChat/**` and `Tests/PiChatTests/**` are picked
-   up by `Package.swift` automatically.
-5. Commit per phase: `git commit -m "phase N: <summary>"` **including
-   this PLAN.md** (checkboxes + status header), then
-   `git push origin main`.
-6. Full `xcodebuild test` + `periphery scan` run **once** in phase 34,
-   not per phase. Live matrix variance is documented — do not chase it.
-   Any *new* unit failure is a blocker.
+4. Do **not** run `xcodegen` (the repo migrated off it). `PiChat.xcodeproj`
+   is the Xcode 27.2 JSON format and `project.xcproj` is the source of
+   truth. `swift test` needs no project file. If a phase truly needs the
+   Xcode project updated for a new file, use the `xcodeproj` CLI and then
+   `xcprojformatter --update PiChat.xcodeproj` (see `AGENTS.md`).
+5. Commit per phase: `git commit -m "phase N: <summary>"` **including this
+   PLAN.md** (checkboxes + status header), then `git push origin main`.
+6. Full `xcodebuild test` + `periphery scan` run **once** in phase 44, not
+   per phase. Live-matrix variance is documented — do not chase it. Any
+   *new* unit failure is a blocker.
 7. Keep diffs scoped. If a spec step conflicts with the code you find,
    trust the code, adapt minimally, and record the deviation in the
-   commit message.
-8. `Agent.swift` is at the type-body-length limit. New actor state and
-   helpers go in `Agent+Tools.swift` / `Agent+LoopHelpers.swift` /
-   `Agent+Lifecycle.swift`, not more methods on the type body.
+   commit message and in a short `### Phase N as-shipped` note.
+8. `Agent.swift` is near the `type_body_length` limit (600). Prefer
+   function-local state and parameters over stored properties. If a stored
+   property is unavoidable it must live on the Agent type body, so shrink
+   something else or justify it in the commit message. Helpers go in
+   `Agent+Tools.swift`, `Agent+LoopHelpers.swift` or `Agent+Lifecycle.swift`.
 9. Do not enable tool approval, path jails, new provider protocols, or
-   extra builtins in these phases.
+   extra builtins. The `context` verb in phase 41 is an agent-control
+   command, not a filesystem tool; the spec explains its interception.
+
+---
+
+## Phase dependency graph
+
+```
+39 meter ──► 40 runtime description ──► 42 adaptive scaffolding
+                                            ▲
+41 context tool ────────────────────────────┘
+43 project trust (independent)
+44 wrap-up (requires 39–43)
+```
+
+A phase may be executed in order only. Do not start 42 before 40 and 41
+are green; 43 can be done any time after 39 but ships in order.
 
 ---
 
@@ -233,579 +229,651 @@ Citations are signatures, not frozen line numbers. Locate by name.
 An agent with no memory of prior sessions must:
 
 1. `cd /path/to/PiChat && git status && git log --oneline -12`.
-2. Read **this** PLAN.md top to bottom. Cross-check the status header +
+2. Read **this** PLAN.md top to bottom. Cross-check the status header and
    checkboxes against `git log` (completed phases are `phase N: …`
-   commits). Do not execute from `PLAN-19-28.md`.
-3. **Dirty tree check.** As of plan creation the tree was clean on
-   `fd39edc`. If the tree is dirty, finish or restore that work before
-   starting a new phase. `PLAN-19-28.md` is a new untracked (or newly
-   added) archive — it lands in the phase-29 commit with this PLAN.md,
-   not in a drive-by commit.
-4. Find the first unchecked phase. Read its spec **and** the current
-   state of every file it lists (search by the quoted signatures).
-   If an earlier phase is half-done (dirty tree, unpushed commit),
-   finish or repair it first.
+   commits). Do not execute from `PLAN-19-28.md` or `PLAN-29-38.md`.
+3. **Dirty tree check.** If the tree is dirty, finish or restore that work
+   before starting a new phase. An untracked `build/` directory is a known
+   artifact, not work in progress.
+4. Find the first unchecked phase. Read its spec **and** the current state
+   of every file it lists (search by the quoted signatures). If an earlier
+   phase is half-done, finish or repair it first.
 5. Execute the phase spec exactly: tests first, implementation, fast
    gates, commit + push with PLAN.md updated.
-6. If you are mid-phase and the session dies: the next agent starts at
-   step 1. Partial work in the working tree is the resume point.
+6. If the session dies mid-phase, the next agent starts at step 1.
+   Partial work in the working tree is the resume point.
 
 ---
 
-## Phase 29 — Cached tokens, schema count, wire usage `[x]`
+## Phase 39 — Model-facing context meter `[ ]`
 
-**Goal.** Provider usage is decoded, forwarded, accumulated, and
-visible. Cache share and schemas-per-request become measurable.
+**Goal.** Every request ends with one compact meter line the model can
+read: estimated context, window, last prompt/cached/completion tokens,
+schema count, turn index, elapsed time. The meter is never persisted.
 
-**Why.** The paper’s comparison is input tokens and cache share, and
-it asks future work to report schemas per request. We currently throw
-the usage event away. This phase is the instrument; it does not yet
-change MCP delivery.
+**Why.** Finding A. This is the instrument that makes phases 41 and 42
+actionable: the model cannot decide to prune if it cannot see how close it
+is to the threshold.
 
 **Files.**
-- MODIFY `Sources/PiChat/Core/Providers/ProviderTypes.swift` (`ChatUsage`)
-- MODIFY `Sources/PiChat/Provider/OpenAIResponseTypes.swift` (`RawUsage`)
-- MODIFY `Sources/PiChat/Provider/OpenAI.swift` (map cached tokens)
-- MODIFY `Sources/PiChat/Agent/Agent.swift` (stamp `toolSchemaCount` on
-  `.usageUpdate` — keep the change to the existing `.usage` case, do
-  not add a new method on the type body; if that case grows, move the
-  mapping into `Agent+LoopHelpers.swift` as `func stampedUsage(_:schemaCount:)`)
+- ADD `Sources/PiChat/Agent/ContextMeter.swift`
+- ADD `Tests/PiChatTests/AgentTests/ContextMeterTests.swift`
+- MODIFY `Sources/PiChat/Agent/Config.swift` (`meterEnabled`)
+- MODIFY `Sources/PiChat/Agent/Agent+LoopHelpers.swift`
+  (`compactionOverheadTokens()`; a small `appendingMeter(_:to:)` helper if
+  it keeps `Agent.swift` short)
+- MODIFY `Sources/PiChat/Agent/Agent.swift` (`runLoop` locals + injection;
+  **no new stored properties**)
 - MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift`
-  (`handleEvent(.usageUpdate)`, accumulators)
-- MODIFY `Sources/PiChat/UI/AgentChatView.swift` (`tokenUsageBadge` help
-  / accessibility only)
-- MODIFY `Sources/PiChatCLI/main.swift` (print a one-line usage summary
-  on `.agentEnd`)
-- MODIFY tests: `StreamEventTests`, `OpenAIRequestBodyTests` or new
-  `RawUsageTests.swift`, `AgentTests` usage case, `ViewModelTests`
+  (`overlaying` call passes the setting)
+- MODIFY `Sources/PiChat/Core/Models/AppSettings.swift`
+  (`contextMeterEnabled`, default true)
+- MODIFY `Tests/PiChatTests/AgentTests/AgentTests.swift` (request capture)
+- MODIFY `Tests/PiChatTests/AppSettingsTests.swift`
 
 **Design.**
 
-`ChatUsage` gains two fields with defaults so existing call sites
-compile:
-
 ```swift
-public let cachedTokens: Int      // default 0
-public let toolSchemaCount: Int   // default 0; client-stamped, not from the API
+public struct ContextMeter: Sendable, Equatable {
+    public enum Detail: String, Sendable { case full, short }
+
+    public var contextTokens: Int
+    public var contextWindow: Int?
+    public var compactionEnabled: Bool
+    public var triggerFraction: Double
+    public var promptTokens: Int
+    public var cachedTokens: Int
+    public var completionTokens: Int
+    public var toolSchemaCount: Int
+    public var turnIndex: Int
+    public var elapsed: Duration
+    public var detail: Detail
+
+    /// Estimated tokens the meter itself adds to every request.
+    public static let reserveTokens = 64
+
+    public func rendered() -> String
+    public func message() -> Message
+}
 ```
 
-`RawUsage` decodes optional nested details:
+Pinned render format (`detail == .full`):
+
+```
+[meter] context ~12.3k/32k (38%, compacts at 85%) · last prompt 12.1k (cached 9.8k) + completion 340 · 6 tools · turn 3 · 12s
+```
+
+Rules:
+
+- `~` marks an estimate. Percent = `contextTokens / contextWindow`,
+  clamped 0...100, rounded to the nearest integer.
+- No window: `context ~12.3k/? (window unknown)`.
+- Window present, compaction disabled: `(38%, compaction off)`.
+- Window present, compaction enabled: `(38%, compacts at 85%)` using
+  `triggerFraction`.
+- `.short`: `[meter] ~12.3k/32k (38%) · turn 3 · 12s` (omit prompt,
+  completion, tools; keep context, percent, turn, elapsed).
+- Compact numbers: `< 1000` verbatim; `1000..<1_000_000` as `k` with one
+  decimal, trimming a trailing `.0` (`12.3k`, `12k`); `>= 1_000_000` as
+  `M` with one decimal (`1.2M`). One shared formatter, tested.
+- Elapsed: `12s`, `1m04s`, `1h02m`. Rounded down to the second.
+- `message()` returns a `.user` message whose text is exactly one line
+  (the render, no newline) and whose `id` is fresh per call.
+
+Injection (in `runLoop`, inside the stream loop, after `toolDefs` is known):
+
+```swift
+let meter = ContextMeter(
+    contextTokens: predictedRequestTokens(requestMessages, toolCount: toolDefs.count),
+    contextWindow: effectiveContextWindow,
+    compactionEnabled: config.compactionEnabled,
+    triggerFraction: config.compactionTriggerFraction,
+    promptTokens: lastPromptTokens,
+    cachedTokens: lastCachedTokens,
+    completionTokens: lastCompletionTokens,
+    toolSchemaCount: toolDefs.count,
+    turnIndex: turnIndex,
+    elapsed: runStart.duration(to: .now),
+    detail: .full   // phase 42 turns this into config.meterDetail
+)
+let sentMessages = config.meterEnabled
+    ? requestMessages + [meter.message()]
+    : requestMessages
+let predictedTokens = predictedRequestTokens(sentMessages, toolCount: toolDefs.count)
+// pass sentMessages to provider.stream
+```
+
+- `runStart` is a function-local `let runStart = ContinuousClock.now` at the
+  top of `runLoop`; `lastPromptTokens` / `lastCachedTokens` /
+  `lastCompletionTokens` are locals updated in the `.usage` case (they hold
+  the previous turn's values when the next request is built; zero on the
+  first turn). No new stored state.
+- The meter goes **last** so the cacheable prefix is untouched. It is
+  applied to the local array only: `messages` must never contain it. A
+  test asserts this after a run and after a second turn (exactly one meter
+  per request, not accumulating).
+- The meter is counted honestly in both directions:
+  - `predictedRequestTokens(sentMessages, ...)` already counts the real
+    meter text, so do **not** add the reserve there.
+  - Compaction decides on `messages`, which never contain the meter. Add a
+    helper `compactionOverheadTokens()` in `Agent+LoopHelpers.swift`
+    returning `requestOverheadTokens() + (config.meterEnabled ?
+    ContextMeter.reserveTokens : 0)`, and pass it as
+    `SessionCompactor(requestOverheadTokens:)` in `performCompaction`.
+- `meterEnabled` defaults to true in `AgentConfig`; `AppSettings`
+  defaults to true; `AgentConfig.overlaying` gains
+  `meterEnabled: Bool = true` (and passes it through in `send`).
+
+**Tests (RED first).**
+
+1. `rendered()` full: exact string for a fixture with known numbers;
+   contains `%`, cached share, `tools`, `turn`, elapsed.
+2. Number formatting: 999 → `999`, 1000 → `1k`, 12_340 → `12.3k`,
+   999_999 → `1000k` (the k arm rounds to one decimal),
+   1_000_000 → `1M`, 1_200_000 → `1.2M`.
+3. Unknown window renders `/?` and does not divide by zero; compaction
+   off renders `compaction off`.
+4. `.short` omits prompt/completion/tools but keeps context/percent/
+   turn/elapsed.
+5. `message()` is `.user`, single line, no trailing newline.
+6. Agent with a recording provider: after a one-turn run, the **last**
+   message passed to `stream` starts with `[meter]`; `agent.messages`
+   contains no `[meter]` text.
+7. Two turns on the same Agent: each captured request has exactly one
+   meter (count occurrences).
+8. `meterEnabled == false`: no meter in the captured request.
+9. `compactionOverheadTokens()` grows by `ContextMeter.reserveTokens`
+   when the meter is enabled and equals `requestOverheadTokens()`
+   otherwise (direct unit test).
+10. Existing compaction / clamp / usage tests stay green.
+
+**Acceptance.** Fast gates green. Meter present in every request, never in
+`messages`, no new `AgentEvent` case (the CLI switch must keep compiling
+without edits).
+
+**Commit.** `phase 39: model-facing context meter`
+
+---
+
+## Phase 40 — Descriptive runtime prompt `[ ]`
+
+**Goal.** The system prompt describes the runtime (platform, project
+folder, capability summary, "workflow is model-decided") in a few stable
+lines. Dynamic facts stay in the phase-39 meter.
+
+**Why.** Finding D. FreeHand replaces a rule-heavy prompt with a
+descriptive runtime prompt. PiChat's prompt is a persona plus one path
+sentence. Add description, not rules, and keep the prefix stable.
+
+**Files.**
+- ADD `Sources/PiChat/Core/Models/RuntimeDescription.swift`
+- MODIFY `Sources/PiChat/Core/Models/ProjectContext.swift`
+- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift` (compose)
+- ADD `Tests/PiChatTests/RuntimeDescriptionTests.swift`
+- MODIFY `Tests/PiChatTests/ProjectContextTests.swift`
+- MODIFY `Tests/PiChatTests/SystemPromptTests.swift` if it renders the
+  project context
+
+**Design.**
+
+```swift
+public struct RuntimeDescription: Sendable, Equatable {
+    public var base: String
+    public var platform: String          // injected in tests; production uses ProcessInfo
+    public var projectPath: String?
+    public var guidance: String         // "" until phase 42
+
+    public func rendered() -> String
+}
+```
+
+Rendered shape:
+
+```
+<base>
+
+Runtime: PiChat agent on macOS 26.1 · tools: file and shell tools, plus MCP tools exposed on demand.
+Workflow is model-decided; no fixed workflow is imposed.
+Project folder: /Users/me/src/App
+File and shell tools run in the project folder. Pass relative paths like "src/Foo.swift", or absolute paths.
+```
+
+Rules:
+
+- The `Runtime:` line is always present, even with no project folder.
+  (This deliberately changes the old nil-path contract of
+  `buildSystemPrompt`, which returned `base` unchanged; update that test.)
+- The `Project folder:` block appears only when a path exists. Keep the
+  exact `Project folder:` substring and the relative-path instruction:
+  existing tests and phase 33's guarantee depend on them.
+- Platform: `ProcessInfo.processInfo.operatingSystemVersion` →
+  `macOS <major>.<minor>`. Tests pass a fixed string; no test depends on
+  the host OS.
+- No timestamp, date, uptime, file contents, MCP server/tool names, or
+  context window. All of those either change per turn or bust the prefix.
+  The capability summary is a constant string, not derived from the
+  registry.
+- `ProjectContext.buildSystemPrompt(base:projectPath:)` stays the public
+  entry point and delegates to `RuntimeDescription`, so existing call
+  sites keep working. Composition order in `AgentViewModel.send` is:
+  `base` → think instruction (unchanged) →
+  `ProjectContext.buildSystemPrompt` (runtime block) → `guidance`
+  (appended in phase 42). Pin the order with one test.
+
+**Tests (RED first).**
+
+1. With a path: contains `Runtime: PiChat agent on`, the platform string,
+   `Project folder: <normalized path>`, and the relative-path sentence.
+2. With `projectPath == nil`: contains the `Runtime:` line and does
+   **not** contain `Project folder:`. (Rewrite the old nil test.)
+3. Stability: two renders for the same path are equal after mutating a
+   file in that directory (no file bodies, no timestamps).
+4. No `__` in the rendered text (MCP names never leak into the prompt).
+5. A path with a trailing slash and `..` normalizes exactly like
+   `URL(fileURLWithPath:).path`.
+6. `SystemPromptTests`: order is base → think → runtime (one assertion on
+   index order, not exact string equality).
+
+**Acceptance.** Fast gates green. Prompt is byte-identical across turns
+for the same session settings; only the meter (phase 39) varies.
+
+**Commit.** `phase 40: descriptive runtime prompt`
+
+---
+
+## Phase 41 — Model-managed context (`context` verb) `[ ]`
+
+**Goal.** The model can inspect its context (`status`) and drop older
+messages it no longer needs (`prune`). Auto-compaction remains the safety
+net. Pairing, the system prefix, and persistence semantics match the
+compactor.
+
+**Why.** Finding B. This is FreeHand's "the model edits its own context"
+in PiChat's architecture, with the compactor's invariants reused instead
+of reinvented.
+
+**Files.**
+- ADD `Sources/PiChat/Agent/ContextEditing.swift`
+- ADD `Tests/PiChatTests/AgentTests/ContextEditingTests.swift`
+- MODIFY `Sources/PiChat/Agent/Agent.swift` (interception after loop
+  detection, before the scheduler; no new stored property)
+- MODIFY `Sources/PiChat/Agent/Agent+Tools.swift` (advertise `context` in
+  `filteredToolDefinitions`; canonical order)
+- MODIFY `Sources/PiChat/Agent/Config.swift` (`contextToolEnabled`,
+  default true)
+- MODIFY `Sources/PiChat/Tool/SessionCompactor.swift` (extract the
+  pair-safe boundary into a shared internal helper)
+- MODIFY `Sources/PiChat/Agent/SubAgentTool.swift` (exclude `context`
+  from the default child builtins)
+- MODIFY `Tests/PiChatTests/AgentTests/MCPToolFilterTests.swift`
+  (canonical emission-order test now includes `context`)
+- MODIFY `Tests/PiChatTests/ToolTests/SessionCompactorTests.swift`
+  (pair-safe helper stays covered)
+- MODIFY `Tests/PiChatTests/SubAgentTests.swift` (child tool set)
+
+**Design.**
+
+Definition (builtin name, no `__`):
 
 ```json
-"usage": {
-  "prompt_tokens": 1000,
-  "completion_tokens": 50,
-  "total_tokens": 1050,
-  "prompt_tokens_details": { "cached_tokens": 900 }
+{
+  "name": "context",
+  "description": "Inspect or edit your own context. action=status reports the context budget. action=prune removes older messages you no longer need and keeps the most recent ones.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "action": { "type": "string", "enum": ["status", "prune"] },
+      "keepRecent": { "type": "integer", "description": "For prune: messages to keep. Default 20, clamped 8...200." }
+    },
+    "required": ["action"]
+  }
 }
 ```
 
-Missing `prompt_tokens_details` or `cached_tokens` → `cachedTokens = 0`.
-Do **not** invent Anthropic `cache_read_input_tokens` aliases in this
-phase; OpenAI-compatible is the product. If 5801 sends nothing, zeros
-are correct.
-
-When Agent forwards `.usage`, stamp `toolSchemaCount` with
-`filteredToolDefinitions` count from **that turn** (the `toolDefs`
-local already in `runLoop`). Provider-reported `cachedTokens` pass
-through.
-
-ViewModel:
-
-- `lastUsage: ChatUsage?`
-- `sessionPromptTokens`, `sessionCachedTokens` — sum of prompt / cached
-  across `.usageUpdate` events since `clear` / `restoreSession`
-- `lastToolSchemaCount: Int`
-- `handleEvent(.usageUpdate)` must not fall through `default`
-- `clear` / `restoreSession` zero the session sums (same as
-  `contextTokensUsed = 0`)
-
-Badge: **do not change** `current / window total`. Add `.help` text
-`cached N / prompt M (K%) · S schemas` when `lastUsage` is non-nil, and
-an accessibility value under identifier `chat.cachedTokens`. Local
-models with 0 cache still show the help line.
-
-CLI: on `.agentEnd`, if any usage was seen this run, print
-`[usage prompt=… cached=… completion=… schemas=…]` to stdout. Ignore
-usage events in the per-delta switch so they do not spam.
-
-**Tests (RED first).**
-
-1. `RawUsage` JSON **with** `prompt_tokens_details.cached_tokens` →
-   `cachedTokens == 900`.
-2. `RawUsage` JSON **without** the nested object → `cachedTokens == 0`
-   (must not throw).
-3. `ChatUsage` Codable round-trip includes the new fields.
-4. Mock provider yields `.usage` with cached tokens; Agent
-   `.usageUpdate` has those tokens **and** `toolSchemaCount` equal to
-   the number of definitions actually passed to `stream` (use a
-   registry with 2 builtins + 1 MCP tool and a message that does not
-   match the MCP tool → schema count 2, not 3). Until phase 30 the
-   filter still dumps on inventory; this test should use a non-inventory
-   user message and empty-ish context so MCP stays hidden (phase 26
-   behavior).
-5. ViewModel: after a `.usageUpdate`, `lastUsage` and session sums
-   update; `clear()` zeros them.
-6. Existing `StreamEventTests` / `ChatUsage` equality tests stay green
-   (defaults).
-
-**Acceptance.** Fast gates green. `handleEvent` has an explicit
-`.usageUpdate` case. Badge format string unchanged. A live local stream
-may show `cached=0`; that is success.
-
-**Commit.** `phase 29: cached-token accounting and schema count`
-
-### Phase 29 as-shipped
-
-- `RawUsage` decodes `prompt_tokens_details.cached_tokens` (0 if absent).
-- Agent stamps `toolSchemaCount` from that turn's `toolDefs.count`.
-- ViewModel accumulates session prompt/cached totals; `clear`/`restoreSession` zero them.
-- Badge format unchanged; cache line is `.help` + `chat.cachedTokens`.
-- CLI prints `[usage prompt=… cached=… completion=… schemas=…]` on `.agentEnd`.
-
----
-
-## Phase 30 — MCP delivery: list-as-result, grow-only prefix, cap `[x]`
-
-**Goal.** The request `tools` array is small, ordered, and grow-only for
-the life of an `Agent`. Inventory no longer dumps the catalog. A
-whole-server prefix match no longer inserts every tool.
-
-**Why.** This is the paper’s only stable within-protocol cost mechanism
-(Hermes 7 schemas / 70k tokens vs eager 44 schemas / 217k). PiChat’s
-keyword filter is the right *direction*; three holes still take the
-eager path. Do **not** add `mcp_call`.
-
-**Files.**
-- ADD `Sources/PiChat/Core/Agent/Tools/MCPListTool.swift`
-- MODIFY `Sources/PiChat/Agent/Agent.swift` (add `exposedMCPNames` actor
-  state only — no new type-body methods)
-- MODIFY `Sources/PiChat/Agent/Agent+Tools.swift` (`filteredToolDefinitions`)
-- MODIFY `Sources/PiChat/Agent/Agent+Lifecycle.swift` (`reset` clears
-  `exposedMCPNames`)
-- MODIFY `Sources/PiChat/Agent/MCPToolKeywordIndex.swift` (prefix match
-  becomes a candidate boost, not insert-all; expose a ranked candidate
-  list the filter can cap)
-- MODIFY `Sources/PiChat/Agent/Config.swift` (`maxMCPSchemasPerRequest`,
-  default 8)
-- MODIFY `Sources/PiChat/Core/Agent/Tools/ToolProtocol.swift`
-  only if unrelated callers need deterministic iteration; **do not**
-  use name-sort of `allTools()` as the request emission order
-  (see Design)
-- MODIFY `Sources/PiChat/Core/AppState.swift` (`makeAgentViewModel`
-  registers `MCPListTool` when `mcpTools` is non-empty)
-- MODIFY `Tests/PiChatTests/AgentTests/MCPToolFilterTests.swift`
-  (inventory test **changes expectation**)
-- ADD/MODIFY `Tests/PiChatTests/AgentTests/MCPToolKeywordIndexTests.swift`
-- ADD tests for `MCPListTool` under `Tests/PiChatTests/ToolTests/`
-- MODIFY `Tests/PiChatTests/AppStateFactoryTests.swift` if it snapshots
-  registered tool names
-
-**Design.**
-
-Canonical builtin order (stable, documented in a test):
-
-`read`, `grep`, `write`, `edit`, `shell`, `mcp_list`, then MCP tools
-sorted by `name` ascending. `delegate_to_agent` (if present) sits with
-builtins, after `mcp_list`.
-
-That sequence is applied in `filteredToolDefinitions`' **emission**
-step via a rank helper (fixed builtin rank, then MCP alphabetical).
-Do **not** implement the documented order by name-sorting
-`ToolRegistry.allTools()` / `definitions()` — a name sort of the
-builtins is `edit`, `grep`, `mcp_list`, `read`, `shell`, `write` and
-contradicts the sequence above. `allTools()` may still name-sort for
-deterministic iteration of unrelated callers; the request `tools`
-array is whatever `filteredToolDefinitions` emits. Pin emission order
-with a test that a registry containing those six names (plus one MCP
-tool) returns exactly `read, grep, write, edit, shell, mcp_list,
-<mcp…>` — not alphabetical.
-
-`mcp_list`:
-
-- Name `mcp_list` (no `__` → treated as builtin, always in the request
-  when registered).
-- Description must be self-orienting so weak local models route
-  inventory questions through the tool instead of answering from the
-  five primitives alone. Example: `List connected MCP tools by name
-  and one-line description. Call this when asked which tools or
-  servers are available.`
-- Empty object schema. `execute` returns a compact text inventory of
-  MCP tools in the registry (`name` + first line of `description`),
-  grouped by server prefix if present. Truncate with
-  `ToolOutputTruncator` like every other tool. It does **not** return
-  JSON schemas.
-- Register only when `mcpActiveTools` is non-empty (`AppState`). CLI
-  stays at the five primitives.
-
-Filter rules, evaluated in this order:
-
-1. Always include builtins (name does not contain `__`).
-2. If `asksForInventory`: do **not** add MCP schemas. Builtins (including
-   `mcp_list` if registered) only. Do **not** insert names into
-   `exposedMCPNames`.
-3. Candidates = exact name mention ∪ keyword matches ∪ server-prefix
-   matches ∪ `recentToolNames` ∪ `exposedMCPNames`.
-4. **Never drop** a name already in `exposedMCPNames` (grow-only for the
-   Agent instance; `reset` clears it). This is an **exposure ratchet**:
-   a long session that touches many servers can accumulate past the
-   cap because already-exposed names are never dropped. That is
-   accepted for prefix stability in this phase. Implementing this
-   phase **must trace every `Agent.reset` call site** in the app
-   lifecycle (`AgentViewModel.clear`, `restoreSession`, MCP rebuild of
-   the cached VM, new-chat / factory paths) and confirm the ratchet
-   actually clears when the user starts a new sitting — if a path
-   keeps the same `Agent` without `reset`, say so in the commit
-   message. Revisit exposure lifetime in a later plan using phase 29's
-   `lastToolSchemaCount` as the observability hook (a sitting whose
-   schema count only climbs is the signal).
-5. Soft cap `config.maxMCPSchemasPerRequest` (default 8) on MCP names
-   **in the request**. Already-exposed names may exceed the cap (never
-   drop). New names are added until the cap, except **exact name
-   mention in the current context always adds** even over cap (the user
-   named the tool).
-6. Ranking for new slots: exact name > recently invoked > strong keyword
-   match > weak match. Server prefix is a boost on tools of that server,
-   not a blanket insert. If 15 Vikunja tools exist and the user says
-   “use vikunja”, expose at most `cap` of them, ranked.
-7. After computing the set, union it into `exposedMCPNames`, then emit
-   definitions in canonical order.
-
-`filteredToolDefinitions` mutates `exposedMCPNames`. Tests that call it
-twice on one Agent must expect grow-only; tests that need a clean slate
-construct a new Agent (they already do).
-
-Empty message list: builtins only (+ `mcp_list` if registered). Phase 26
-guarantee stands.
-
-**Tests (RED first).**
-
-1. Inventory: user “What tools are available to you?” with
-   `vikunja__list_projects` + `mcp_list` registered → names contain
-   `mcp_list` and **do not** contain `vikunja__list_projects`. Update
-   the existing test; it is supposed to go red, then green.
-2. `mcp_list.execute` output contains `vikunja__list_projects` and its
-   description, not a JSON schema dump. `mcp_list.definition.description`
-   contains `Call this when asked which tools or servers are available`
-   (or the same instruction in those words).
-3. Grow-only: first call with a vikunja mention exposes `vk__create_task`;
-   second call on the **same** Agent with an unrelated user message still
-   includes `vk__create_task`.
-4. `reset` then unrelated message does **not** include it.
-5. Cap: 12 MCP tools on prefix `vk`, user “use vikunja”,
-   `maxMCPSchemasPerRequest = 8` → at most 8 `vk__*` schemas, all
-   `vk__*`, none from another server.
-6. Exact mention over cap: 12 tools already exposed (or cap 1 with 1
-   exposed) + user names `vk__tool_12` → that name is present.
-7. Byte-stable order: two `filteredToolDefinitions` calls with the same
-   messages return equal `[ToolDefinition]` arrays (not just equal sets).
-   `JSONEncoder` of `OpenAIRequestBody.tools` is identical bytes.
-8. Canonical emission order: a registry with `write`, `read`, `mcp_list`,
-   `shell`, `edit`, `grep`, and `vk__list` (unrelated user message, so
-   MCP hidden) emits `read, grep, write, edit, shell, mcp_list` — not
-   alphabetical (`edit, grep, mcp_list, read, shell, write`).
-9. Empty context still returns builtins; image-only / empty list does
-   not return `[]`.
-10. Keyword tests that pin “vikunja mention exposes `vk__create_task`
-    and not `files__read_file`” stay valid (one tool per server, under
-    cap).
-
-**Acceptance.** Fast gates green. A Settings pane with 122 tools no
-longer implies 122 schemas per request. Asking “what tools do you
-have?” in a unit test does not put those 122 names in `toolDefs`.
-Commit message notes which app-lifecycle paths call `Agent.reset`
-(and any path that reuses an Agent without clearing `exposedMCPNames`).
-
-**Commit.** `phase 30: deferred MCP catalog and stable tool prefix`
-
-### Phase 30 as-shipped
-
-- `mcp_list` registered in `makeAgentViewModel` when MCP tools exist; description
-  includes the self-orienting call instruction.
-- Emission order comes from `rankToolDefinitions`, not `allTools()` name-sort.
-- `Agent.exposedMCPNames` grow-only; `Agent.reset` clears it.
-- **Reset call sites:** `AgentViewModel.clear` and `restoreSession` both
-  `enqueueReset` → `agent.reset`. MCP/tool rebuilds (`rebuildAgentViewModel`,
-  `SessionService.rebuildViewModel`) construct a **new** Agent then
-  `restoreSession`, so the ratchet clears. New-chat / factory paths construct a
-  new Agent. **Same sitting:** `send()` reuses the Agent without reset — the
-  ratchet holds across user turns until clear/restore/rebuild (intended).
-
----
-
-## Phase 31 — Failure economics: run outcome + loop events `[x]`
-
-**Goal.** A run that delivered nothing is visible as cost, not just a
-log line. Loop warn/veto/breaker are first-class events.
-
-**Why.** The paper separates completion from cost and shows that failed
-runs spend more than successful ones. The tracker already stops the
-Codex-shaped 108-call spiral; the product cannot see it.
-
-**Files.**
-- MODIFY `Sources/PiChat/Agent/Event.swift`
-- MODIFY `Sources/PiChat/Agent/Agent+LoopHelpers.swift` (`applyLoopDetection`)
-- MODIFY `Sources/PiChat/Agent/Agent+Lifecycle.swift` / `runLoop` end
-  paths (max-iter, breaker, error, clean end)
-- MODIFY `Sources/PiChat/Core/Models/AgentTimeline.swift`
-- MODIFY `Sources/PiChat/UI/AgentTimelineViews.swift` (render the new
-  entry; keep it quiet — one caption line)
-- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift`
-- MODIFY `Tests/PiChatTests/AgentTests/ToolLoopTrackerTests.swift`
-  and `ToolExecutionEventTests.swift` / `AgentTimelineTests.swift`
-  / `ViewModelTests.swift`
-
-**Design.**
-
-New events (framework, no SwiftUI):
-
 ```swift
-case loopObservation(ToolLoopObservation)
-case runEnd(RunOutcome)
-```
+public enum ContextCommand: Sendable, Equatable {
+    case status
+    case prune(keepRecent: Int)
+    case invalid(String)
+    public static func parse(_ argumentsJSON: String) -> ContextCommand
+}
 
-```swift
-public struct RunOutcome: Sendable, Equatable {
-    public enum Kind: String, Sendable { case completed, maxIterations, loopBreaker, error, aborted }
-    public let kind: Kind
-    public let promptTokens: Int
-    public let cachedTokens: Int
-    public let toolSchemaCount: Int
+public enum ContextEditor {
+    public struct PruneResult: Sendable, Equatable {
+        public let messages: [Message]
+        public let removedCount: Int
+        public var changed: Bool { removedCount > 0 }
+    }
+    public static func prune(_ messages: [Message], keepRecent: Int) -> PruneResult
+    public static let summaryPrefix = "[Context pruned by the model"
 }
 ```
 
-Emit `loopObservation` for warn / veto / breaker in
-`applyLoopDetection` (in addition to existing steering / refusal /
-breaker assistant message). Do not change thresholds.
+Parsing: `keepRecent` clamped to `8...200`, default 20; a non-integer or
+unknown action → `.invalid(reason)`.
 
-Emit `runEnd` exactly once per `runLoop` exit:
+Prune algorithm (mirrors the compactor):
 
-| Exit | Kind |
-|---|---|
-| Clean `agentEnd` after an assistant final (no tool calls) | `.completed` |
-| `maxToolIterations` synthetic close | `.maxIterations` |
-| Loop breaker `return nil` from `applyLoopDetection` | `.loopBreaker` |
-| `.error` / thrown | `.error` |
-| abort / cancel | `.aborted` |
+1. `prefixCount = messages.first?.role == .system ? 1 : 0`.
+   `messages.count <= prefixCount + 1` → unchanged (nothing to fold).
+2. `protectedStart` = index of the last `.user` message (the current turn
+   and the assistant tool-call message that follows it are never dropped).
+3. `split = max(prefixCount, protectedStart, messages.count - keepRecent)`.
+4. Walk `split` back while `messages[split].role == .tool` so an assistant
+   tool-call message and its tool results stay together. Reuse the
+   compactor's extracted helper; do not duplicate the loop.
+5. If `split <= prefixCount` → unchanged.
+6. Result = system prefix + one `.user` message
+   `[Context pruned by the model: N older messages removed. Re-read a file or re-run a command if you need the details.]`
+   + `messages[split...]`.
 
-`promptTokens` and `cachedTokens` on `RunOutcome` are the **sum** of
-`.usageUpdate` values seen this run (phase 29) — those are additive
-spend. `toolSchemaCount` is **not** additive: it is per-request
-configuration. Use the **max** (or last, if max is inconvenient) schema
-count observed this run, not the sum. A three-turn run that sent 6, 7,
-then 8 schemas is `toolSchemaCount == 8`, not 21. If the provider sent
-no usage, all three fields are zeros.
+Agent interception (in `runLoop`, after `applyLoopDetection`, before
+`ToolScheduler.planBatches`):
 
-ViewModel:
+- Partition `allowedCalls` into `contextCalls` (`name == "context"` and
+  `config.contextToolEnabled`) and `executableCalls`; keep the original
+  order for the context calls.
+- For each context call:
+  1. `continuation.yield(.toolExecutionStart(toolCallID:toolName:))`.
+  2. `.status` → render the phase-39 meter (`config.meterDetail`) plus
+     message count and compaction threshold. No mutation.
+  3. `.prune` → run `ContextEditor.prune`; if unchanged, say so.
+  4. `.invalid` → explanatory error text; no mutation.
+  5. Append a `.tool` message with `toolCallID: call.id`,
+     `toolName: "context"` and the result text.
+  6. Yield `.toolExecutionEnd(... .success(text))`,
+     `.messageStart(result)`, `.messageEnd(result)`.
+  7. If pruned, yield `.messagesReplaced(messages)` **after** the result is
+     appended, so the ViewModel's `contextSnapshot` matches the model-
+     facing array exactly (same contract as compaction).
+- Then run the normal batch for `executableCalls`.
+- `loopTracker.recordExecuted` still runs for all `allowedCalls` at the end
+  (context calls count toward loop detection).
+- If `contextToolEnabled == false`, the definition is not advertised. A
+  call that arrives anyway goes through the normal registry path and fails
+  as an unknown tool (existing error handling).
 
-- `lastRunOutcome: RunOutcome?`
-- `wastedPromptTokens: Int` — add `promptTokens` when `kind` is
-  `maxIterations`, `loopBreaker`, or `error` (not `aborted` — user
-  asked to stop; not `completed`)
-- `clear` / `restoreSession` zero wasted + last outcome
-- Timeline: new `AgentTimelineEntry.loop(id:level:tool:count:)` rendered
-  as a secondary caption (`loop warn read ×2`). Do not invent a banner.
+Sub-agents: `SubAgentTool`'s "empty tools means builtins" filter excludes
+`context` alongside `mcp_list` and `delegate_to_agent`. Named `Tools:`
+lists may still request it (same rule as MCP names).
 
-CLI: print `[run loopBreaker prompt=…]` on non-completed `runEnd`.
-
-**Tests (RED first).**
-
-1. Repeated identical tool calls at veto threshold emit
-   `.loopObservation` with `.veto` (in addition to the refused tool
-   result). Breaker emits `.loopObservation` `.breaker` and `.runEnd`
-   `.loopBreaker`.
-2. Max-iter path emits `.runEnd` `.maxIterations`.
-3. Clean stop emits `.runEnd` `.completed`.
-4. ViewModel: a `.runEnd` `.loopBreaker` with `promptTokens: 100`
-   increments `wastedPromptTokens` by 100; `.completed` does not.
-   `toolSchemaCount` on a run that saw usage updates of 6 then 8 schemas
-   is 8, not 14.
-5. Timeline builder includes a `.loop` entry when the observation is
-   passed in **or** when the assistant/tool messages already encode the
-   refusal — pick one source (prefer the event, stored on the ViewModel
-   as `recentLoopObservations` for the in-flight run) so the UI does
-   not require persistence of a new message role.
-6. Existing loop-threshold tests stay green (behavior of warn/veto/
-   breaker is unchanged).
-
-Keep the timeline change small. If wiring a new entry through
-`AgentTimelineBuilder.build` requires an extra parameter, add
-`loopObservations: [ToolLoopObservation] = []` rather than overloading
-`lastError`.
-
-**Acceptance.** Fast gates green. A veto/breaker run is visible in the
-timeline and `wastedPromptTokens` without changing loop policy.
-
-**Commit.** `phase 31: run outcome and loop events`
-
----
-
-## Phase 32 — Sub-agent hygiene `[x]`
-
-**Goal.** A sub-agent is a thin clone of the parent: same loop/compaction
-policy, builtin tools unless the definition names more, usage rolled up.
-
-**Why.** Empty `Tools:` currently means the full MCP registry. Child
-config drops the loop breaker. Child usage is invisible. All three
-contradict the paper and phase 19’s cancel path.
-
-**Files.**
-- MODIFY `Sources/PiChat/Agent/SubAgentTool.swift`
-- MODIFY `Sources/PiChat/Agent/Config.swift` only if a helper is cleaner
-  than copying fields inline
-- MODIFY `Tests/PiChatTests/SubAgentTests.swift`
-
-**Design.**
-
-Tool set:
-
-- `subDef.tools.isEmpty` → builtins only: names that do **not** contain
-  `__`, excluding `mcp_list` and `delegate_to_agent` (no nested
-  delegation unless named).
-- Non-empty `Tools:` list → those names only (including an MCP name if
-  explicitly listed). Unknown names are skipped, not an error.
-
-Config copied from `parentConfig`: `maxToolIterations`,
-`softHandoffThreshold`, `softHandoffMinCap`, `loopWarnThreshold`,
-`loopVetoThreshold`, `loopBreakerVetoStreak`, `compactionEnabled`,
-`compactionTokenThreshold`, `contextWindow`,
-`compactionTriggerFraction`, `streamRetryPolicy`,
-`maxConcurrentTools`, `maxMCPSchemasPerRequest`. Child keeps its own
-`systemPrompt` / `temperature` / `maxTokens` as today.
-
-Usage: sum child `.usageUpdate` events; append a one-line suffix to the
-returned string only if the sum is non-zero, e.g.
-`\n[sub-agent usage prompt=… cached=…]`. Do **not** invent a new parent
-event in this phase (phase 31 already has `usageUpdate` on the parent
-for the parent’s own turns). Optional: yield parent `.usageUpdate` with
-the child’s totals — only if a test wants it and it does not double-count
-the status badge. Prefer the suffix; keep the parent badge about the
-parent stream.
+Canonical emission order becomes:
+`read, grep, write, edit, shell, context, mcp_list, delegate_to_agent`.
 
 **Tests (RED first).**
 
-1. Definition with `tools: []` and a registry of `read` +
-   `vk__list` → child `stream` is invoked with tool names that contain
-   `read` and do not contain `vk__list`. Inspect via a recording
-   provider (capture `tools` passed to `stream`).
-2. Definition with `tools: ["vk__list"]` → child sees `vk__list`, not
-   `read`.
-3. Child config `loopVetoThreshold` equals parent (set parent to 9 so
-   the default-8 would fail the assertion).
-4. Recording provider emits `.usage`; parent tool result contains
-   `prompt=` from that usage.
-5. Existing `execute with valid agent returns response` stays green.
+1. Definition: name `context`, action enum has `status` and `prune`,
+   `action` required, description contains `status` and `prune`.
+2. Parse: `status`; `{"action":"prune"}` → default 20;
+   `{"action":"prune","keepRecent":1}` → 8;
+   `{"action":"prune","keepRecent":9999}` → 200;
+   unknown action and malformed JSON → `.invalid`.
+3. `ContextEditor.prune` unit:
+   - system message preserved;
+   - recent N kept, summary inserted once;
+   - an assistant tool-call message immediately followed by tool results
+     straddling the boundary is kept whole;
+   - the last `.user` message and everything after it are never removed;
+   - a conversation shorter than N is unchanged.
+4. Agent integration (scripted provider, one turn): the model calls
+   `context` with `{"action":"prune","keepRecent":8}`, then answers.
+   Assert: summary marker in `agent.messages`; tool result exists with
+   the matching `toolCallID`; `.messagesReplaced` was yielded; system
+   message still first.
+5. `status` does not remove anything (message count before/after differs
+   only by the assistant tool-call and tool-result messages).
+6. Invalid action: result text explains the error, run completes, no
+   `.messagesReplaced`.
+7. `contextToolEnabled == false`: `context` absent from the definitions
+   passed to `stream`.
+8. Sub-agent with an empty `Tools:` list does not see `context`.
+9. Canonical order test updated to include `context` between `shell` and
+   `mcp_list`.
+10. Existing auto-compaction tests stay green (the model never pruning
+    still compacts at the threshold).
 
-**Acceptance.** Fast gates green. Omitting `Tools:` in AGENTS.md is a
-narrow sub-agent, not a hidden MCP dump.
+**Acceptance.** Fast gates green. A pruned context still pairs every
+tool call with its result, and the ViewModel snapshot equals
+`agent.messages` after `.messagesReplaced`.
 
-**Commit.** `phase 32: sub-agent inherits thin tools and loop policy`
+**Commit.** `phase 41: model-managed context verb`
 
 ---
 
-## Phase 33 — Thin, stable system prompt `[x]`
+## Phase 42 — Model-adaptive scaffolding `[ ]`
 
-**Goal.** `ProjectContext.buildSystemPrompt` injects the project path
-and the relative-path instruction, not file bodies.
+**Goal.** Scaffolding intensity follows the model: frontier models keep
+the descriptive prompt and user compaction setting; local/unknown models
+get short guidance, earlier compaction, fewer MCP schemas, and a shorter
+meter.
 
-**Why.** File snippets are eager context the model can `read`. They also
-change after `write`/`edit`, so the system-prompt prefix is unstable
-across turns of the same session (`AgentViewModel.send` rebuilds it
-every time).
+**Why.** Finding C and FreeHand's own reversal on weaker models. PiChat
+already has the classification point (`ModelFormatConfig.detect`); this
+phase adds a parallel, tested classifier for harness behavior. It must not
+change wire format.
 
 **Files.**
-- MODIFY `Sources/PiChat/Core/Models/ProjectContext.swift`
-- MODIFY `Tests/PiChatTests/ProjectContextTests.swift`
-- MODIFY `Tests/PiChatTests/AppStateFactoryTests.swift` if it expects
-  README bodies in the rendered prompt
-- Do **not** delete `WorkspaceContextBuilder` in this phase (tests still
-  cover it). Phase 34 periphery decides.
+- ADD `Sources/PiChat/Core/Models/ModelScaffolding.swift`
+- ADD `Tests/PiChatTests/ModelScaffoldingTests.swift`
+- MODIFY `Sources/PiChat/Core/ViewModels/AgentViewModel.swift` (guidance,
+  compaction `min`, meter detail)
+- MODIFY `Sources/PiChat/Core/AppState.swift` (MCP schema cap for the
+  parent config)
+- MODIFY `Sources/PiChat/Agent/Config.swift` (`meterDetail`)
+- MODIFY `Tests/PiChatTests/SystemPromptTests.swift` (one case per new
+  family, per `AGENTS.md`)
+- MODIFY `Tests/PiChatTests/ViewModelTests.swift` (threshold precedence)
 
 **Design.**
 
-`buildSystemPrompt` keeps:
+```swift
+public struct ModelScaffolding: Sendable, Equatable {
+    public enum Guidance: String, Sendable { case descriptive, guided }
+
+    public let guidance: Guidance
+    public let promptAddendum: String
+    public let compactionCeiling: Double
+    public let mcpSchemaCap: Int?
+    public let meterDetail: ContextMeter.Detail
+
+    public static func detect(for modelID: String) -> ModelScaffolding
+}
+```
+
+Classification (first match wins):
+
+1. Local prefixes `mlx-community/`, `lmstudio-community/`, `prism-ml/`,
+   `atomicchat/` (case-insensitive) → `.guided`. Local wins over family
+   names: a local Qwen is still a small-model deployment.
+2. Frontier families: `claude`, `sonnet`, `opus`, `gpt`, `gemini`,
+   `grok`, `deepseek-v4-pro`, `glm-5`, `minimax-m3`, `kimi-k2`, `mimo`
+   → `.descriptive`.
+3. Everything else → `.guided` (safe default; FreeHand shows minimal
+   harnesses hurt weaker models).
+
+Values:
+
+| Field | descriptive | guided |
+|---|---|---|
+| `promptAddendum` | `""` | short guidance, ≤ 60 words |
+| `compactionCeiling` | `1.0` | `0.70` |
+| `mcpSchemaCap` | `nil` (keep default 8) | `4` |
+| `meterDetail` | `.full` | `.short` |
+
+Guided addendum (no workflow steps, just posture):
 
 ```
-\(base)
-
-Project folder: \(normalizedPath)
-All read, write, edit, and shell tools use this as the working directory. \
-Pass filenames relative to the project folder (e.g. "src/Foo.swift"), or use absolute paths.
+Guidance for this model: act one step at a time and keep each tool result small. \
+Prefer read/grep over shell for inspection. If the meter nears the compaction \
+threshold, use the context tool to prune older messages. When a tool fails, \
+change the approach instead of repeating the same call.
 ```
 
-Remove the `WorkspaceContextBuilder` call and the appended file dump.
-Missing directory still includes the path line (existing test). `nil`
-project path still returns `base` unchanged.
+Application:
+
+- `AgentConfig` gains `meterDetail: ContextMeter.Detail = .full`;
+  `overlaying(...)` gains `meterDetail: ContextMeter.Detail = .full` and
+  copies it. The phase-39 meter construction switches from the hard-coded
+  `.full` to `config.meterDetail`.
+- `AgentViewModel.send`:
+  `let scaffolding = ModelScaffolding.detect(for: agent.provider.modelID)`;
+  `runtimeGuidance = scaffolding.promptAddendum`;
+  `effectiveThreshold = min(AppSettings.contextCompactionThreshold,
+  scaffolding.compactionCeiling)`; pass `meterDetail` through
+  `overlaying`.
+- `AppState.makeAgentViewModel`: `maxMCPSchemasPerRequest:
+  scaffolding.mcpSchemaCap ?? 8`.
+- No change to `ModelFormatConfig`, provider wire format, or the verified
+  model list's format entries.
 
 **Tests (RED first).**
 
-1. Rewrite `build system prompt includes workspace context`: still
-   contains `Project folder:` and `README.md` must **not** be required;
-   assert `This is the README` is **absent**. That is the red.
-2. Missing directory / nil path tests unchanged.
-3. **Required** stability: two `buildSystemPrompt` calls on the same
-   `projectPath` return **equal** strings after mutating a file in that
-   directory (write or overwrite README/body between the calls). The
-   prompt must not depend on workspace file contents.
+1. Matrix (exact IDs from `AGENTS.md`):
+   - `mlx-community/Qwen3.8-27B-4bit` → guided
+   - `lmstudio-community/Phi-4-mini-reasoning-MLX-4bit` → guided
+   - `Openrouter/anthropic/claude-sonnet-4.6` → descriptive
+   - `Openrouter/x-ai/grok-4.3` → descriptive
+   - `z.AI/glm-5.1` → descriptive
+   - `OpenCode Go/minimax-m3` → descriptive
+   - `OpenCode Go/deepseek-v4-pro` → descriptive
+   - `Openrouter/moonshotai/kimi-k2.6` → descriptive
+   - `Xiaomi MiMo/mimo-v2.5-pro` → descriptive
+   - `foo/bar-unknown` → guided
+2. Guided prompt contains the addendum; descriptive prompt does not.
+3. Threshold precedence: user 0.9 + guided → 0.70; user 0.5 + guided →
+   0.50; descriptive + user 0.9 → 0.90.
+4. MCP cap: guided config has 4; descriptive has 8.
+5. Meter detail: guided `.short`, descriptive `.full`.
+6. `SystemPromptTests` gains one case per representative family
+   (local guided, frontier descriptive) as `AGENTS.md` requires when
+   model support changes.
+7. Existing think-instruction tests stay green.
 
-**Acceptance.** Fast gates green. `WorkspaceContextTests` still pass
-(the builder is unused by production, still unit-tested).
+**Acceptance.** Fast gates green. No wire-format change; a frontier model
+behaves exactly as before except it now gets the runtime description and
+meter from phases 39–40. Local models compact earlier and see shorter
+meter lines.
 
-**Commit.** `phase 33: system prompt is path-only`
+**Commit.** `phase 42: model-adaptive scaffolding`
 
 ---
 
-## Phase 34 — World-state fixture, docs, wrap-up gates `[x]`
+## Phase 43 — Trust-gated project instructions `[ ]`
 
-**Goal.** One agent test that inspects the filesystem, a one-bullet
-citation in AGENTS.md, dead-code sweep, full gates recorded here.
+**Goal.** `AGENTS.md` is parsed into sub-agent definitions only after the
+user explicitly trusts the project folder. Trust is per canonical path,
+persisted, revocable, and reflected in the UI.
 
-**Why.** The paper’s method — and the companion analysis’s scoped
-ask — is to verify the world, not the closing paragraph. Wrap-up is
-where periphery is allowed to delete `WorkspaceContextBuilder` if
-nothing production-side references it.
+**Why.** Finding E. Repository content currently decides which tools a
+sub-agent may run. FreeHand treats repo content as untrusted input for
+exactly this reason.
 
 **Files.**
-- ADD `Tests/PiChatTests/WorldStateVerificationTests.swift`
-- MODIFY `AGENTS.md` (philosophy or architecture rules — one bullet)
-- Possibly DELETE `Sources/PiChat/Context/WorkspaceContextBuilder.swift`
-  and `Tests/PiChatTests/ContextTests/WorkspaceContextTests.swift`
-  **only if** `periphery scan` reports the builder unused after phase 33
-- MODIFY this PLAN.md (completion section)
-- `README.md` only if a sentence about MCP inventory is now wrong
+- ADD `Sources/PiChat/Core/Models/ProjectTrust.swift`
+- ADD `Tests/PiChatTests/ProjectTrustTests.swift`
+- MODIFY `Sources/PiChat/Core/Models/AppSettings.swift`
+  (`trustedProjectPaths`)
+- MODIFY `Sources/PiChat/Core/AppState.swift`
+  (`isProjectTrusted`, `setProjectTrust`, guard in
+  `reloadSubAgentDefinitions`)
+- MODIFY `Sources/PiChat/UI/AgentChatView.swift` (folder menu toggle)
+- MODIFY `Tests/PiChatTests/AppSettingsTests.swift`
+- MODIFY `Tests/PiChatTests/AppStateFactoryTests.swift` (the `AGENTS.md`
+  fixture now requires trust before definitions appear)
 
 **Design.**
 
-World-state tests (unit, mock provider, **no** 5801):
-
-1. **Tool actually writes.** Temp directory + `WriteTool(workingDirectory:)`.
-   Scripted provider: one turn with a `write` tool call (`filePath` /
-   `contents`), then stop. After `agent.run` completes, assert
-   `FileManager` sees the file and the contents match. Do **not** assert
-   on assistant text.
-2. **Self-report is not completion.** Same fixture, provider emits only
-   assistant text `"Done. hello.txt written."` and no tool calls. Assert
-   the file does **not** exist. This pins the evaluation rule for any
-   future matrix work: inspect the world.
-
-Do not hit the network. Do not add a GitHub MCP fixture.
-
-AGENTS.md — add under Philosophy, not a new section:
-
-```
-MCP catalogues are delivered on demand (keyword filter + mcp_list), never
-eagerly. External evidence: Alier et al. 2026 (arXiv:2608.08654) — scaffolding
-cost dominates MCP vs CLI; eager catalogues were 3× on-demand delivery.
+```swift
+public enum ProjectTrust {
+    public static func canonicalPath(for url: URL) -> String
+    public static func isTrusted(_ url: URL, in trustedPaths: [String]) -> Bool
+}
 ```
 
-If that disagrees with a later detector/test, the code wins (same rule
-as phase 26).
+- `canonicalPath` = `url.standardizedFileURL.resolvingSymlinksInPath().path`
+  (trailing slashes, `..`, and symlinks collapse to one form).
+- `AppSettings.trustedProjectPaths: [String]` in `UserDefaults`, normalized
+  and de-duplicated on write, stable-sorted for deterministic tests.
+- Default is **untrusted**. `isTrusted` compares canonical strings exactly;
+  trust is not inherited by subdirectories or parents.
+- `AppState.reloadSubAgentDefinitions()`:
+  - no project folder → `subAgentDefinitions = []`;
+  - untrusted → `subAgentDefinitions = []` and
+    `projectInstructionsBlocked = true`;
+  - trusted → parse as today, `projectInstructionsBlocked = false`.
+- `AppState.setProjectTrust(_ trusted: Bool)` updates the stored paths,
+  calls `saveSettings()`, `reloadSubAgentDefinitions()`, and
+  `sessionService.rebuildAllViewModelsForToolChange()` so an already-built
+  agent loses or gains the sub-agent tool. Do it only when nothing is
+  streaming (`ifNotStreaming` paths already exist in the rebuild APIs).
+- UI: in the composer footer's project menu (the `Button`/`Menu` around
+  `AgentChatView.swift:463–492`), add a `Toggle` labeled
+  `Trust AGENTS.md` with a lock icon, enabled only when a project folder
+  is selected. Binding: get `appState.isProjectTrusted`, set
+  `appState.setProjectTrust($0)`. When untrusted, the folder button shows
+  `folder.badge.questionmark` (or a small lock overlay) instead of
+  `folder`.
+- Migration note (put it in the commit message): existing users stop
+  loading `AGENTS.md` sub-agents until they trust the folder. That is the
+  intended security change; the toggle is the affordance.
 
-**Wrap-up commands (this phase, after fast gates):**
+**Tests (RED first).**
+
+1. `canonicalPath`: trailing slash, `/a/b/../c`, symlink to a directory
+   (create the symlink in a temp dir), and duplicate inputs all collapse.
+2. `isTrusted`: exact path true; child of a trusted path false; parent
+   false; different case follows the canonical string.
+3. `AppSettings` round-trip: set `[" /tmp/a ", "/tmp/a", "/tmp/b"]` →
+   `["/tmp/a", "/tmp/b"]`; default empty.
+4. `reloadSubAgentDefinitions` with an `AGENTS.md` fixture:
+   untrusted → `[]`; trusted → parsed definitions; revoke → `[]`.
+5. Trust change triggers a rebuild of cached view models (assert with the
+   same observable the MCP rebuild tests use).
+6. The `AGENTS.md` fixture in `AppStateFactoryTests` is trusted explicitly
+   before asserting definitions; a second case asserts untrusted is empty.
+7. Existing project-folder save/restore tests stay green.
+
+**Acceptance.** Fast gates green. No automatic `AGENTS.md` parse without a
+trusted path; the app opens and the toggle reflects persisted state.
+
+**Commit.** `phase 43: trust-gated project instructions`
+
+---
+
+## Phase 44 — Wrap-up: docs, full gates, completion `[ ]`
+
+**Goal.** One AGENTS.md bullet, full gate run recorded, completion table,
+and the phase checklist closed.
+
+**Files.**
+- MODIFY `AGENTS.md` (one Philosophy bullet)
+- MODIFY this PLAN.md (status header, checkboxes, completion section)
+- MODIFY `README.md` only if a user-facing statement about `AGENTS.md` is
+  now wrong
+
+**Design.**
+
+AGENTS.md, under Philosophy (not a new section):
+
+```
+Scaffolding scales with the model: frontier models get a descriptive runtime
+prompt, a context meter and self-managed context; local/weaker models get short
+guidance and earlier compaction. Evidence: Zeng et al. 2026, Freehand
+(arXiv:2612.02442) — minimal harnesses win on frontier models and lose on
+weaker ones.
+```
+
+Also add one line to the Skills/security area if the trust gate is not
+mentioned elsewhere:
+
+```
+Project AGENTS.md is untrusted input: sub-agent definitions load only after
+the user trusts the folder.
+```
+
+**Wrap-up commands (after fast gates):**
 
 ```bash
-xcodegen generate
-
 swiftlint --strict
 swiftformat --lint Sources
 periphery scan
@@ -815,192 +883,35 @@ xcodebuild test \
   -scheme PiChat \
   -destination 'platform=macOS' \
   -enableCodeCoverage YES \
-  -resultBundlePath /tmp/PiChat.xcresult
+  -resultBundlePath /tmp/PiChat-freehand.xcresult
 ```
 
 Expect the documented live-model/MCP failures. Anything **new** in
 `PiChatTests` is a blocker. Launch the app once and confirm it stays up
 ~8 s.
 
-Update this PLAN.md: mark phase 34 `[x]`, write a short Completion
-section with gate numbers.
+Update this PLAN.md: mark phase 44 `[x]`, write a short Completion
+section with gate numbers and any deviations.
 
-**Tests.** The two world-state cases above. `PackageManifestTests` /
-README only if a string they pin changed.
+**Tests.** None new. The whole suite is the test.
 
-**Acceptance.** Fast gates green. `periphery scan` clean (or only
-documented ignores). Full xcodebuild run recorded below. World-state
-tests fail if `WriteTool` is stubbed to return `"ok"` without touching
-disk.
+**Acceptance.** Fast and full gates recorded below the phase. Every
+checkbox ticked. `PLAN-29-38.md` remains untouched.
 
-**Commit.** `phase 34: world-state fixture, paper citation, wrap-up gates`
+**Commit.** `phase 44: freehand lessons wrap-up and gates`
 
-### Completion (2026-08-23)
+---
 
-Phases 29–34 are done. Fast gates are green. Live matrix was not re-run
-(documented variance / hang from PLAN-19-28); unit suite is the blocker.
+## Risks and mitigations
 
-| Gate | Result |
+| Risk | Mitigation |
 |---|---|
-| `xcodegen generate` | created `PiChat.xcodeproj` |
-| `swiftformat --lint Sources` | clean |
-| `swiftlint --strict` | 0 violations |
-| `periphery scan` | no unused code. `WorkspaceContextBuilder` kept (`retain_public: true`; still covered by `WorkspaceContextTests`) |
-| `swift test --filter PiChatTests` | **649 tests / 103 suites** passed |
-| `xcodebuild test` `-only-testing:PiChatUnitTests` | **TEST SUCCEEDED** (649 / 103, 21.2 s) → `/tmp/PiChat.xcresult` |
-| App launch | Debug `PiChat.app` stayed up 8 s (`pgrep` saw the process), then quit |
-
-**Not deleted:** `WorkspaceContextBuilder` — public API, periphery
-`retain_public` does not flag it; unit tests still cover the builder.
-
----
-
-## Phase 35 — Honest window: calibrated accounting, clamp, window learning `[x]`
-
-**Goal.** A session can no longer 400 against the context window: the
-estimate counts what is actually sent, is calibrated against provider
-usage, is clamped before every request, and learns the server's true
-limit from a rejection instead of dying.
-
-**Why.** A DGX Spark run failed at exactly one token over
-(65,536 window − 8,192 reserved = 57,344 input ceiling; the request
-carried 57,345). The reserve fix from PLAN-19-28 covered the output
-side; three input-side holes remained:
-
-1. `estimateTokens(contentText)` misses assistant tool-call arguments —
-   where `write`/`edit` file bodies live — plus injected system prompt,
-   tool schemas, and framing. JSON-dense arguments tokenize ~2.5-3
-   chars/token vs the 3.6 assumption, so real usage outran the cushion.
-2. `resolvedContextWindow` trusts catalog context lengths, which
-   advertise model *capability* (131072) while the runtime enforces a
-   smaller KV cache (65536).
-3. No hard guarantee: compaction preserves the last 6 messages verbatim,
-   so an oversized tail (tool results capped at 1 MB / 2,000 lines —
-   ~250k tokens) made compaction a no-op and the request went out anyway.
-
-**Design (as implemented).**
-
-- `Message.estimatedTokens` — text + thinking + tool-call arguments
-  (`encodeToolCallArguments`) + 1,100/image. The compactor and clamp
-  both use it; `contentText` remains display-only.
-- `SessionCompactor` gains `requestOverheadTokens` (system prompt
-  injection + `lastRequestSchemaCount × 100` schemas + 32 framing) and
-  `calibrationFactor`.
-- `Agent.tokenCalibration` — EMA (α 0.5, clamped 0.5–3.0) of provider
-  `prompt_tokens` ÷ predicted request tokens, updated on every `.usage`.
-  The badge (`refreshContextTokensUsed`) applies it too.
-- `ContextClamp.clamped(_:toBudget:)` (`Tool/ContextBudget.swift`) —
-  pre-flight degradation after compaction when the calibrated estimate
-  still exceeds window − reserve − 5% headroom: elide pre-tail tool-call
-  arguments (id/name survive so pairing holds), then floor-truncate tool
-  results (400 chars), then text blocks (2,000 chars; system and newest
-  message verbatim). Model-facing only, via `.messagesReplaced`.
-- `parseContextLengthLimit(_:)` — regex over the rejection text
-  (`context (length|window)\D{0,24}(\d+)`, case-insensitive); DGX and
-  OpenAI phrasings both parse.
-- Recovery: on a context-length error (stream-event or thrown), adopt
-  the parsed limit as `learnedContextWindow` (overriding the catalog),
-  yield `.contextWindowLearned`, force-compaction + clamp, retry **once**
-  per run; the error banner is suppressed for the recoverable first
-  failure. A second failure surfaces normally. `RetryClassifier` already
-  treats overflow as non-retryable, so the two policies cannot fight.
-- Persistence: `AgentSession.learnedContextWindow` → `SessionData`
-  (encodeIfPresent) → `restoreSession(learnedContextWindow:)`; the
-  ViewModel overlays `min(contextWindow, learned)` into every send.
-  Chat Settings shows the effective window ("server-reported" when
-  learned). CLI prints `[context window learned: N tokens]`.
-
-**Tests.** `Tests/PiChatTests/AgentTests/ContextAccountingTests.swift`
-(14): estimate basis (write args, images), overhead + calibration
-trigger, agent calibration from usage, clamp passes (elide / tail
-truncation / no-op) plus a run-level size bound, parser (DGX + OpenAI +
-negatives), learn-and-retry-once (events, request count, learned
-window), non-context errors still fail, single-retry bound, session
-round-trip. Full suite: 666 tests / 105 suites green; swiftlint
-`--strict` and swiftformat clean.
-
-**Deviations from the approved spec.** None of substance: the retry for
-event-delivered errors continues the outer turn loop (vision-retry
-precedent) while the thrown-path retry continues the stream loop; the
-error-banner suppression for the recoverable first failure is an
-addition the spec implied but did not state.
-
-**Commit.** `phase 35: calibrated context accounting and window learning`
-
----
-
-## Phase 36 — Provider-owned model selection `[x]`
-
-**Goal.** Selecting a model always selects its serving provider too, even
-when model IDs overlap across local, LAN, and remote endpoints.
-
-**Why.** The picker flattened local models across provider profiles, which
-discarded the identity needed to route a selected DGX Spark model. Provider
-switching and model switching were separate UI mutations, so cache rebuilds
-and persistence could observe an intermediate provider/model pair.
-
-**Design (as implemented).**
-
-- `ModelCatalogSnapshot.localGroups` retains each profile's local catalog;
-  the picker presents both local and remote models under their serving
-  provider and passes that identity into resolution.
-- `AppState.selectModel(_:providerID:for:)` atomically updates the selected
-  session model and provider, global provider selection, cached agent view
-  model, defaults, and persisted session.
-- The provider-detail model list uses the same atomic path. Model switching
-  is unavailable while a response streams, avoiding a stale view model write
-  after selection.
-
-**Tests.** The selector regression creates a DGX Spark profile and verifies
-the selected model/provider pair in the session, provider service, rebuilt
-agent view model, and persisted `SessionData`. Aggregation coverage verifies
-local provider groups retain duplicate model ownership. Release gates:
-`swiftlint --strict`, `swiftformat --lint Sources`, and `periphery scan`
-are clean; `PiChatUnitTests` passed 674 tests across 106 suites with coverage
-at `/tmp/PiChat-v0.2.3-unit.xcresult`.
-
-**Commit.** `phase 36: make model selection provider-owned`
-
----
-
-## Phase 37 — CLI streaming output `[x]`
-
-**Goal.** Render each streamed assistant response once in the command-line
-client and exit cleanly when standard input closes.
-
-**Why.** Agent stream events carry complete message snapshots. The CLI printed
-every snapshot verbatim, duplicating all prior text as a response grew, and
-continued its run loop after EOF despite advertising Ctrl-D as an exit path.
-
-**Design (as implemented).** A framework-owned accumulator derives appended
-text and thinking content per assistant message. The CLI uses it for start,
-update, and end events, then clears the snapshot at completion. Its input task
-now exits successfully after `readLine()` reaches EOF.
-
-**Tests.** `MessageSnapshotDeltaAccumulatorTests` covers both successive
-snapshots and reset-before-retry behavior. A DGX Spark smoke test using
-`qwen3.8-27b` confirmed non-duplicated output and process exit at EOF.
-
----
-
-## Phase 38 — Session-derived new-session selection `[x]`
-
-**Goal.** A new session retains the active session's valid provider and model
-pair rather than resolving only a global default provider.
-
-**Why.** Opening a new session from DGX Spark could retain its Qwen model ID
-but route it to localhost when global last-used state was stale.
-
-**Design (as implemented).** `AppState` resolves the active session's valid
-provider and model before publishing the new session. `SessionService` assigns
-both fields before selection; absent or stale session configuration still uses
-the established global fallback.
-
-**Tests.** `AppStateFactoryTests` creates a DGX Spark/Qwen session while the
-global selection points to localhost, then verifies the new session, global
-selection, and persisted session retain the DGX provider/model pair.
-
-**Commit.** `phase 38: preserve active session model selection`
+| A local chat template rejects a trailing `.user` message after tool results | Meter tests use the mock provider; if a live model rejects it, append the meter text to the last tool result instead and record the deviation. Do not put the meter in the system prompt (prefix instability). |
+| Prune splits a tool-call/tool-result pair | Shared pair-safe helper + unit test + protected current turn. |
+| Weak models get distracted by a long meter | Phase 42 shortens it to `.short` for guided models. |
+| Adaptive classification is wrong for a model | Unknown defaults to guided (the safer side per FreeHand's reversal); it only changes prompt text, threshold ceiling, schema cap and meter detail. |
+| Trust gate silently disables existing sub-agents | UI toggle + commit-message migration note + explicit tests. |
+| Meter text pollutes persisted transcripts | It is appended to the local request array only; asserted in tests. |
 
 ---
 
@@ -1008,25 +919,19 @@ selection, and persisted session retain the DGX provider/model pair.
 
 | Idea | Why later |
 |---|---|
-| Hermes-style `mcp_call` wrapper | Extra calling convention; local XML models already struggle |
-| Prompt-prefix / KV cache at the 5801 proxy | Server feature, not the client; phase 29 tells us whether hosted cache share is real |
-| Cap exposed MCP names with a Settings slider | 8 is a constant until we have usage data |
-| Revisit MCP exposure lifetime (ratchet vs per-turn) | Phase 30 accepts grow-only for prefix stability; use `lastToolSchemaCount` (phase 29) to see if long sittings only climb |
-| Live GitHub-style world-state matrix | Needs a fixture repo and credentials isolation (paper §2.4) |
-| Merge `ChatMessage` + `Message` | High-risk persistence; listed in PLAN-19-28 |
-| Session fork, image paste, tool-approval UI, path jail | Unchanged from PLAN-19-28 |
+| Dollar cost in the meter | Needs a pricing field on `ProviderProfile` or the catalog |
+| Model-written tools beyond shell | Unproven; PiChat's tool seam is deliberate |
+| LLM-summarizing prune (rather than a placeholder) | `SessionSummarizer` exists; measure the deterministic prune first |
+| Per-folder trust inheritance rules | Start strict (exact folder); relax only with user feedback |
+| Re-benchmark against FreeHand-style baselines | Needs a benchmark harness and credentials isolation |
 
 ---
 
 ## Phase checklist (tick in the status header **and** here)
 
-- [x] 29 Cached-token accounting and schema count
-- [x] 30 Deferred MCP catalog and stable tool prefix
-- [x] 31 Run outcome and loop events
-- [x] 32 Sub-agent inherits thin tools and loop policy
-- [x] 33 System prompt is path-only
-- [x] 34 World-state fixture, paper citation, wrap-up gates
-- [x] 35 Calibrated context accounting and window learning
-- [x] 36 Provider-owned model selection
-- [x] 37 CLI streaming output
-- [x] 38 Session-derived new-session selection
+- [ ] 39 Model-facing context meter
+- [ ] 40 Descriptive runtime prompt
+- [ ] 41 Model-managed context verb
+- [ ] 42 Model-adaptive scaffolding
+- [ ] 43 Trust-gated project instructions
+- [ ] 44 Wrap-up: docs, full gates, completion
