@@ -447,8 +447,14 @@ struct AgentViewModelTests {
 
         #expect(observed)
         let agentMessages = await agent.messages
-        let expected = agentMessages.reduce(0) { $0 + estimateTokens($1.contentText) }
-        #expect(vm.contextTokensUsed == expected)
+        let raw = agentMessages.reduce(0) { $0 + $1.estimatedTokens }
+        let overhead = await agent.compactionOverheadTokens()
+        let calibration = await agent.tokenCalibration
+        let expected = Int((Double(raw + overhead) * calibration).rounded(.up))
+        #expect(
+            vm.contextTokensUsed == expected,
+            "badge must include the system prompt, tool schemas, framing and meter reserve"
+        )
     }
 
     @MainActor

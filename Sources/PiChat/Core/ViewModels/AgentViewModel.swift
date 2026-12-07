@@ -213,9 +213,8 @@ public final class AgentViewModel {
     private func refreshContextTokensUsed() {
         Task { [weak self] in
             guard let self else { return }
-            let messages = await agent.messages
+            let raw = await agent.estimatedRequestTokens()
             let calibration = await agent.tokenCalibration
-            let raw = messages.reduce(0) { $0 + $1.estimatedTokens }
             contextTokensUsed = Int((Double(raw) * calibration).rounded(.up))
         }
     }

@@ -134,6 +134,14 @@ extension Agent {
         requestOverheadTokens() + (config.meterEnabled ? ContextMeter.reserveTokens : 0)
     }
 
+    /// Estimated tokens of the next request against the current history and
+    /// the last request's schema count. The UI badge uses this so it agrees
+    /// with the compactor instead of counting visible text alone.
+    func estimatedRequestTokens() -> Int {
+        let messageTokens = messages.reduce(0) { $0 + $1.estimatedTokens }
+        return messageTokens + compactionOverheadTokens()
+    }
+
     /// Nudges the estimator multiplier toward the provider's real tokenizer.
     /// EMA-weighted so one odd response cannot swing it; clamped so a bad
     /// report cannot paralyze (or unleash) compaction.

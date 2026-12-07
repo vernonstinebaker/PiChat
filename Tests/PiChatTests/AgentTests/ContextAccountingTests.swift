@@ -247,6 +247,11 @@ struct ContextAccountingTests {
         let openAI = "This model's maximum context length is 4096 tokens. However, you requested "
             + "12587 tokens. Please reduce the length of the messages or completion."
         #expect(parseContextLengthLimit(openAI) == 4096)
+        let localKVCache = "[Local Server] API error: prompt has 26853 tokens but the configured "
+            + "local KV cache limit is 24576; compact the conversation or raise the local cache limit"
+        #expect(parseContextLengthLimit(localKVCache) == 24576)
+        #expect(parseContextLengthLimit("kv cache limit exhausted") == nil)
+        #expect(parseContextLengthLimit("prompt has 26853 tokens") == nil)
         #expect(parseContextLengthLimit("invalid request: model not found") == nil)
         #expect(parseContextLengthLimit("bad gateway") == nil)
     }

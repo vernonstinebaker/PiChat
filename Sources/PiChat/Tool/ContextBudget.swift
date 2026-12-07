@@ -11,15 +11,20 @@ let estimatedSchemaOverheadTokens = 100
 /// in the rejection itself.
 func parseContextLengthLimit(_ text: String) -> Int? {
     let lowered = text.lowercased()
-    guard
+    if
         lowered.contains("context length")
         || lowered.contains("context window")
         || lowered.contains("context_length"),
-        let match = text.firstMatch(of: /(?i)context (length|window)\D{0,24}(\d+)/) else
+        let match = text.firstMatch(of: /(?i)context (length|window)\D{0,24}(\d+)/)
     {
-        return nil
+        return Int(match.2)
     }
-    return Int(match.2)
+    // Local servers name the KV cache rather than the context window:
+    // "prompt has 26853 tokens but the configured local KV cache limit is 24576".
+    if lowered.contains("kv cache limit"), let match = text.firstMatch(of: /(?i)kv cache limit\D{0,24}(\d+)/) {
+        return Int(match.1)
+    }
+    return nil
 }
 
 /// Hard pre-flight guarantee that a request fits the context budget. Runs
