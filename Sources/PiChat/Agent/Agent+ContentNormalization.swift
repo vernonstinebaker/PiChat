@@ -123,7 +123,8 @@ func appendThinkingDelta(_ thinking: String, to content: inout [MessageContent])
                 return true
             }
             return false
-        }), case let .thinking(existing) = content[thinkingIndex]
+        }),
+        case let .thinking(existing) = content[thinkingIndex]
     {
         content[thinkingIndex] = .thinking(ThinkingContent(
             thinking: existing.thinking + thinking,

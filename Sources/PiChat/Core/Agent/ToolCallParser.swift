@@ -255,8 +255,8 @@ public enum ToolCallParser {
     /// Parses `<function=name><parameter=key>value</parameter>` bodies — the
     /// Qwen local-route format (frequently without the closing `</tool_call>`).
     private static func parseFunctionNameCall(_ body: String) -> ToolCall? {
-        guard let fnOpen = body.range(of: "<function=") else { return nil }
         guard
+            let fnOpen = body.range(of: "<function="),
             let fnClose = body.range(of: ">", range: fnOpen.upperBound ..< body.endIndex) else { return nil }
         let name = String(body[fnOpen.upperBound ..< fnClose.lowerBound])
             .trimmingCharacters(in: .whitespacesAndNewlines)

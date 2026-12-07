@@ -14,11 +14,9 @@ func parseContextLengthLimit(_ text: String) -> Int? {
     guard
         lowered.contains("context length")
         || lowered.contains("context window")
-        || lowered.contains("context_length") else
+        || lowered.contains("context_length"),
+        let match = text.firstMatch(of: /(?i)context (length|window)\D{0,24}(\d+)/) else
     {
-        return nil
-    }
-    guard let match = text.firstMatch(of: /(?i)context (length|window)\D{0,24}(\d+)/) else {
         return nil
     }
     return Int(match.2)

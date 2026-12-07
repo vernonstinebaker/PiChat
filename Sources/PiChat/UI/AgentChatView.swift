@@ -621,17 +621,15 @@ private extension AgentChatView {
         }
 
         let current = selectedModelName
-        guard !current.isEmpty else { return }
-
-        guard let providerProfile = selectedProviderProfile else { return }
+        guard !current.isEmpty, let providerProfile = selectedProviderProfile else { return }
         let catalog = try? await ModelCatalogService().fetchCatalog(
             for: providerProfile,
             authToken: appState.providerService.authToken(for: providerProfile.id)
         )
         guard
             let catalog,
-            let replacement = appState.preferredModelID(for: catalog, currentModelID: current) else { return }
-        guard replacement != current else { return }
+            let replacement = appState.preferredModelID(for: catalog, currentModelID: current),
+            replacement != current else { return }
 
         appState.selectModel(replacement, providerID: providerProfile.id)
         loadSelectedSession()

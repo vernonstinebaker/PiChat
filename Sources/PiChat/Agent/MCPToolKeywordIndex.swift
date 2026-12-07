@@ -246,9 +246,11 @@ extension String {
     }
 
     func toolMatchTokens(minLength: Int = 3) -> Set<String> {
-        Set(lowercased()
-            .split { !$0.isLetter && !$0.isNumber }
-            .map(String.init)
-            .filter { $0.count >= minLength })
+        Set(
+            lowercased()
+                .split { !$0.isLetter && !$0.isNumber }
+                .map(String.init)
+                .filter { $0.count >= minLength }
+        )
     }
 }

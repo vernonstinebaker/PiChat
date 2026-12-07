@@ -326,12 +326,10 @@ enum MCPStdioCodec {
         if let framed = extractContentLength(from: &buffer) {
             return framed
         }
-        if buffer.first == UInt8(ascii: "{") {
-            if let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                let line = buffer[..<newline]
-                buffer.removeSubrange(..<buffer.index(after: newline))
-                return Data(line)
-            }
+        if buffer.first == UInt8(ascii: "{"), let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+            let line = buffer[..<newline]
+            buffer.removeSubrange(..<buffer.index(after: newline))
+            return Data(line)
         }
         return nil
     }

@@ -86,13 +86,11 @@ public struct ModelFormatConfig: Sendable {
                     digitsEnd = lowerModelID.index(after: digitsEnd)
                 }
                 let numberStr = String(lowerModelID[index ..< digitsEnd])
-                if digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd] == "k" {
-                    if let value = Int(numberStr) {
-                        // Convention: smaller windows (< 100k) use powers of 2,
-                        // larger windows (>= 100k) use multiples of 1000.
-                        let multiplier = value >= 100 ? 1000 : 1024
-                        return value * multiplier
-                    }
+                if digitsEnd < lowerModelID.endIndex, lowerModelID[digitsEnd] == "k", let value = Int(numberStr) {
+                    // Convention: smaller windows (< 100k) use powers of 2,
+                    // larger windows (>= 100k) use multiples of 1000.
+                    let multiplier = value >= 100 ? 1000 : 1024
+                    return value * multiplier
                 }
                 index = digitsEnd
             } else {

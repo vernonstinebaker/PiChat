@@ -280,11 +280,13 @@ struct SettingsView: View {
         List {
             if ProcessInfo.processInfo.environment["PICHAT_UI_TEST_MODE"] == "1" {
                 Section {
-                    Text(appState.mcpService.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.mcpService
-                        .uiTestMCPDiagnostics)
-                        .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("settings.mcp.uiTest.diagnostics")
+                    Text(
+                        appState.mcpService.uiTestMCPDiagnostics.isEmpty ? "ui-test-mcp: none" : appState.mcpService
+                            .uiTestMCPDiagnostics
+                    )
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("settings.mcp.uiTest.diagnostics")
                 }
             }
 
@@ -428,10 +430,12 @@ private struct SettingsGeneralPane: View {
 
                     Slider(value: $compactionThreshold, in: 0.5 ... 0.95, step: 0.05)
 
-                    Text("When a conversation approaches this fraction of the model's "
-                        + "context window, older messages are summarized automatically.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(
+                        "When a conversation approaches this fraction of the model's "
+                            + "context window, older messages are summarized automatically."
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
             }
         }

@@ -414,8 +414,9 @@ public extension AppState {
     }
 
     func autoTitleIfNeeded() {
-        guard let session = sessionService.selectedSession else { return }
-        guard session.title == "New Session" || session.title == "Default" else { return }
+        guard
+            let session = sessionService.selectedSession,
+            session.title == "New Session" || session.title == "Default" else { return }
         let userMessages = session.messages.filter { $0.role == "user" }
         guard userMessages.count >= 1 else { return }
 

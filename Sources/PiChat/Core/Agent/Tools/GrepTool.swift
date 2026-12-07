@@ -63,8 +63,8 @@ public struct GrepTool: Tool {
             guard
                 let attrs = try? FileManager.default.attributesOfItem(atPath: fileURL.path),
                 let size = attrs[.size] as? NSNumber,
-                size.intValue <= Self.maxFileBytes else { return }
-            guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return }
+                size.intValue <= Self.maxFileBytes,
+                let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return }
 
             for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 let lineText = String(line)

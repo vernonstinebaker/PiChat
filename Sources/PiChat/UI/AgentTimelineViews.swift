@@ -298,13 +298,13 @@ private struct TimelineEntryRow: View {
     }
 
     private func prettyPrinted(_ value: String) -> String {
-        guard let data = value.data(using: .utf8) else {
-            return value
-        }
-        guard let object = try? JSONSerialization.jsonObject(with: data) else {
-            return value
-        }
-        guard let pretty = try? JSONSerialization.data(withJSONObject: object, options: .prettyPrinted) else {
+        guard
+            let data = value.data(using: .utf8), let object = try? JSONSerialization.jsonObject(with: data),
+            let pretty = try? JSONSerialization.data(
+                withJSONObject: object,
+                options: .prettyPrinted
+            ) else
+        {
             return value
         }
         return String(data: pretty, encoding: .utf8) ?? value

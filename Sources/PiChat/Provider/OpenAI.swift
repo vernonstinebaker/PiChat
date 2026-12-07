@@ -312,8 +312,7 @@ public final class OpenAIProvider: Provider {
     /// Wraps terminal connection-establishment failures so the endpoint is
     /// always named; non-connection errors pass through untouched.
     private static func terminalConnectionError(_ error: Error, url: URL?) -> Error {
-        guard let url else { return error }
-        guard let urlError = error as? URLError else { return error }
+        guard let url, let urlError = error as? URLError else { return error }
         switch urlError.code {
         case .cannotConnectToHost, .timedOut, .networkConnectionLost, .cannotFindHost,
              .dnsLookupFailed, .notConnectedToInternet:
@@ -391,9 +390,7 @@ public final class OpenAIProvider: Provider {
         guard let (data, response) = try? await fallbackSession.data(for: request) else { return nil }
         guard
             let http = response as? HTTPURLResponse,
-            (200 ... 299).contains(http.statusCode) else { return nil }
-
-        guard
+            (200 ... 299).contains(http.statusCode),
             let completion = try? JSONDecoder().decode(NonStreamingCompletionResponse.self, from: data),
             let toolCalls = completion.choices?.first?.message.toolCalls,
             !toolCalls.isEmpty else { return nil }
@@ -454,15 +451,16 @@ public final class OpenAIProvider: Provider {
             streamState.usage = usage
         }
 
-        if let finishReason = choice.finishReason {
+        if
+            let finishReason = choice.finishReason,
             // Store for post-stream finalization; do not emit tool calls or .done here
             // because Pattern A fallback requires an async network call.
             // Don't overwrite a definitive "tool_calls" reason with a trailing "stop"
             // chunk — some servers (e.g. llmserverplus/GLM) emit an extra empty chunk
             // with finish_reason:"stop" immediately after the tool_calls chunk.
-            if streamState.finishReason == nil || finishReason != "stop" {
-                streamState.finishReason = finishReason
-            }
+            streamState.finishReason == nil || finishReason != "stop"
+        {
+            streamState.finishReason = finishReason
         }
     }
 
