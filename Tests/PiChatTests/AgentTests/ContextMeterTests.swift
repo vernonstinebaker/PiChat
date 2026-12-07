@@ -76,6 +76,32 @@ struct ContextMeterTests {
         #expect(AgentConfig().meterEnabled)
     }
 
+    @Test func `agent config defaults meter detail to full`() {
+        #expect(AgentConfig().meterDetail == .full)
+    }
+
+    @Test func `overlaying carries meter detail`() {
+        let base = AgentConfig(meterDetail: .short)
+        let defaulted = base.overlaying(
+            systemPrompt: nil,
+            temperature: nil,
+            maxTokens: nil,
+            contextWindow: nil,
+            compactionEnabled: false
+        )
+        #expect(defaulted.meterDetail == .full)
+
+        let short = base.overlaying(
+            systemPrompt: nil,
+            temperature: nil,
+            maxTokens: nil,
+            contextWindow: nil,
+            compactionEnabled: false,
+            meterDetail: .short
+        )
+        #expect(short.meterDetail == .short)
+    }
+
     @Test func `overlaying carries the meter setting`() {
         let base = AgentConfig(meterEnabled: true)
         let disabled = base.overlaying(

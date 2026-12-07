@@ -206,7 +206,7 @@ extension Agent {
             toolSchemaCount: toolDefs.count,
             turnIndex: snapshot.turnIndex,
             elapsed: snapshot.elapsed,
-            detail: .full
+            detail: config.meterDetail
         )
         let threshold = SessionCompactor(
             contextWindow: effectiveContextWindow,

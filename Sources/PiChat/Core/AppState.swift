@@ -163,12 +163,14 @@ public final class AppState {
         let provider = makeAgentProvider(for: modelID, session: session)
         let profileID = resolvedProviderProfile(for: session)?.id ?? session.selectedProviderID
         let resolvedWindow = resolvedContextWindow(for: modelID, profileID: profileID)
+        let scaffolding = ModelScaffolding.detect(for: modelID)
         let parentConfig = AgentConfig(
             systemPrompt: session.systemPrompt.isEmpty ? defaultSystemPrompt : session.systemPrompt,
             temperature: session.temperature,
             maxTokens: session.maxTokens,
             compactionEnabled: true,
-            contextWindow: resolvedWindow
+            contextWindow: resolvedWindow,
+            maxMCPSchemasPerRequest: scaffolding.mcpSchemaCap ?? 8
         )
         if !subAgentDefinitions.isEmpty {
             let fallbackURL = PiChatDefaults.localBaseURL

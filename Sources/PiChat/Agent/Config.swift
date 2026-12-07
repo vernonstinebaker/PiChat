@@ -77,6 +77,10 @@ public struct AgentConfig: Sendable {
     /// Whether the model-facing context meter is appended to each request.
     public var meterEnabled: Bool
 
+    /// How much the model-facing context meter renders: `.full` adds usage and
+    /// tool counts, `.short` keeps only context percent, turn and elapsed.
+    public var meterDetail: ContextMeter.Detail
+
     /// Whether the `context` verb (inspect/prune own context) is advertised.
     public var contextToolEnabled: Bool
 
@@ -104,6 +108,7 @@ public struct AgentConfig: Sendable {
         loopBreakerVetoStreak: Int = 2,
         maxMCPSchemasPerRequest: Int = 8,
         meterEnabled: Bool = true,
+        meterDetail: ContextMeter.Detail = .full,
         contextToolEnabled: Bool = true
     ) {
         self.systemPrompt = systemPrompt
@@ -129,6 +134,7 @@ public struct AgentConfig: Sendable {
         self.loopBreakerVetoStreak = loopBreakerVetoStreak
         self.maxMCPSchemasPerRequest = max(1, maxMCPSchemasPerRequest)
         self.meterEnabled = meterEnabled
+        self.meterDetail = meterDetail
         self.contextToolEnabled = contextToolEnabled
     }
 
@@ -139,7 +145,8 @@ public struct AgentConfig: Sendable {
         contextWindow: Int?,
         compactionEnabled: Bool,
         compactionTriggerFraction: Double = 0.85,
-        meterEnabled: Bool = true
+        meterEnabled: Bool = true,
+        meterDetail: ContextMeter.Detail = .full
     ) -> AgentConfig {
         var copy = self
         copy.systemPrompt = systemPrompt
@@ -149,6 +156,7 @@ public struct AgentConfig: Sendable {
         copy.compactionEnabled = compactionEnabled
         copy.compactionTriggerFraction = compactionTriggerFraction
         copy.meterEnabled = meterEnabled
+        copy.meterDetail = meterDetail
         return copy
     }
 }

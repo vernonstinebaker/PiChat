@@ -47,6 +47,11 @@ public final class AgentViewModel {
         min(contextWindow, learnedContextWindow ?? Int.max)
     }
 
+    /// User compaction setting capped by the model's scaffolding ceiling.
+    nonisolated static func effectiveCompactionThreshold(user: Double, scaffolding: ModelScaffolding) -> Double {
+        min(user, scaffolding.compactionCeiling)
+    }
+
     /// Estimated tokens in the agent's request context for the CURRENT
     /// sitting: zero when a session is opened, grows as messages are sent,
     /// and drops when auto-compaction or `/compress` folds history.
@@ -146,20 +151,30 @@ public final class AgentViewModel {
             await agent.waitUntilIdle()
             // Build the fully-rendered system prompt at send time so that
             // viewModel.systemPrompt stays as the user-editable base string.
+            let scaffolding = ModelScaffolding.detect(for: agent.provider.modelID)
             let format = ModelFormatConfig.detect(for: agent.provider.modelID)
             var base = systemPrompt.isEmpty ? "You are a helpful assistant." : systemPrompt
             if !format.supportsReasoningContent {
                 base += "\n<think>brief reasoning</think>\nyour final answer"
             }
-            let rendered = ProjectContext.buildSystemPrompt(base: base, projectPath: projectPath)
+            let rendered = ProjectContext.buildSystemPrompt(
+                base: base,
+                projectPath: projectPath,
+                guidance: scaffolding.promptAddendum
+            )
+            let effectiveThreshold = Self.effectiveCompactionThreshold(
+                user: AppSettings.contextCompactionThreshold,
+                scaffolding: scaffolding
+            )
             let currentConfig = await agent.config.overlaying(
                 systemPrompt: rendered,
                 temperature: temperature,
                 maxTokens: maxTokens,
                 contextWindow: effectiveContextWindow,
                 compactionEnabled: compactionEnabled,
-                compactionTriggerFraction: AppSettings.contextCompactionThreshold,
-                meterEnabled: AppSettings.contextMeterEnabled
+                compactionTriggerFraction: effectiveThreshold,
+                meterEnabled: AppSettings.contextMeterEnabled,
+                meterDetail: scaffolding.meterDetail
             )
             await agent.applyConfig(currentConfig)
             do {

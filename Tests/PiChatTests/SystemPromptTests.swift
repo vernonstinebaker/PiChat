@@ -5,22 +5,28 @@ import Testing
 struct SystemPromptTests {
     /// Mirrors the rendering logic in AgentViewModel.send() so we can test it
     /// without spinning up an agent.
-    private func renderedPrompt(base: String = "You are a helpful assistant.", modelID: String) -> String {
+    private func renderedPrompt(
+        base: String = "You are a helpful assistant.",
+        modelID: String,
+        projectPath: String? = nil
+    ) -> String {
+        let scaffolding = ModelScaffolding.detect(for: modelID)
         let format = ModelFormatConfig.detect(for: modelID)
         var prompt = base
         if !format.supportsReasoningContent {
             prompt += "\n<think>brief reasoning</think>\nyour final answer"
         }
-        return prompt
+        return ProjectContext.buildSystemPrompt(
+            base: prompt,
+            projectPath: projectPath,
+            guidance: scaffolding.promptAddendum
+        )
     }
 
     @Test @MainActor
     func `prompt order is base then think instruction then runtime block`() {
         let base = "You are a helpful assistant."
-        let prompt = ProjectContext.buildSystemPrompt(
-            base: renderedPrompt(base: base, modelID: "meta-llama/Llama-3-8B-Instruct"),
-            projectPath: "/tmp/App"
-        )
+        let prompt = renderedPrompt(base: base, modelID: "meta-llama/Llama-3-8B-Instruct", projectPath: "/tmp/App")
 
         let baseIndex = prompt.range(of: base)?.lowerBound
         let thinkIndex = prompt.range(of: "<think>")?.lowerBound
@@ -51,6 +57,22 @@ struct SystemPromptTests {
             !prompt.contains("<think>"),
             "Qwen3 uses native reasoning_content, should not get think instruction"
         )
+    }
+
+    @Test @MainActor
+    func `local model prompt carries guided scaffolding`() {
+        let prompt = renderedPrompt(modelID: "mlx-community/Qwen3.8-27B-4bit")
+
+        #expect(prompt.contains(ModelScaffolding.guidedAddendum))
+        #expect(prompt.contains("Guidance for this model:"))
+    }
+
+    @Test @MainActor
+    func `frontier model prompt stays descriptive`() {
+        let prompt = renderedPrompt(modelID: "Openrouter/anthropic/claude-sonnet-4.6")
+
+        #expect(!prompt.contains("Guidance for this model:"))
+        #expect(ModelScaffolding.detect(for: "Openrouter/anthropic/claude-sonnet-4.6").promptAddendum.isEmpty)
     }
 
     @Test @MainActor

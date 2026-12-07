@@ -106,7 +106,7 @@ extension Agent {
             toolSchemaCount: toolDefs.count,
             turnIndex: turnIndex,
             elapsed: elapsed,
-            detail: .full
+            detail: config.meterDetail
         )
         let sentMessages = config.meterEnabled ? requestMessages + [meter.message()] : requestMessages
         return ModelRequest(

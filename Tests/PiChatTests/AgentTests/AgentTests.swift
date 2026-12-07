@@ -1268,6 +1268,23 @@ struct AgentTests {
         #expect(!history.contains { $0.contentText.contains("[meter]") })
     }
 
+    @Test func `short meter detail renders the compact meter line`() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(systemPrompt: "System prompt", meterDetail: .short)
+        )
+
+        for try await _ in agent.run(input: "Hello") {}
+
+        let captured = await provider.capturedMessages
+        let meter = try #require(captured.last)
+        #expect(meter.contentText.hasPrefix("[meter] ~"))
+        #expect(!meter.contentText.contains("last prompt"))
+        #expect(!meter.contentText.contains(" tools"))
+    }
+
     @Test func `meter disabled omits meter from request`() async throws {
         let provider = CapturingProvider(modelID: "mock")
         let agent = Agent(

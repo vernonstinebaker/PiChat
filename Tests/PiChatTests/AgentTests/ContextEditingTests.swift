@@ -206,6 +206,23 @@ struct ContextEditingTests {
         #expect(toolResult?.contentText.contains("threshold") == true)
     }
 
+    @Test func `status honors the configured meter detail`() async throws {
+        let provider = ContextScriptedProvider(argumentsJSON: #"{"action":"status"}"#)
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [readTool]),
+            config: AgentConfig(meterDetail: .short),
+            initialMessages: pruningSeed()
+        )
+        for try await _ in agent.run(input: "How is my context?") {}
+
+        let finalMessages = await agent.messages
+        let toolResult = finalMessages.first { $0.role == .tool && $0.toolCallID == "ctx_1" }
+
+        #expect(toolResult?.contentText.contains("[meter] ~") == true)
+        #expect(toolResult?.contentText.contains("[meter] context") == false)
+    }
+
     @Test func `invalid action explains the error without replacing messages`() async throws {
         let provider = ContextScriptedProvider(argumentsJSON: #"{"action":"explode"}"#)
         let agent = Agent(

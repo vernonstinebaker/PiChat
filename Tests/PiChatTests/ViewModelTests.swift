@@ -293,6 +293,41 @@ struct AgentViewModelTests {
         #expect(config.compactionEnabled)
     }
 
+    @Test func `scaffolding caps the compaction threshold`() {
+        let guided = ModelScaffolding.detect(for: "mlx-community/Qwen3.8-27B-4bit")
+        let descriptive = ModelScaffolding.detect(for: "Openrouter/anthropic/claude-sonnet-4.6")
+
+        #expect(AgentViewModel.effectiveCompactionThreshold(user: 0.9, scaffolding: guided) == 0.70)
+        #expect(AgentViewModel.effectiveCompactionThreshold(user: 0.5, scaffolding: guided) == 0.50)
+        #expect(AgentViewModel.effectiveCompactionThreshold(user: 0.9, scaffolding: descriptive) == 0.90)
+    }
+
+    @MainActor
+    @Test func `send passes scaffolding meter detail and ceiling to the agent config`() async {
+        let guidedProvider = MockProvider(name: "test", modelID: "mlx-community/Qwen3.8-27B-4bit")
+        let guidedAgent = Agent(provider: guidedProvider, tools: ToolRegistry(tools: []))
+        let guidedVM = AgentViewModel(agent: guidedAgent)
+
+        guidedVM.send("hi")
+        let guidedDone = await waitForCondition { !guidedVM.isStreaming }
+        #expect(guidedDone)
+
+        let guidedConfig = await guidedAgent.config
+        #expect(guidedConfig.meterDetail == .short)
+        #expect(guidedConfig.compactionTriggerFraction <= 0.70)
+
+        let descriptiveProvider = MockProvider(name: "test", modelID: "Openrouter/anthropic/claude-sonnet-4.6")
+        let descriptiveAgent = Agent(provider: descriptiveProvider, tools: ToolRegistry(tools: []))
+        let descriptiveVM = AgentViewModel(agent: descriptiveAgent)
+
+        descriptiveVM.send("hi")
+        let descriptiveDone = await waitForCondition { !descriptiveVM.isStreaming }
+        #expect(descriptiveDone)
+
+        let descriptiveConfig = await descriptiveAgent.config
+        #expect(descriptiveConfig.meterDetail == .full)
+    }
+
     @Test func `overlaying copies unrelated fields and replaces owned ones`() {
         let original = AgentConfig(
             systemPrompt: "old",

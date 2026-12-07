@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [x] 39 [x] 40 [x] 41 [ ] 42 [x] 43 [ ] 44
+> - Progress: [x] 39 [x] 40 [x] 41 [x] 42 [x] 43 [ ] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -689,7 +689,7 @@ tool call with its result, and the ViewModel snapshot equals
 
 ---
 
-## Phase 42 — Model-adaptive scaffolding `[ ]`
+## Phase 42 — Model-adaptive scaffolding `[x]`
 
 **Goal.** Scaffolding intensity follows the model: frontier models keep
 the descriptive prompt and user compaction setting; local/unknown models
@@ -805,6 +805,20 @@ meter from phases 39–40. Local models compact earlier and see shorter
 meter lines.
 
 **Commit.** `phase 42: model-adaptive scaffolding`
+
+### Phase 42 as-shipped
+
+- `ProjectContext.buildSystemPrompt` gained a defaulted `guidance:`
+  parameter (not in the plan's file list) so the addendum flows through the
+  existing `RuntimeDescription` seam; existing call sites are unchanged.
+- Threshold-precedence tests exercise
+  `AgentViewModel.effectiveCompactionThreshold(user:scaffolding:)` (the exact
+  helper `send` uses) instead of mutating global `AppSettings` in parallel
+  tests, which races with `AppSettingsTests`.
+- The MCP-cap test asserts the classifier values (`4` vs `nil ?? 8`): the
+  parent `AgentConfig` is not observable from `AgentViewModel`. The `AppState`
+  wiring is a one-line assignment, and `SubAgentTool` inherits the cap from
+  the parent config.
 
 ---
 
@@ -999,6 +1013,6 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 - [x] 39 Model-facing context meter
 - [x] 40 Descriptive runtime prompt
 - [x] 41 Model-managed context verb
-- [ ] 42 Model-adaptive scaffolding
+- [x] 42 Model-adaptive scaffolding
 - [x] 43 Trust-gated project instructions
 - [ ] 44 Wrap-up: docs, full gates, completion
