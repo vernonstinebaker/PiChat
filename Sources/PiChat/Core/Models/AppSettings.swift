@@ -4,10 +4,26 @@ public enum AppSettings {
     private static let additionalPathEntriesKey = "additionalPathEntries"
     private static let contextCompactionEnabledKey = "contextCompactionEnabled"
     private static let contextCompactionThresholdKey = "contextCompactionThreshold"
+    private static let trustedProjectPathsKey = "trustedProjectPaths"
 
     public static var additionalPathEntries: [String] {
         get { UserDefaults.standard.stringArray(forKey: additionalPathEntriesKey) ?? [] }
         set { UserDefaults.standard.set(normalizedAdditionalPathEntries(newValue), forKey: additionalPathEntriesKey) }
+    }
+
+    /// Canonical project paths the user has trusted to contribute instructions.
+    /// Empty by default: repository content is untrusted until explicitly allowed.
+    public static var trustedProjectPaths: [String] {
+        get { trustedProjectPaths(in: .standard) }
+        set { setTrustedProjectPaths(newValue, in: .standard) }
+    }
+
+    public static func trustedProjectPaths(in defaults: UserDefaults) -> [String] {
+        defaults.stringArray(forKey: trustedProjectPathsKey) ?? []
+    }
+
+    public static func setTrustedProjectPaths(_ paths: [String], in defaults: UserDefaults) {
+        defaults.set(normalizedTrustedProjectPaths(paths), forKey: trustedProjectPathsKey)
     }
 
     /// App-level default for auto-compaction of long conversations. The
@@ -29,5 +45,10 @@ public enum AppSettings {
             let trimmed = entry.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         }
+    }
+
+    public static func normalizedTrustedProjectPaths(_ paths: [String]) -> [String] {
+        let trimmed = paths.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return Array(Set(trimmed.filter { !$0.isEmpty })).sorted()
     }
 }

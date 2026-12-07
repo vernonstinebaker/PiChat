@@ -564,11 +564,76 @@ struct AppStateFactoryTests {
         let test = TestAppState()
         defer { test.cleanup() }
         test.state.projectFolderURL = tmpDir
+        test.state.setProjectTrust(true)
         test.state.reloadSubAgentDefinitions()
 
         #expect(test.state.subAgentDefinitions.count == 2)
         #expect(test.state.subAgentDefinitions[0].name == "code-reviewer")
         #expect(test.state.subAgentDefinitions[1].name == "test-writer")
+    }
+
+    @MainActor
+    @Test func `reload sub agent definitions stays empty without trust and clears on revoke`() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let agentsMD = """
+        ## Sub-Agents
+
+        ### code-reviewer
+        Reviews code for style and bugs.
+        Tools: read, shell
+        """
+        try agentsMD.write(to: tmpDir.appendingPathComponent("AGENTS.md"), atomically: true, encoding: .utf8)
+
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.projectFolderURL = tmpDir
+
+        test.state.reloadSubAgentDefinitions()
+        #expect(test.state.subAgentDefinitions.isEmpty)
+        #expect(test.state.projectInstructionsBlocked)
+
+        test.state.setProjectTrust(true)
+        #expect(test.state.isProjectTrusted)
+        #expect(test.state.subAgentDefinitions.count == 1)
+        #expect(!test.state.projectInstructionsBlocked)
+
+        test.state.setProjectTrust(false)
+        #expect(!test.state.isProjectTrusted)
+        #expect(test.state.subAgentDefinitions.isEmpty)
+        #expect(test.state.projectInstructionsBlocked)
+    }
+
+    @MainActor
+    @Test func `trust change rebuilds cached view models`() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+
+        let test = TestAppState()
+        defer { test.cleanup() }
+        test.state.projectFolderURL = tmpDir
+
+        let session = AgentSession(title: "Session")
+        session.selectedProviderID = "local"
+        session.selectedModel = "test-model"
+        test.state.sessionService.sessions = [session]
+        test.state.sessionService.selectedSession = session
+
+        let original = test.state.agentViewModel(for: session)
+        #expect(test.state.sessionService.agentViewModels[session.id] === original)
+
+        test.state.setProjectTrust(true)
+        let trusted = try #require(test.state.sessionService.agentViewModels[session.id])
+        #expect(trusted !== original)
+
+        test.state.setProjectTrust(false)
+        let revoked = try #require(test.state.sessionService.agentViewModels[session.id])
+        #expect(revoked !== trusted)
     }
 
     @MainActor

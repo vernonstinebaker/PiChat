@@ -20,6 +20,9 @@ public final class AppState {
     public let modelPreferences = ModelPreferences()
     public var mcpService = MCPService()
     public var subAgentDefinitions: [SubAgentDefinition] = []
+    /// True when a project folder is attached but not trusted, so its
+    /// `AGENTS.md` is deliberately not parsed.
+    public var projectInstructionsBlocked = false
     let subAgentConcurrencyLimiter = SubAgentConcurrencyLimiter(max: 3)
     public var cachedModelCatalogs: [String: ModelCatalog] = [:]
     private let defaultSystemPrompt = "You are a helpful assistant."
@@ -208,18 +211,52 @@ public final class AppState {
         return viewModel.configuredForLifecycle(in: self)
     }
 
-    public func reloadSubAgentDefinitions() {
-        if let projectURL = projectFolderURL {
-            let agentsURL = projectURL.appendingPathComponent("AGENTS.md")
-            if
-                let data = try? Data(contentsOf: agentsURL),
-                let markdown = String(data: data, encoding: .utf8)
-            {
-                subAgentDefinitions = SubAgentLoader.parse(markdown)
-                return
+    public var isProjectTrusted: Bool {
+        guard let projectFolderURL else { return false }
+        return ProjectTrust.isTrusted(projectFolderURL, in: AppSettings.trustedProjectPaths(in: defaults))
+    }
+
+    public func setProjectTrust(_ trusted: Bool) {
+        guard let projectFolderURL else { return }
+        let canonical = ProjectTrust.canonicalPath(for: projectFolderURL)
+        var paths = AppSettings.trustedProjectPaths(in: defaults)
+        if trusted {
+            guard !ProjectTrust.isTrusted(projectFolderURL, in: paths) else { return }
+            paths.append(canonical)
+        } else {
+            let remaining = paths.filter {
+                ProjectTrust.canonicalPath(for: URL(fileURLWithPath: $0)) != canonical
             }
+            guard remaining.count != paths.count else { return }
+            paths = remaining
         }
-        subAgentDefinitions = []
+        AppSettings.setTrustedProjectPaths(paths, in: defaults)
+        saveSettings()
+        reloadSubAgentDefinitions()
+        sessionService.rebuildAllViewModelsForToolChange()
+    }
+
+    public func reloadSubAgentDefinitions() {
+        guard let projectURL = projectFolderURL else {
+            subAgentDefinitions = []
+            projectInstructionsBlocked = false
+            return
+        }
+        guard isProjectTrusted else {
+            subAgentDefinitions = []
+            projectInstructionsBlocked = true
+            return
+        }
+        projectInstructionsBlocked = false
+        let agentsURL = projectURL.appendingPathComponent("AGENTS.md")
+        if
+            let data = try? Data(contentsOf: agentsURL),
+            let markdown = String(data: data, encoding: .utf8)
+        {
+            subAgentDefinitions = SubAgentLoader.parse(markdown)
+        } else {
+            subAgentDefinitions = []
+        }
     }
 
     public func authToken(for providerID: String) -> String? {

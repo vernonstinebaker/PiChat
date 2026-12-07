@@ -455,26 +455,40 @@ private extension AgentChatView {
 
     private var composerFooterRow: some View {
         HStack(spacing: 12) {
-            Button {
-                showFolderPicker = true
+            Menu {
+                Button {
+                    showFolderPicker = true
+                } label: {
+                    Label("Choose Project Folder…", systemImage: "folder.badge.plus")
+                }
+
+                Toggle(
+                    isOn: Binding(
+                        get: { appState.isProjectTrusted },
+                        set: { trusted in
+                            appState.setProjectTrust(trusted)
+                            loadSelectedSession()
+                        }
+                    )
+                ) {
+                    Label("Trust AGENTS.md", systemImage: "lock")
+                }
+                .disabled(appState.projectFolderURL == nil)
             } label: {
-                Label(
-                    projectLabel,
-                    systemImage: appState.projectFolderURL == nil ? "folder.badge.plus" : "folder"
-                )
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    appState.projectFolderURL == nil
-                        ? Color.secondary.opacity(0.08)
-                        : Color.accentColor.opacity(0.14),
-                    in: Capsule()
-                )
-                .foregroundStyle(appState.projectFolderURL == nil ? .secondary : Color.accentColor)
-                .lineLimit(1)
+                Label(projectLabel, systemImage: projectIcon)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        appState.projectFolderURL == nil
+                            ? Color.secondary.opacity(0.08)
+                            : Color.accentColor.opacity(0.14),
+                        in: Capsule()
+                    )
+                    .foregroundStyle(appState.projectFolderURL == nil ? .secondary : Color.accentColor)
+                    .lineLimit(1)
             }
-            .buttonStyle(.plain)
+            .menuStyle(.borderlessButton)
             .accessibilityIdentifier("Project")
             .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
                 guard case let .success(url) = result else { return }
@@ -688,5 +702,10 @@ private extension AgentChatView {
 
     var projectLabel: String {
         appState.projectFolderURL?.lastPathComponent ?? "Project"
+    }
+
+    var projectIcon: String {
+        guard appState.projectFolderURL != nil else { return "folder.badge.plus" }
+        return appState.isProjectTrusted ? "folder" : "folder.badge.questionmark"
     }
 }

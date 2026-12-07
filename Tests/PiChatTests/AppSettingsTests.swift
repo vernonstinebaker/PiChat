@@ -13,6 +13,17 @@ struct AppSettingsTests {
         #expect(entries == ["/opt/homebrew/bin", "/usr/local/bin"])
     }
 
+    @Test func `trusted project paths round trip normalized and deduplicated`() {
+        let original = AppSettings.trustedProjectPaths
+        defer { AppSettings.trustedProjectPaths = original }
+
+        AppSettings.trustedProjectPaths = []
+        #expect(AppSettings.trustedProjectPaths.isEmpty)
+
+        AppSettings.trustedProjectPaths = [" /tmp/a ", "/tmp/a", "/tmp/b"]
+        #expect(AppSettings.trustedProjectPaths == ["/tmp/a", "/tmp/b"])
+    }
+
     @Test func `compaction settings round trip and clamp`() {
         let originalEnabled = AppSettings.contextCompactionEnabled
         let originalThreshold = AppSettings.contextCompactionThreshold

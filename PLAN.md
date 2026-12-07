@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [ ] 39 [ ] 40 [ ] 41 [ ] 42 [ ] 43 [ ] 44
+> - Progress: [ ] 39 [ ] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -758,7 +758,7 @@ meter lines.
 
 ---
 
-## Phase 43 — Trust-gated project instructions `[ ]`
+## Phase 43 — Trust-gated project instructions `[x]`
 
 **Goal.** `AGENTS.md` is parsed into sub-agent definitions only after the
 user explicitly trusts the project folder. Trust is per canonical path,
@@ -837,6 +837,23 @@ public enum ProjectTrust {
 trusted path; the app opens and the toggle reflects persisted state.
 
 **Commit.** `phase 43: trust-gated project instructions`
+
+### Phase 43 as-shipped
+
+- `AppSettings` gained `trustedProjectPaths(in:)` / `setTrustedProjectPaths(_:in:)`
+  so `AppState` tests use their injected `UserDefaults` while the standard
+  API remains intact.
+- `ProjectTrust.isTrusted` canonicalizes stored entries as well as the input,
+  so a non-canonical stored path still matches; stored normalization stays
+  trim/dedupe/sort.
+- The project footer became a `Menu` with a lock-icon `Trust AGENTS.md`
+  toggle; an untrusted folder shows `folder.badge.questionmark`.
+- `ProjectTrust.swift` / `ProjectTrustTests.swift` are **not yet** in
+  `PiChat.xcodeproj` (the `xcodeproj` CLI is not installed here). Phase 44
+  must add every new source/test file to `project.xcproj` before `xcodebuild`.
+- Pre-existing gates at base: `ReleaseVersionTests` fails reading the
+  removed `project.yml`; `swiftformat --lint Sources` reports 14 files of
+  drift under SwiftFormat 0.64.8. Neither was introduced by this phase.
 
 ---
 
@@ -933,5 +950,5 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 - [ ] 40 Descriptive runtime prompt
 - [ ] 41 Model-managed context verb
 - [ ] 42 Model-adaptive scaffolding
-- [ ] 43 Trust-gated project instructions
+- [x] 43 Trust-gated project instructions
 - [ ] 44 Wrap-up: docs, full gates, completion
