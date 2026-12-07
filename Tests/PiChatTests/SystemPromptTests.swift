@@ -15,6 +15,27 @@ struct SystemPromptTests {
     }
 
     @Test @MainActor
+    func `prompt order is base then think instruction then runtime block`() {
+        let base = "You are a helpful assistant."
+        let prompt = ProjectContext.buildSystemPrompt(
+            base: renderedPrompt(base: base, modelID: "meta-llama/Llama-3-8B-Instruct"),
+            projectPath: "/tmp/App"
+        )
+
+        let baseIndex = prompt.range(of: base)?.lowerBound
+        let thinkIndex = prompt.range(of: "<think>")?.lowerBound
+        let runtimeIndex = prompt.range(of: "Runtime: PiChat agent")?.lowerBound
+
+        #expect(baseIndex != nil)
+        #expect(thinkIndex != nil)
+        #expect(runtimeIndex != nil)
+        if let baseIndex, let thinkIndex, let runtimeIndex {
+            #expect(baseIndex < thinkIndex)
+            #expect(thinkIndex < runtimeIndex)
+        }
+    }
+
+    @Test @MainActor
     func `think instruction injected for non reasoning models`() {
         let prompt = renderedPrompt(modelID: "meta-llama/Llama-3-8B-Instruct")
         #expect(

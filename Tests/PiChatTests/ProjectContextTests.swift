@@ -38,9 +38,11 @@ struct ProjectContextTests {
         #expect(!prompt.contains("README.md"))
     }
 
-    @Test func `build system prompt returns base when no project path`() {
+    @Test func `build system prompt includes runtime line but no project folder when no project path`() {
         let prompt = ProjectContext.buildSystemPrompt(base: "You are helpful.", projectPath: nil)
 
-        #expect(prompt == "You are helpful.")
+        #expect(prompt.contains("You are helpful."))
+        #expect(prompt.contains("Runtime: PiChat agent on"))
+        #expect(!prompt.contains("Project folder:"))
     }
 }

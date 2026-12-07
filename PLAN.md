@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [x] 39 [ ] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
+> - Progress: [x] 39 [x] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -84,6 +84,9 @@ failure):
 
 - Live-matrix catalog IDs not advertised on `:5801`; server-side variance.
 - `refresh MCP tools rebuilds cached view model` parallel-only flake.
+- Wall-clock-sensitive tests (`agent executes compatible tools in parallel`,
+  `send shows live thinking for compatibility models`) intermittently exceed
+  their thresholds under full-suite parallel load; both pass in isolation.
 - Untracked `build/` directory in the repo root.
 
 ---
@@ -412,7 +415,7 @@ without edits).
 
 ---
 
-## Phase 40 — Descriptive runtime prompt `[ ]`
+## Phase 40 — Descriptive runtime prompt `[x]`
 
 **Goal.** The system prompt describes the runtime (platform, project
 folder, capability summary, "workflow is model-decided") in a few stable
@@ -495,6 +498,16 @@ Rules:
 for the same session settings; only the meter (phase 39) varies.
 
 **Commit.** `phase 40: descriptive runtime prompt`
+
+### Phase 40 as-shipped
+
+- Kept the existing project-folder wording (`All read, write, edit, and shell
+  tools use this as the working directory…`) instead of the spec's
+  illustrative shorter sentence: `AppStateFactoryTests` and phase 33 pin it.
+  The `Project folder:` substring and relative-path instruction are preserved.
+- No change to `AgentViewModel.swift`: its existing call already composes
+  base → think instruction → `ProjectContext` (runtime block) in the required
+  order, now pinned by the new ordering test.
 
 ---
 
@@ -964,7 +977,7 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 ## Phase checklist (tick in the status header **and** here)
 
 - [x] 39 Model-facing context meter
-- [ ] 40 Descriptive runtime prompt
+- [x] 40 Descriptive runtime prompt
 - [ ] 41 Model-managed context verb
 - [ ] 42 Model-adaptive scaffolding
 - [x] 43 Trust-gated project instructions
