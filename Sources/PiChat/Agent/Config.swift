@@ -74,6 +74,9 @@ public struct AgentConfig: Sendable {
     /// names and exact mentions may exceed this; new matches fill remaining slots.
     public var maxMCPSchemasPerRequest: Int
 
+    /// Whether the model-facing context meter is appended to each request.
+    public var meterEnabled: Bool
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -96,7 +99,8 @@ public struct AgentConfig: Sendable {
         loopWarnThreshold: Int = 2,
         loopVetoThreshold: Int = 3,
         loopBreakerVetoStreak: Int = 2,
-        maxMCPSchemasPerRequest: Int = 8
+        maxMCPSchemasPerRequest: Int = 8,
+        meterEnabled: Bool = true
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -120,6 +124,7 @@ public struct AgentConfig: Sendable {
         self.loopVetoThreshold = loopVetoThreshold
         self.loopBreakerVetoStreak = loopBreakerVetoStreak
         self.maxMCPSchemasPerRequest = max(1, maxMCPSchemasPerRequest)
+        self.meterEnabled = meterEnabled
     }
 
     public func overlaying(
@@ -128,7 +133,8 @@ public struct AgentConfig: Sendable {
         maxTokens: Int?,
         contextWindow: Int?,
         compactionEnabled: Bool,
-        compactionTriggerFraction: Double = 0.85
+        compactionTriggerFraction: Double = 0.85,
+        meterEnabled: Bool = true
     ) -> AgentConfig {
         var copy = self
         copy.systemPrompt = systemPrompt
@@ -137,6 +143,7 @@ public struct AgentConfig: Sendable {
         copy.contextWindow = contextWindow
         copy.compactionEnabled = compactionEnabled
         copy.compactionTriggerFraction = compactionTriggerFraction
+        copy.meterEnabled = meterEnabled
         return copy
     }
 }

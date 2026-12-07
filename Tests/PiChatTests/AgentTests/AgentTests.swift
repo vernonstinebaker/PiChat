@@ -1226,6 +1226,60 @@ struct AgentTests {
         let messages = await agent.messages
         #expect(!messages.contains(where: { $0.contentText.contains("tool call turns") }))
     }
+
+    @Test func `request ends with context meter and history never contains it`() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(systemPrompt: "System prompt")
+        )
+
+        for try await _ in agent.run(input: "Hello") {}
+
+        let captured = await provider.capturedMessages
+        #expect(captured.last?.contentText.hasPrefix("[meter]") == true)
+        let history = await agent.messages
+        #expect(!history.contains { $0.contentText.contains("[meter]") })
+    }
+
+    @Test func `meter appears exactly once per request across turns`() async throws {
+        let provider = MeterTurnProvider()
+        let echo = CustomTool(
+            definition: ToolDefinition(name: "echo", description: "echoes"),
+            handler: { _ in "ok" }
+        )
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: [echo]),
+            config: AgentConfig(maxToolIterations: 3)
+        )
+
+        for try await _ in agent.run(input: "Use the tool") {}
+
+        let requests = await provider.capturedRequests
+        try #require(requests.count == 2)
+        for request in requests {
+            let meterCount = request.count(where: { $0.contentText.hasPrefix("[meter]") })
+            #expect(meterCount == 1)
+        }
+        let history = await agent.messages
+        #expect(!history.contains { $0.contentText.contains("[meter]") })
+    }
+
+    @Test func `meter disabled omits meter from request`() async throws {
+        let provider = CapturingProvider(modelID: "mock")
+        let agent = Agent(
+            provider: provider,
+            tools: ToolRegistry(tools: []),
+            config: AgentConfig(meterEnabled: false)
+        )
+
+        for try await _ in agent.run(input: "Hello") {}
+
+        let captured = await provider.capturedMessages
+        #expect(!captured.contains { $0.contentText.contains("[meter]") })
+    }
 }
 
 // MARK: - Capturing Provider
@@ -1744,6 +1798,53 @@ final class TruncatedStreamProvider: Provider {
             // Intentionally no .done event — simulates dropped connection
             continuation.finish()
         }
+    }
+}
+
+// MARK: - Meter request capture
+
+/// Two-turn provider (tool call, then final answer) that records every
+/// request it receives, so meter injection can be counted per request.
+final class MeterTurnProvider: Provider, @unchecked Sendable {
+    let name = "meter-turn"
+    let modelID = "meter-turn"
+    private let state = MeterTurnState()
+
+    var capturedRequests: [[Message]] {
+        get async { await state.requests }
+    }
+
+    func stream(
+        model: String,
+        messages: [Message],
+        tools: [ToolDefinition],
+        options: StreamOptions
+    ) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                let turn = await state.record(messages)
+                continuation.yield(.start)
+                if turn == 1 {
+                    continuation.yield(.toolCallStart(id: "call_1", name: "echo"))
+                    continuation.yield(.toolCallDelta(delta: "{}"))
+                    continuation.yield(.toolCallEnd)
+                    continuation.yield(.done(finishReason: .toolCalls))
+                } else {
+                    continuation.yield(.textDelta("done"))
+                    continuation.yield(.done(finishReason: .stop))
+                }
+                continuation.finish()
+            }
+        }
+    }
+}
+
+actor MeterTurnState {
+    private(set) var requests: [[Message]] = []
+
+    func record(_ messages: [Message]) -> Int {
+        requests.append(messages)
+        return requests.count
     }
 }
 

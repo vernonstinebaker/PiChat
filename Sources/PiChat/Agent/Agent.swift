@@ -107,6 +107,7 @@ public actor Agent {
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
     ) async throws {
         trimMessagesIfNeeded()
+        let runStart = ContinuousClock().now
         var turnIndex = 0
         var format = ModelFormatConfig.detect(for: provider.modelID)
         var loopTracker = ToolLoopTracker(
@@ -119,6 +120,9 @@ public actor Agent {
         var runPromptTokens = 0
         var runCachedTokens = 0
         var runMaxSchemas = 0
+        var lastPromptTokens = 0
+        var lastCachedTokens = 0
+        var lastCompletionTokens = 0
         func finishRun(_ kind: RunOutcome.Kind) {
             continuation.yield(.runEnd(RunOutcome(
                 kind: kind,
@@ -208,14 +212,18 @@ public actor Agent {
                 textChunksBeforeThinking = 0
                 lastEmitTime = nil
 
-                let requestMessages = prepareRequestMessages()
-                let toolDefs = filteredToolDefinitions(for: requestMessages)
-                lastRequestSchemaCount = toolDefs.count
-                let predictedTokens = predictedRequestTokens(requestMessages, toolCount: toolDefs.count)
+                let request = requestWithMeter(
+                    turnIndex: turnIndex,
+                    elapsed: runStart.duration(to: ContinuousClock().now),
+                    promptTokens: lastPromptTokens,
+                    cachedTokens: lastCachedTokens,
+                    completionTokens: lastCompletionTokens
+                )
+                lastRequestSchemaCount = request.toolDefs.count
                 let stream = provider.stream(
                     model: provider.modelID,
-                    messages: requestMessages,
-                    tools: toolDefs,
+                    messages: request.messages,
+                    tools: request.toolDefs,
                     options: StreamOptions(
                         temperature: config.temperature,
                         maxTokens: config.maxTokens,
@@ -274,11 +282,17 @@ public actor Agent {
                         case .toolCallEnd:
                             break
                         case let .usage(usage):
-                            let stamped = usage.stampingSchemaCount(toolDefs.count)
+                            let stamped = usage.stampingSchemaCount(request.toolDefs.count)
                             runPromptTokens += stamped.promptTokens
                             runCachedTokens += stamped.cachedTokens
                             runMaxSchemas = max(runMaxSchemas, stamped.toolSchemaCount)
-                            updateTokenCalibration(measured: usage.promptTokens, predicted: predictedTokens)
+                            lastPromptTokens = stamped.promptTokens
+                            lastCachedTokens = stamped.cachedTokens
+                            lastCompletionTokens = stamped.completionTokens
+                            updateTokenCalibration(
+                                measured: usage.promptTokens,
+                                predicted: request.predictedTokens
+                            )
                             continuation.yield(.usageUpdate(stamped))
                         case let .servedModel(served):
                             let requestedModelID = provider.modelID

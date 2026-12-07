@@ -5,6 +5,7 @@ public enum AppSettings {
     private static let contextCompactionEnabledKey = "contextCompactionEnabled"
     private static let contextCompactionThresholdKey = "contextCompactionThreshold"
     private static let trustedProjectPathsKey = "trustedProjectPaths"
+    private static let contextMeterEnabledKey = "contextMeterEnabled"
 
     public static var additionalPathEntries: [String] {
         get { UserDefaults.standard.stringArray(forKey: additionalPathEntriesKey) ?? [] }
@@ -38,6 +39,12 @@ public enum AppSettings {
     public static var contextCompactionThreshold: Double {
         get { UserDefaults.standard.object(forKey: contextCompactionThresholdKey) as? Double ?? 0.85 }
         set { UserDefaults.standard.set(min(0.95, max(0.5, newValue)), forKey: contextCompactionThresholdKey) }
+    }
+
+    /// Whether requests carry the model-facing context meter line.
+    public static var contextMeterEnabled: Bool {
+        get { UserDefaults.standard.object(forKey: contextMeterEnabledKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: contextMeterEnabledKey) }
     }
 
     public static func normalizedAdditionalPathEntries(_ entries: [String]) -> [String] {

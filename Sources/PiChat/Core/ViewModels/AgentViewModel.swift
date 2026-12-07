@@ -158,7 +158,8 @@ public final class AgentViewModel {
                 maxTokens: maxTokens,
                 contextWindow: effectiveContextWindow,
                 compactionEnabled: compactionEnabled,
-                compactionTriggerFraction: AppSettings.contextCompactionThreshold
+                compactionTriggerFraction: AppSettings.contextCompactionThreshold,
+                meterEnabled: AppSettings.contextMeterEnabled
             )
             await agent.applyConfig(currentConfig)
             do {

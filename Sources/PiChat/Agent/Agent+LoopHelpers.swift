@@ -13,6 +13,15 @@ func isSameModelIdentity(_ served: String, requested: String) -> Bool {
     return servedLower.contains(requestedLower) || requestedLower.contains(servedLower)
 }
 
+/// Provider-facing request assembled for one turn: prepared messages (meter
+/// included when enabled), the tool schemas sent with them, and their
+/// estimated token size.
+struct ModelRequest {
+    var messages: [Message]
+    var toolDefs: [ToolDefinition]
+    var predictedTokens: Int
+}
+
 extension Agent {
     /// Per-turn compaction check. Runs between turns (never mid-stream):
     /// when the estimated prompt plus the maxTokens reserve crosses
@@ -44,7 +53,7 @@ extension Agent {
             triggerFraction: config.compactionTriggerFraction,
             fallbackThreshold: config.compactionTokenThreshold,
             reserveTokens: config.maxTokens ?? 0,
-            requestOverheadTokens: requestOverheadTokens(),
+            requestOverheadTokens: compactionOverheadTokens(),
             calibrationFactor: tokenCalibration
         )
         let summarizer = SessionSummarizer(provider: provider)
@@ -74,6 +83,39 @@ extension Agent {
         return messageTokens + requestOverheadTokens(toolCount: toolCount)
     }
 
+    /// Request as sent to the provider: prepared history plus, when enabled,
+    /// the model-facing meter as the final message. The meter never enters
+    /// `messages`.
+    func requestWithMeter(
+        turnIndex: Int,
+        elapsed: Duration,
+        promptTokens: Int,
+        cachedTokens: Int,
+        completionTokens: Int
+    ) -> ModelRequest {
+        let requestMessages = prepareRequestMessages()
+        let toolDefs = filteredToolDefinitions(for: requestMessages)
+        let meter = ContextMeter(
+            contextTokens: predictedRequestTokens(requestMessages, toolCount: toolDefs.count),
+            contextWindow: effectiveContextWindow,
+            compactionEnabled: config.compactionEnabled,
+            triggerFraction: config.compactionTriggerFraction,
+            promptTokens: promptTokens,
+            cachedTokens: cachedTokens,
+            completionTokens: completionTokens,
+            toolSchemaCount: toolDefs.count,
+            turnIndex: turnIndex,
+            elapsed: elapsed,
+            detail: .full
+        )
+        let sentMessages = config.meterEnabled ? requestMessages + [meter.message()] : requestMessages
+        return ModelRequest(
+            messages: sentMessages,
+            toolDefs: toolDefs,
+            predictedTokens: predictedRequestTokens(sentMessages, toolCount: toolDefs.count)
+        )
+    }
+
     /// Fixed per-request overhead not present in any message: the system
     /// prompt (injected by `prepareRequestMessages` when no system message
     /// exists), tool schemas, and role/framing tokens.
@@ -83,6 +125,13 @@ extension Agent {
             : estimateTokens(config.systemPrompt ?? "")
         let schemas = toolCount ?? lastRequestSchemaCount
         return systemPromptTokens + schemas * estimatedSchemaOverheadTokens + 32
+    }
+
+    /// Per-request overhead as the compactor must count it. Compaction decides
+    /// on `messages`, which never contain the meter, so the meter's share is
+    /// reserved here instead.
+    func compactionOverheadTokens() -> Int {
+        requestOverheadTokens() + (config.meterEnabled ? ContextMeter.reserveTokens : 0)
     }
 
     /// Nudges the estimator multiplier toward the provider's real tokenizer.

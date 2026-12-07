@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [ ] 39 [ ] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
+> - Progress: [x] 39 [ ] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -245,7 +245,7 @@ An agent with no memory of prior sessions must:
 
 ---
 
-## Phase 39 — Model-facing context meter `[ ]`
+## Phase 39 — Model-facing context meter `[x]`
 
 **Goal.** Every request ends with one compact meter line the model can
 read: estimated context, window, last prompt/cached/completion tokens,
@@ -392,6 +392,23 @@ let predictedTokens = predictedRequestTokens(sentMessages, toolCount: toolDefs.c
 without edits).
 
 **Commit.** `phase 39: model-facing context meter`
+
+### Phase 39 as-shipped
+
+- Meter construction lives in `requestWithMeter(...)` (`Agent+LoopHelpers.swift`)
+  returning a `ModelRequest` struct (`messages`, `toolDefs`, `predictedTokens`):
+  inline construction pushed the `Agent` actor body to 607 lines (swiftlint
+  limit 600) and a 3-tuple tripped `large_tuple`. No new stored properties or
+  events.
+- `PerTurnCompactionTests`' "mid-run tool result triggers compaction" case sets
+  `meterEnabled: false` because the 64-token meter reserve shifts its pinned
+  threshold; the reserve is covered directly by the
+  `compactionOverheadTokens()` test.
+- `runStart` uses `ContinuousClock().now` (instance) rather than
+  `ContinuousClock.now`.
+- `SubAgentTool` does not propagate `meterEnabled` to child configs, so
+  sub-agents default to meter-on regardless of the parent setting. Out of
+  this phase's file scope; revisit if it matters.
 
 ---
 
@@ -946,7 +963,7 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 
 ## Phase checklist (tick in the status header **and** here)
 
-- [ ] 39 Model-facing context meter
+- [x] 39 Model-facing context meter
 - [ ] 40 Descriptive runtime prompt
 - [ ] 41 Model-managed context verb
 - [ ] 42 Model-adaptive scaffolding

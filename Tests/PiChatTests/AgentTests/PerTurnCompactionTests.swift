@@ -71,6 +71,7 @@ struct PerTurnCompactionTests {
         // Seed sits just under the trigger (0.85 × 6000 − 512 reserve ≈ 4588),
         // so turn 1 goes out uncompacted. The tool result pushes the context
         // over the threshold; the per-turn check must compact before turn 2.
+        // Meter off: its reserve is covered by ContextMeterTests.
         let provider = CompactionProbeProvider()
         let bigText = String(repeating: "word ", count: 160) // ~224 estimated tokens
         var seed: [Message] = []
@@ -89,7 +90,8 @@ struct PerTurnCompactionTests {
                 maxToolIterations: 3,
                 maxTokens: 512,
                 compactionEnabled: true,
-                contextWindow: 6000
+                contextWindow: 6000,
+                meterEnabled: false
             ),
             initialMessages: seed
         )

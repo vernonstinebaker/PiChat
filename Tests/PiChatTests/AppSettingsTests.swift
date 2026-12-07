@@ -1,3 +1,4 @@
+import Foundation
 import PiChat
 import Testing
 
@@ -22,6 +23,23 @@ struct AppSettingsTests {
 
         AppSettings.trustedProjectPaths = [" /tmp/a ", "/tmp/a", "/tmp/b"]
         #expect(AppSettings.trustedProjectPaths == ["/tmp/a", "/tmp/b"])
+    }
+
+    @Test func `context meter defaults to enabled and round trips`() {
+        let key = "contextMeterEnabled"
+        let original = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let original {
+                UserDefaults.standard.set(original, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+
+        UserDefaults.standard.removeObject(forKey: key)
+        #expect(AppSettings.contextMeterEnabled)
+        AppSettings.contextMeterEnabled = false
+        #expect(!AppSettings.contextMeterEnabled)
     }
 
     @Test func `compaction settings round trip and clamp`() {
