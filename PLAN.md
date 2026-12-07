@@ -1033,32 +1033,6 @@ the untracked `build/` directory.
 | LLM-summarizing prune (rather than a placeholder) | `SessionSummarizer` exists; measure the deterministic prune first |
 | Per-folder trust inheritance rules | Start strict (exact folder); relax only with user feedback |
 | Re-benchmark against FreeHand-style baselines | Needs a benchmark harness and credentials isolation |
-| Provider-prefix vs local model-ID collision (llmserverplus) | Namespace ambiguity, not a bug to rush: `Qwen/Qwen3.6-27B` routes to the Qwen provider by prefix even though a complete local copy exists. Needs a qualifier design + compatibility shim. Decision parked 2026-12-07 — see below |
-
-### Parked: provider-prefix vs local model-ID collision (llmserverplus, decide later)
-
-Observed 2026-12-07: `/Volumes/EnvoyUltra/models/Qwen/Qwen3.6-27B` is a complete
-52 GB model, but `ModelServiceRouter.resolveService` matches provider names by
-prefix before consulting the local service, so the ID goes to the Qwen cloud
-provider, which answers `Model not exist`. `mlx-community/Qwen3.6-27B-4bit`
-works because `mlx-community` is not a provider.
-
-Rejected option: "local IDs win over provider prefixes" only inverts the
-ambiguity; when an ID exists on both sides, one becomes unreachable.
-
-Options to weigh (no decision yet):
-
-1. Explicit provider syntax with a reserved separator that cannot appear in an
-   HF ID (`provider::model` or `provider@model`), advertised in `/v1/models`;
-   bare `org/model` means local; legacy `provider/model` remains only as a
-   fallback when nothing local matches.
-2. A `local/...` namespace for local models instead (provider prefix stays
-   as-is; breaks existing local IDs unless aliased).
-3. Fail loudly on true ambiguity, naming both qualified forms.
-
-Constraints: PiChat persists `selectedModel` strings in sessions, so any rename
-needs a migration/alias. Provider names are user-defined, so the separator (not
-the names) must be the reserved part.
 
 ---
 
