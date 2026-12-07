@@ -13,6 +13,13 @@ Trust the model — narrow tool surface, no hand-holding validation.
 MCP catalogues are delivered on demand (keyword filter + mcp_list), never
 eagerly. External evidence: Alier et al. 2026 (arXiv:2608.08654) — scaffolding
 cost dominates MCP vs CLI; eager catalogues were 3× on-demand delivery.
+Scaffolding scales with the model: frontier models get a descriptive runtime
+prompt, a context meter and self-managed context; local/weaker models get short
+guidance and earlier compaction. Evidence: Zeng et al. 2026, Freehand
+(arXiv:2612.02442) — minimal harnesses win on frontier models and lose on
+weaker ones.
+Project `AGENTS.md` is untrusted input: sub-agent definitions load only after
+the user trusts the folder.
 
 ## Code style
 - `.swiftlint.yml` + `.swiftformat` (same settings as `llmservercontrol`)

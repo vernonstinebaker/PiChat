@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [x] 39 [x] 40 [x] 41 [x] 42 [x] 43 [ ] 44
+> - Progress: [x] 39 [x] 40 [x] 41 [x] 42 [x] 43 [x] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -921,7 +921,7 @@ trusted path; the app opens and the toggle reflects persisted state.
 
 ---
 
-## Phase 44 — Wrap-up: docs, full gates, completion `[ ]`
+## Phase 44 — Wrap-up: docs, full gates, completion `[x]`
 
 **Goal.** One AGENTS.md bullet, full gate run recorded, completion table,
 and the phase checklist closed.
@@ -981,6 +981,34 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 
 **Commit.** `phase 44: freehand lessons wrap-up and gates`
 
+### Completion (2026-12-07)
+
+Phases 39–44 are done: meter, runtime description, model-managed context,
+adaptive scaffolding, project trust. All implementation phase commits are
+pushed; the fast suite is green apart from the documented pre-existing
+failure.
+
+| Gate | Result |
+|---|---|
+| `swift test --filter PiChatTests` | **740 tests / 113 suites**, 1 failure: `ReleaseVersionTests` reads the removed `project.yml` (pre-existing at base) |
+| `swiftlint --strict` | 0 violations / 95 files |
+| `swiftformat --lint Sources` | 14 files of pre-existing drift under SwiftFormat 0.64.8; every new/changed file is clean |
+| `xcodebuild test -only-testing:PiChatUnitTests` | **740 tests / 113 suites**, same single pre-existing failure; result at `/tmp/PiChat-freehand.xcresult` |
+| `xcodebuild build -scheme PiChatApp` | **BUILD SUCCEEDED** |
+| App launch | Debug `PiChat.app` stayed up 8 s, then quit |
+| `periphery scan` | **Blocked by tooling**: Periphery's XcodeProj parser cannot read the Xcode 27.2 JSON `project.xcproj` (`XCodeProjError: doesn't contain a .pbxproj`). Not a code finding. |
+
+`PiChat.xcodeproj/project.xcproj` was hand-updated (the `xcodeproj` /
+`xcprojformatter` CLIs are not installed) to add `ContextEditing.swift`,
+`ContextMeter.swift`, `ModelScaffolding.swift`, `ProjectTrust.swift`,
+`RuntimeDescription.swift` and their five test files. `xcodebuild -list`
+and the full unit run confirm the file lists are valid. `Sources/PiChatCLI`
+is intentionally absent from the Xcode project (separate executable target).
+
+Known non-blockers carried forward: `ReleaseVersionTests` (stale
+`project.yml` expectation), wall-clock test flakes under parallel load, and
+the untracked `build/` directory.
+
 ---
 
 ## Risks and mitigations
@@ -1015,4 +1043,4 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 - [x] 41 Model-managed context verb
 - [x] 42 Model-adaptive scaffolding
 - [x] 43 Trust-gated project instructions
-- [ ] 44 Wrap-up: docs, full gates, completion
+- [x] 44 Wrap-up: docs, full gates, completion
