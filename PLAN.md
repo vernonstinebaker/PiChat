@@ -6,7 +6,7 @@
 > - Phases: 39 (context meter) → 40 (runtime description) →
 >   41 (model-managed context) → 42 (model-adaptive scaffolding) →
 >   43 (trust-gated project instructions) → 44 (docs + wrap-up gates)
-> - Progress: [x] 39 [x] 40 [ ] 41 [ ] 42 [x] 43 [ ] 44
+> - Progress: [x] 39 [x] 40 [x] 41 [ ] 42 [x] 43 [ ] 44
 > - Origin: microsoft/FreeHand (Zeng et al. 2026, *Freehand: The Bitter
 >   Lesson Comes to Agent Harnesses*, arXiv:2612.02442). FreeHand gives a
 >   frontier model a ~200-word descriptive runtime prompt, one `bash`
@@ -511,7 +511,7 @@ for the same session settings; only the meter (phase 39) varies.
 
 ---
 
-## Phase 41 — Model-managed context (`context` verb) `[ ]`
+## Phase 41 — Model-managed context (`context` verb) `[x]`
 
 **Goal.** The model can inspect its context (`status`) and drop older
 messages it no longer needs (`prune`). Auto-compaction remains the safety
@@ -668,6 +668,25 @@ tool call with its result, and the ViewModel snapshot equals
 
 **Commit.** `phase 41: model-managed context verb`
 
+### Phase 41 as-shipped
+
+- `prune` computes the boundary as
+  `min(protectedStart, max(prefixCount, count - keepRecent))`, not the spec's
+  `max(protectedStart, count - keepRecent)`: the literal formula drops the
+  last `.user` message whenever the current turn is longer than `keepRecent`.
+  The shared pair-safe helper is still reused. `keepRecent` is therefore a
+  lower bound on what is kept, never an upper bound.
+- `status` renders the meter with `.full` detail (`AgentConfig.meterDetail`
+  does not exist until phase 42; phase 42 switches it).
+- Pair-safe helper tests live in `Tests/PiChatTests/SessionCompactorTests.swift`
+  (the file's actual path).
+- `Agent.run` overloads moved to `Agent+Lifecycle.swift` because the
+  interception pushed the actor body past the 600-line `type_body_length`
+  limit. No stored properties or new event cases were added.
+- Note: `contextStatusText` calls `filteredToolDefinitions`, which has the
+  existing grow-only `exposedMCPNames` side effect. Harmless, but a status
+  call can expose MCP schemas for later turns.
+
 ---
 
 ## Phase 42 — Model-adaptive scaffolding `[ ]`
@@ -744,7 +763,8 @@ Application:
 - `AgentConfig` gains `meterDetail: ContextMeter.Detail = .full`;
   `overlaying(...)` gains `meterDetail: ContextMeter.Detail = .full` and
   copies it. The phase-39 meter construction switches from the hard-coded
-  `.full` to `config.meterDetail`.
+  `.full` to `config.meterDetail`, and `contextStatusText` (phase 41) does
+  the same.
 - `AgentViewModel.send`:
   `let scaffolding = ModelScaffolding.detect(for: agent.provider.modelID)`;
   `runtimeGuidance = scaffolding.promptAddendum`;
@@ -978,7 +998,7 @@ checkbox ticked. `PLAN-29-38.md` remains untouched.
 
 - [x] 39 Model-facing context meter
 - [x] 40 Descriptive runtime prompt
-- [ ] 41 Model-managed context verb
+- [x] 41 Model-managed context verb
 - [ ] 42 Model-adaptive scaffolding
 - [x] 43 Trust-gated project instructions
 - [ ] 44 Wrap-up: docs, full gates, completion

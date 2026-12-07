@@ -118,7 +118,36 @@ struct TokenEstimatorTests {
     }
 }
 
-// MARK: - Phase 28: reserve-aware trigger + pair-safe boundary
+// MARK: - Phase 41: shared pair-safe boundary
+
+struct PairSafeBoundaryTests {
+    private let messages: [Message] = [
+        Message(role: .system, content: [.text(TextContent(text: "System"))]),
+        Message(role: .user, content: [.text(TextContent(text: "old request"))]),
+        Message(role: .assistant, content: [
+            .toolCall(ToolCallBlock(id: "c0", name: "read", arguments: [:]))
+        ]),
+        Message(role: .tool, content: [.text(TextContent(text: "r0a"))], toolCallID: "c0", toolName: "read"),
+        Message(role: .tool, content: [.text(TextContent(text: "r0b"))], toolCallID: "c0", toolName: "read"),
+        Message(role: .assistant, content: [.text(TextContent(text: "done"))])
+    ]
+
+    @Test func `boundary inside a result run pulls the call along`() {
+        #expect(pairSafeSplitIndex(messages: messages, splitIndex: 4, prefixCount: 1) == 2)
+    }
+
+    @Test func `boundary outside a result run is unchanged`() {
+        #expect(pairSafeSplitIndex(messages: messages, splitIndex: 5, prefixCount: 1) == 5)
+    }
+
+    @Test func `boundary never walks below the protected floor`() {
+        #expect(pairSafeSplitIndex(messages: messages, splitIndex: 4, prefixCount: 3) == 3)
+    }
+
+    @Test func `boundary at the end of the array is bounds safe`() {
+        #expect(pairSafeSplitIndex(messages: messages, splitIndex: messages.count, prefixCount: 1) == messages.count)
+    }
+}
 
 struct SessionCompactorPhase28Tests {
     private func bulky(_ n: Int) -> [Message] {

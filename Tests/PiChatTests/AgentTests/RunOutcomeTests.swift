@@ -79,7 +79,8 @@ struct RunOutcomeTests {
                 outcome = value
             }
         }
-        #expect(outcome?.toolSchemaCount == 2)
+        // read + grep + the context verb are the advertised builtins.
+        #expect(outcome?.toolSchemaCount == 3)
         #expect(outcome?.promptTokens == 250)
         #expect(outcome?.cachedTokens == 170)
     }

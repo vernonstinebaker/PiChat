@@ -5,6 +5,50 @@ public extension Agent {
         !isRunning
     }
 
+    nonisolated func run(
+        input: String,
+        abort: AbortSignal? = nil
+    ) -> AsyncThrowingStream<AgentEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                await self._runWithContinuation(
+                    input: input,
+                    abort: abort,
+                    continuation: continuation
+                )
+                if !Task.isCancelled {
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { @Sendable _ in
+                agentLog.debug("Agent.run stream continuation terminated – cancelling agent task")
+                task.cancel()
+            }
+        }
+    }
+
+    nonisolated func run(
+        messages: [Message],
+        abort: AbortSignal? = nil
+    ) -> AsyncThrowingStream<AgentEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                await self._runMessagesWithContinuation(
+                    messages: messages,
+                    abort: abort,
+                    continuation: continuation
+                )
+                if !Task.isCancelled {
+                    continuation.finish()
+                }
+            }
+            continuation.onTermination = { @Sendable _ in
+                agentLog.debug("Agent.runMessages stream continuation terminated – cancelling agent task")
+                task.cancel()
+            }
+        }
+    }
+
     func waitUntilIdle() async {
         while isRunning {
             try? await Task.sleep(for: .milliseconds(5))

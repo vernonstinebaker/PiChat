@@ -524,9 +524,10 @@ struct AgentTests {
         }
 
         #expect(usageReceived?.cachedTokens == 900)
-        #expect(usageReceived?.toolSchemaCount == 2)
+        // read + grep + the context verb; the unmentioned MCP tool is filtered out.
+        #expect(usageReceived?.toolSchemaCount == 3)
         let captured = await provider.capturedToolCount
-        #expect(captured == 2)
+        #expect(captured == 3)
     }
 
     @Test func `agent filters MCP tools per turn`() async throws {

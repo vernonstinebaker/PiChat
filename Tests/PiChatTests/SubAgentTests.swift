@@ -112,11 +112,15 @@ struct SubAgentTests {
             handler: { _ in "" }
         )
         let list = MCPListTool(tools: [mcp])
+        let context = CustomTool(
+            definition: ToolDefinition(name: "context", description: "edits context"),
+            handler: { _ in "" }
+        )
         let provider = CapturingProvider(modelID: "mock")
         let tool = SubAgentTool(
             definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: [])],
             providerFactory: { provider },
-            allTools: ToolRegistry(tools: [read, mcp, list]),
+            allTools: ToolRegistry(tools: [read, mcp, list, context]),
             limiter: SubAgentConcurrencyLimiter(max: 3)
         )
         _ = try await tool.execute(ToolCall(
@@ -128,6 +132,28 @@ struct SubAgentTests {
         #expect(names.contains("read"))
         #expect(!names.contains("vk__list"))
         #expect(!names.contains("mcp_list"))
+        #expect(!names.contains("context"))
+    }
+
+    @Test func `named tools list can request context`() async throws {
+        let context = CustomTool(
+            definition: ToolDefinition(name: "context", description: "edits context"),
+            handler: { _ in "" }
+        )
+        let provider = CapturingProvider(modelID: "mock")
+        let tool = SubAgentTool(
+            definitions: [SubAgentDefinition(name: "worker", description: "Does work", tools: ["context"])],
+            providerFactory: { provider },
+            allTools: ToolRegistry(tools: [context]),
+            limiter: SubAgentConcurrencyLimiter(max: 3)
+        )
+        _ = try await tool.execute(ToolCall(
+            id: "c1",
+            name: "delegate_to_agent",
+            argumentsJSON: #"{"agentName":"worker","task":"Hello"}"#
+        ))
+        let names = await provider.capturedTools.map(\.name)
+        #expect(names.contains("context"))
     }
 
     @Test func `named tools list is exact`() async throws {

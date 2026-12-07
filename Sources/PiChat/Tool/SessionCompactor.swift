@@ -14,6 +14,18 @@ public func estimateTokens(_ text: String) -> Int {
     return max(charTokens, wordTokens)
 }
 
+/// Split boundary that never separates an assistant tool-call message from
+/// its tool-result messages: if the message at `splitIndex` is a tool result,
+/// walk the boundary back so the whole exchange stays live. Never walks below
+/// `prefixCount`, the protected floor (the system prefix).
+func pairSafeSplitIndex(messages: [Message], splitIndex: Int, prefixCount: Int) -> Int {
+    var index = min(max(splitIndex, prefixCount), messages.count)
+    while index > prefixCount, index < messages.count, messages[index].role == .tool {
+        index -= 1
+    }
+    return index
+}
+
 /// Summarizes a sequence of messages into a compact summary message.
 public struct SessionCompactor: Sendable {
     public let contextWindow: Int?
@@ -72,17 +84,6 @@ public struct SessionCompactor: Sendable {
         return exceedsTokenThreshold || exceedsMessageCount
     }
 
-    /// Split boundary that never separates an assistant tool-call message
-    /// from its tool-result messages: if the first preserved message is a
-    /// tool result, walk the boundary back so the whole exchange stays live.
-    private func pairSafeSplitIndex(messages: [Message], prefixCount: Int) -> Int {
-        var splitIndex = max(prefixCount, messages.count - preserveRecentCount)
-        while splitIndex > prefixCount, messages[splitIndex].role == .tool {
-            splitIndex -= 1
-        }
-        return splitIndex
-    }
-
     /// If the messages exceed the token threshold (prompt estimate + reserve)
     /// or maxMessages count, compact the oldest messages (excluding the most
     /// recent `preserveRecentCount`) into a summary.
@@ -123,7 +124,11 @@ public struct SessionCompactor: Sendable {
         if let first = messages.first, first.role == .system {
             prefixCount = 1
         }
-        let splitIndex = pairSafeSplitIndex(messages: messages, prefixCount: prefixCount)
+        let splitIndex = pairSafeSplitIndex(
+            messages: messages,
+            splitIndex: messages.count - preserveRecentCount,
+            prefixCount: prefixCount
+        )
         let toCompact = Array(messages[prefixCount ..< splitIndex])
         guard !toCompact.isEmpty else { return nil }
 
@@ -144,7 +149,11 @@ public struct SessionCompactor: Sendable {
         if let first = messages.first, first.role == .system {
             prefixCount = 1
         }
-        let splitIndex = pairSafeSplitIndex(messages: messages, prefixCount: prefixCount)
+        let splitIndex = pairSafeSplitIndex(
+            messages: messages,
+            splitIndex: messages.count - preserveRecentCount,
+            prefixCount: prefixCount
+        )
         let toCompactCount = splitIndex - prefixCount
         let summaryText = "[Earlier conversation summary: \(toCompactCount) messages]"
         return assemble(

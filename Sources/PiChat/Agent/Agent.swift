@@ -58,50 +58,6 @@ public actor Agent {
         queue = MessageQueue(onOverflow: { agentLog.warning("\($0)") })
     }
 
-    public nonisolated func run(
-        input: String,
-        abort: AbortSignal? = nil
-    ) -> AsyncThrowingStream<AgentEvent, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                await self._runWithContinuation(
-                    input: input,
-                    abort: abort,
-                    continuation: continuation
-                )
-                if !Task.isCancelled {
-                    continuation.finish()
-                }
-            }
-            continuation.onTermination = { @Sendable _ in
-                agentLog.debug("Agent.run stream continuation terminated – cancelling agent task")
-                task.cancel()
-            }
-        }
-    }
-
-    public nonisolated func run(
-        messages: [Message],
-        abort: AbortSignal? = nil
-    ) -> AsyncThrowingStream<AgentEvent, Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                await self._runMessagesWithContinuation(
-                    messages: messages,
-                    abort: abort,
-                    continuation: continuation
-                )
-                if !Task.isCancelled {
-                    continuation.finish()
-                }
-            }
-            continuation.onTermination = { @Sendable _ in
-                agentLog.debug("Agent.runMessages stream continuation terminated – cancelling agent task")
-                task.cancel()
-            }
-        }
-    }
-
     func runLoop(
         abort: AbortSignal?,
         continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
@@ -467,8 +423,22 @@ public actor Agent {
                 finishRun(.loopBreaker)
                 return
             }
+            let (contextCalls, executableCalls) = partitionContextCalls(allowedCalls)
+            if !contextCalls.isEmpty {
+                handleContextCalls(
+                    contextCalls,
+                    snapshot: ContextTurnSnapshot(
+                        turnIndex: turnIndex,
+                        elapsed: runStart.duration(to: ContinuousClock().now),
+                        promptTokens: lastPromptTokens,
+                        cachedTokens: lastCachedTokens,
+                        completionTokens: lastCompletionTokens
+                    ),
+                    continuation: continuation
+                )
+            }
             let scheduler = ToolScheduler()
-            let batches = scheduler.planBatches(allowedCalls)
+            let batches = scheduler.planBatches(executableCalls)
             let localTools = tools
             let maxConcurrent = config.maxConcurrentTools
             var abortedDuringTools = false
@@ -660,8 +630,8 @@ public actor Agent {
 
         let closure = Message(
             role: .assistant,
-            content: [.text(TextContent(text:
-                "Stopped: reached the maximum number of tool-call turns "
+            content: [.text(TextContent(
+                text: "Stopped: reached the maximum number of tool-call turns "
                     + "(\(config.maxToolIterations)) without a final answer."
             ))]
         )

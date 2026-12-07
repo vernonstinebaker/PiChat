@@ -132,7 +132,10 @@ public struct SubAgentTool: Tool {
         if subDef.tools.isEmpty {
             return registered.filter { tool in
                 let name = tool.definition.name
-                return !name.contains("__") && name != "mcp_list" && name != "delegate_to_agent"
+                return !name.contains("__")
+                    && name != "mcp_list"
+                    && name != "delegate_to_agent"
+                    && name != "context"
             }
         }
         let allowed = Set(subDef.tools)
@@ -163,6 +166,8 @@ public struct SubAgentTool: Tool {
         config.streamRetryPolicy = parentConfig.streamRetryPolicy
         config.maxConcurrentTools = parentConfig.maxConcurrentTools
         config.maxMCPSchemasPerRequest = parentConfig.maxMCPSchemasPerRequest
+        // Children only get the context verb when they explicitly name it.
+        config.contextToolEnabled = subDef.tools.contains("context")
         return config
     }
 }

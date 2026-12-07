@@ -221,7 +221,7 @@ struct MCPToolFilterTests {
         let names = await agent.filteredToolDefinitions(for: [
             Message(role: .user, content: [.text(TextContent(text: "Hello there."))])
         ]).map(\.name)
-        #expect(names == ["read", "grep", "write", "edit", "shell", "mcp_list"])
+        #expect(names == ["read", "grep", "write", "edit", "shell", "context", "mcp_list"])
     }
 
     @Test func `filtered definitions are byte stable across calls`() async throws {

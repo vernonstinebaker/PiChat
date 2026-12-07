@@ -15,8 +15,11 @@ extension Agent {
         agentLog.debug("filteredToolDefinitions: \(allTools.count) total tools registered")
         guard !allTools.isEmpty else { return [] }
 
-        let builtinDefs = allTools.compactMap { tool -> ToolDefinition? in
+        var builtinDefs = allTools.compactMap { tool -> ToolDefinition? in
             tool.definition.name.contains("__") ? nil : tool.definition
+        }
+        if config.contextToolEnabled, !builtinDefs.contains(where: { $0.name == contextToolDefinition.name }) {
+            builtinDefs.append(contextToolDefinition)
         }
         let mcpTools = allTools.filter { $0.definition.name.contains("__") }
         let mcpByName = Dictionary(uniqueKeysWithValues: mcpTools.map {
@@ -101,6 +104,7 @@ private let builtinEmissionOrder = [
     "write",
     "edit",
     "shell",
+    "context",
     "mcp_list",
     "delegate_to_agent"
 ]

@@ -77,6 +77,9 @@ public struct AgentConfig: Sendable {
     /// Whether the model-facing context meter is appended to each request.
     public var meterEnabled: Bool
 
+    /// Whether the `context` verb (inspect/prune own context) is advertised.
+    public var contextToolEnabled: Bool
+
     public init(
         systemPrompt: String? = nil,
         maxToolIterations: Int = 50,
@@ -100,7 +103,8 @@ public struct AgentConfig: Sendable {
         loopVetoThreshold: Int = 3,
         loopBreakerVetoStreak: Int = 2,
         maxMCPSchemasPerRequest: Int = 8,
-        meterEnabled: Bool = true
+        meterEnabled: Bool = true,
+        contextToolEnabled: Bool = true
     ) {
         self.systemPrompt = systemPrompt
         self.maxToolIterations = maxToolIterations
@@ -125,6 +129,7 @@ public struct AgentConfig: Sendable {
         self.loopBreakerVetoStreak = loopBreakerVetoStreak
         self.maxMCPSchemasPerRequest = max(1, maxMCPSchemasPerRequest)
         self.meterEnabled = meterEnabled
+        self.contextToolEnabled = contextToolEnabled
     }
 
     public func overlaying(
