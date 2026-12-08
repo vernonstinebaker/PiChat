@@ -121,6 +121,45 @@ field() {
     sed -n "s/.*${key}=\\([0-9]*\\).*/\\1/p" <<<"$line" | head -1
 }
 
+# Per model × prompt means from the CSV, printed to stderr so stdout stays
+# the CSV path. Runs without usage are excluded from the token means.
+summarize() {
+    awk -F, '
+    NR == 1 { next }
+    {
+        key = $1 SUBSEP $2
+        if (!(key in seen)) { seen[key] = 1; order[++nkeys] = key }
+        runs[key]++
+        elapsed[key] += $4
+        if ($5 != "") {
+            used[key]++
+            prompt[key] += $5
+            cached[key] += $6
+            completion[key] += $7
+        }
+        if ($11 == 1) timeouts[key]++
+        if ($12 == 1) errors[key]++
+    }
+    END {
+        printf "%-46s %-3s %4s %8s %9s %9s %9s %4s %4s\n",
+            "model", "id", "n", "mean_s", "prompt", "cached", "compl", "to", "err"
+        for (i = 1; i <= nkeys; i++) {
+            key = order[i]
+            split(key, parts, SUBSEP)
+            if (used[key] > 0) {
+                printf "%-46s %-3s %4d %8.1f %9d %9d %9d %4d %4d\n",
+                    parts[1], parts[2], runs[key], elapsed[key] / runs[key],
+                    prompt[key] / used[key], cached[key] / used[key],
+                    completion[key] / used[key], timeouts[key], errors[key]
+            } else {
+                printf "%-46s %-3s %4d %8.1f %9s %9s %9s %4d %4d\n",
+                    parts[1], parts[2], runs[key], elapsed[key] / runs[key],
+                    "-", "-", "-", timeouts[key], errors[key]
+            }
+        }
+    }' "$OUT" >&2
+}
+
 echo "bench: base=$BASE_URL reps=$REPS timeout=${TIMEOUT}s prompts=${#PROMPTS[@]} models=${#MODELS[@]}" >&2
 
 for model in "${MODELS[@]}"; do
@@ -168,4 +207,5 @@ for model in "${MODELS[@]}"; do
 done
 
 echo "bench: wrote $OUT" >&2
+summarize
 echo "$OUT"
