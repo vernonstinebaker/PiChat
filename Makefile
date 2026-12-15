@@ -15,7 +15,7 @@ check:
 	xcodebuild build -project PiChat.xcodeproj -scheme PiChatApp -destination 'platform=macOS' -quiet
 
 test:
-	swift test --filter PiChatTests
+	swift test --filter PiChatTests --no-parallel
 
 dead-code:
 	Scripts/periphery-scan.sh
