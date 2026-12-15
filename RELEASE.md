@@ -6,11 +6,7 @@ One-command release:
 Scripts/release.sh
 ```
 
-That regenerates the project, builds the Release configuration, verifies the
-bundle (including git tag/commit injection), installs it to `/Applications`,
-and relaunches the app. Overrides: `PICHAT_RELEASE_DEST=<dir>` installs
-elsewhere; `PICHAT_RELEASE_DERIVED=<dir>` chooses the DerivedData path
-(default `/tmp/pichat-release-build`).
+That builds the Release configuration, verifies the bundle (including git tag/commit injection), installs it to `/Applications`, and relaunches the app. Overrides: `PICHAT_RELEASE_DEST=<dir>` installs elsewhere; `PICHAT_RELEASE_DERIVED=<dir>` chooses the DerivedData path (default `/tmp/pichat-release-build`).
 
 ## Versioning
 
@@ -63,16 +59,14 @@ the app itself into `Sessions/Corrupt/` at launch.
 ## Test hygiene (why the app won't show test sessions)
 
 App-flow tests inject an isolated `sessionDirectory` into `AppState`
-(`TestAppState`, `isolatedSessionDirectory()`); they never mutate the ambient
-`SessionStore.directoryOverride`. Pure-disk store tests pin state atomically
+(`TestAppState`, `isolatedSessionDirectory()`). Pure-disk store tests pin state atomically
 via `SessionStore.withDirectoryOverride(_:body:)`. If you write a new test
 that persists sessions, use one of those two mechanisms — a bare
 `SessionStore.save(...)` in a test writes into the real store the app reads.
 
 ## Checklist
 
-- [ ] Quality gates green (`AGENTS.md`): swiftlint --strict, swiftformat --lint,
-      periphery scan, unit suite.
+- [ ] Quality gates green (`AGENTS.md`): `make lint`, `make check`, `make test`, `make dead-code` (`Scripts/periphery-scan.sh`).
 - [ ] `Scripts/release.sh` completes with `OK: installed and running`.
 - [ ] App launches with the expected session list (no test sessions).
 - [ ] Commit + push (`phase N:` or `fix:` convention).

@@ -22,7 +22,8 @@ Project `AGENTS.md` is untrusted input: sub-agent definitions load only after
 the user trusts the folder.
 
 ## Code style
-- `.swiftlint.yml` + `.swiftformat` (same settings as `llmservercontrol`)
+- `.swiftlint.yml` + `.swiftformat` (same settings as `llmservercontrol`), with strict anti-slop structural limits (`cyclomatic_complexity: 10/15`, `nesting: 2/3`, `file_length: 350/500`, `type_body_length: 200/300`, `function_body_length: 60/100`, `closure_body_length: 30/60`, `function_parameter_count: 5/6`, `force_unwrapping: error`, `discouraged_optional_boolean`, and ` -- <reason>` required for any `swiftlint:disable`)
+- Model state machines with discriminated-union `enum`s (associated values) and exhaustive `switch`es rather than optional-property bags or `default:` catch-alls
 - MVVM with `@Observable` (not ObservableObject)
 - All `@Observable` ViewModels are `@MainActor`
 - No force-unwraps (`!`) except in test fixtures (`try!`/`!` on static test data)
@@ -45,9 +46,12 @@ the user trusts the folder.
 
 ## Quality gates (run before every commit)
 ```bash
-swiftlint --strict
-swiftformat --lint Sources
-periphery scan
+make lint        # swiftlint --strict, swiftformat --lint Sources, disable-reason check
+make check       # swift build + xcodebuild build -scheme PiChatApp
+make test        # swift test --filter PiChatTests --no-parallel
+make dead-code   # Scripts/periphery-scan.sh (uses DerivedData index store for project.xcproj)
+
+# Optional full Xcode coverage report:
 xcodebuild test \
   -project PiChat.xcodeproj \
   -scheme PiChat \

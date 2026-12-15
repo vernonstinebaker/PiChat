@@ -22,6 +22,11 @@ Local-first SwiftUI chat with Pi-style agentic coding tools. Connect to a local 
 
 ```bash
 swift build
+make lint        # SwiftLint (strict) + SwiftFormat check
+make check       # SwiftPM + Xcode app build
+make test        # Unit tests (PiChatTests)
+make dead-code   # Periphery dead-code scan
+Scripts/release.sh  # Release build, verify, install to /Applications, launch
 ```
 
 ## Usage
