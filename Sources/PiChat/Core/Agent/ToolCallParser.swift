@@ -1,237 +1,230 @@
 import Foundation
 
+private extension StringProtocol {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+}
+
 private struct ToolCallJSON: Decodable {
     let tool: String
     let arguments: [String: String]
-
-    enum CodingKeys: String, CodingKey {
-        case tool, name, arguments
-    }
+    enum CodingKeys: String, CodingKey { case tool, name, arguments }
 
     init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let t = try? container.decode(String.self, forKey: .tool) {
-            tool = t
-        } else {
-            tool = try container.decode(String.self, forKey: .name)
-        }
-        arguments = (try? container.decode([String: String].self, forKey: .arguments)) ?? [:]
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        tool = try c.decodeIfPresent(String.self, forKey: .tool) ?? c.decode(String.self, forKey: .name)
+        arguments = (try? c.decode([String: String].self, forKey: .arguments)) ?? [:]
     }
 }
 
+private struct RawBodyCall: Decodable {
+    let name: String
+    let arguments: [String: JSONValue]?
+    let filePath, command: String?
+}
+
+private struct RawArrayCall: Decodable {
+    let arguments: ToolCallArguments
+    let id: String?
+    let name: String
+}
+
+private enum ToolCallArguments: Decodable {
+    case string(String)
+    case object([String: JSONValue])
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let s = try? c.decode(String.self) { self = .string(s) } else {
+            self = try .object(c.decode([String: JSONValue].self))
+        }
+    }
+
+    var jsonString: String {
+        switch self {
+        case let .string(value): value
+        case let .object(value): encodeJSON(value)
+        }
+    }
+}
+
+private func encodeJSON(_ value: some Encodable) -> String {
+    (try? String(data: JSONEncoder().encode(value), encoding: .utf8)) ?? "{}"
+}
+
+private func decodeJSON<T: Decodable>(_ type: T.Type, from string: String) -> T? {
+    try? JSONDecoder().decode(type, from: Data(string.utf8))
+}
+
 public enum ToolCallParser {
+    public struct ParsedToolCall: Sendable {
+        public let toolName: String
+        public let arguments: [String: String]
+    }
+
     public static func extract(from text: String) -> [ToolCall] {
-        var calls: [ToolCall] = []
-
-        calls.append(contentsOf: extractToolCallsArray(from: text))
-
-        let patterns = ["<tool_call>", "<|function_call|>", "<tool>"]
-        let endPatterns = ["</tool_call>", "<|/function_call|>", "</tool>"]
-
-        for (idx, pattern) in patterns.enumerated() {
-            let endPattern = endPatterns[idx]
-            var searchText = text[...]
-
-            while let start = searchText.range(of: pattern) {
-                // A missing closing tag (verified on the GLM-4.7 local route,
-                // finish_reason=stop) is treated as closing at end of stream.
-                let body: String
-                if let end = searchText[start.upperBound...].range(of: endPattern) {
-                    body = String(searchText[start.upperBound ..< end.lowerBound])
-                    searchText = searchText[end.upperBound...]
-                } else {
-                    body = String(searchText[start.upperBound...])
-                    searchText = searchText[searchText.endIndex...]
-                }
-                let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
-
-                if let call = parseJSONBodyCall(trimmedBody) {
-                    calls.append(call)
-                } else if pattern != "<tool>", let call = parseBareNameCall(trimmedBody) {
-                    calls.append(call)
-                } else if pattern != "<tool>", let call = parseFunctionNameCall(trimmedBody) {
-                    calls.append(call)
-                }
-            }
+        var calls = extractToolCallsArray(from: text)
+        let patterns = [
+            ("<tool_call>", "</tool_call>"), ("<|function_call|>", "<|/function_call|>"), ("<tool>", "</tool>")
+        ]
+        for (open, close) in patterns {
+            let bodies = extractTagBodies(in: text, open: open, close: close)
+            calls += bodies.compactMap { parseTagBody($0.trimmed, allowFallback: open != "<tool>") }
         }
-
-        calls.append(contentsOf: parseGemmaSpecialTokenCalls(from: text))
-        calls.append(contentsOf: parseAtemCalls(from: text))
-
+        calls += parseGemmaSpecialTokenCalls(from: text)
+        calls += parseAtemCalls(from: text)
         return calls
     }
 
-    /// Parses gemma-4's `<|tool_call>call:name{json-ish args}<tool_call|>` —
-    /// the opening token is `<|tool_call>` (no closing bar) and the terminator
-    /// is `<tool_call|`; the body uses `call:name{key:"value"}` syntax.
-    private static func parseGemmaSpecialTokenCalls(from text: String) -> [ToolCall] {
-        var calls: [ToolCall] = []
-        var searchText = text[...]
-        let open = "<|tool_call>"
-        let close = "<tool_call|"
-        while let start = searchText.range(of: open) {
-            let body: String
-            if let end = searchText[start.upperBound...].range(of: close) {
-                body = String(searchText[start.upperBound ..< end.lowerBound])
-                searchText = searchText[end.upperBound...]
-            } else {
-                body = String(searchText[start.upperBound...])
-                searchText = searchText[searchText.endIndex...]
-            }
-            let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard trimmed.hasPrefix("call:") else { continue }
-            let callBody = String(trimmed.dropFirst("call:".count))
-            guard let braceOpen = callBody.firstIndex(of: "{") else { continue }
-            let name = String(callBody[..<braceOpen]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else { continue }
-            let argsString = String(callBody[braceOpen...])
-            calls.append(makeCall(name: name, arguments: parseLooseJSONPairs(argsString)))
-        }
-        return calls
+    public static func stripToolCalls(from text: String) -> String {
+        let stripped = stripBlocks(in: text, pairs: markupPairs, stripUnclosed: false)
+        return stripBlocks(in: stripped, pairs: aggressiveMarkupPairs, stripUnclosed: true).trimmed
     }
 
-    /// Parses Muse-Glimmer's XML-namespaced
-    /// `<atem:invoke name="..."><atem:parameter name="k">v</atem:parameter>`.
-    private static func parseAtemCalls(from text: String) -> [ToolCall] {
-        var calls: [ToolCall] = []
-        var searchText = text[...]
-        let invoke = "<atem:invoke"
-        while let start = searchText.range(of: invoke) {
-            let remainder = searchText[start.upperBound...]
-            guard
-                let nameOpen = remainder.range(of: "name=\""),
-                let nameClose = remainder.range(
-                    of: "\"",
-                    range: nameOpen.upperBound ..< remainder.endIndex
-                ) else { break }
-            let name = String(remainder[nameOpen.upperBound ..< nameClose.lowerBound])
-            guard !name.isEmpty else {
-                searchText = remainder[nameClose.upperBound...]
-                continue
-            }
+    public static func containsToolMarkup(_ text: String) -> Bool {
+        markupMarkers.contains(where: text.contains)
+    }
 
-            var arguments: [String: String] = [:]
-            var rest = remainder[nameClose.upperBound...]
-            while
-                let paramOpen = rest.range(of: "<atem:parameter"),
-                let paramNameOpen = rest.range(of: "name=\"", range: paramOpen.upperBound ..< rest.endIndex),
-                let paramNameClose = rest.range(of: "\"", range: paramNameOpen.upperBound ..< rest.endIndex),
-                let paramTagClose = rest.range(of: ">", range: paramNameClose.upperBound ..< rest.endIndex)
-            {
-                let key = String(rest[paramNameOpen.upperBound ..< paramNameClose.lowerBound])
-                // A stream cut at max_tokens can end inside the closing tag —
-                // treat end of stream as the parameter terminator.
-                let value: String
-                if
-                    let paramClose = rest.range(
-                        of: "</atem:parameter>",
-                        range: paramTagClose.upperBound ..< rest.endIndex
-                    )
-                {
-                    value = String(rest[paramTagClose.upperBound ..< paramClose.lowerBound])
-                    rest = rest[paramClose.upperBound...]
-                } else {
-                    value = String(rest[paramTagClose.upperBound...])
-                    rest = rest[rest.endIndex...]
-                }
-                var cleanedValue = value
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                // Drop a trailing truncated tag fragment (e.g. "</atem" cut at
-                // max_tokens): everything after the last '<' when no '>' follows.
-                if
-                    let lastOpen = cleanedValue.lastIndex(of: "<"),
-                    !cleanedValue[lastOpen...].contains(">")
-                {
-                    cleanedValue = String(cleanedValue[..<lastOpen])
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                if !key.isEmpty, !cleanedValue.isEmpty {
-                    arguments[key] = cleanedValue
-                }
-                if rest.isEmpty {
+    public static func buildToolPrompt(tools: [ToolDefinition]) -> String {
+        guard !tools.isEmpty else { return "" }
+        let list = tools.map { "- \($0.name): \($0.description)\n" }.joined()
+        return "\n## Tools\n" + list + """
+        \nTo call a tool, respond with ONLY this line and nothing else:
+        <tool>{"name":"tool_name","arguments":{...}}</tool>
+        Example: <tool>{"name":"read","arguments":{"filePath":"/x"}}</tool>
+        After your tool call, a result will be provided. Then you can continue.
+        """
+    }
+
+    public static func parse(_ input: String) -> ParsedToolCall? {
+        guard let json = decodeJSON(ToolCallJSON.self, from: input) else { return parseXML(input) }
+        return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
+    }
+}
+
+private extension ToolCallParser {
+    static let markupPairs: [(open: String, close: String)] = [
+        ("<tool_calls>", "</tool_calls>"), ("<tool_call>", "</tool_call>"), ("<|function_call|>", "<|/function_call|>"),
+        ("<arg_key>", "</arg_key>"), ("<arg_value>", "</arg_value>")
+    ]
+    static let aggressiveMarkupPairs: [(open: String, close: String)] = [
+        ("<tool>", "</tool>"), ("<tool_call>", "</tool_call>"), ("<|tool_call>", "<tool_call|>"),
+        ("<atem:function_calls>", "</atem:function_calls>"), ("<atem:invoke", "</atem:invoke>")
+    ]
+    static let markupMarkers = markupPairs.flatMap { [$0.open, $0.close] } + ["<tool>", "</tool>"]
+    static func stripBlocks(in text: String, pairs: [(open: String, close: String)], stripUnclosed: Bool) -> String {
+        var result = text
+        for (open, close) in pairs {
+            while let start = result.range(of: open) {
+                guard let end = result.range(of: close, range: start.upperBound ..< result.endIndex) else {
+                    if stripUnclosed { result.removeSubrange(start.lowerBound ..< result.endIndex) }
                     break
                 }
+                result.removeSubrange(start.lowerBound ..< end.upperBound)
             }
+        }
+        return result
+    }
 
-            if let invokeClose = rest.range(of: "</atem:invoke>") {
-                rest = rest[invokeClose.upperBound...]
+    static func extractTagBodies(in text: String, open: String, close: String) -> [Substring] {
+        var bodies: [Substring] = []
+        var remaining = text[...]
+        while let start = remaining.range(of: open) {
+            let tail = remaining[start.upperBound...]
+            guard let end = tail.range(of: close) else {
+                bodies.append(tail)
+                break
             }
-            searchText = rest
+            bodies.append(remaining[start.upperBound ..< end.lowerBound])
+            remaining = remaining[end.upperBound...]
+        }
+        return bodies
+    }
+
+    static func parseTagBody(_ body: String, allowFallback: Bool) -> ToolCall? {
+        if let call = parseJSONBodyCall(body) { return call }
+        return allowFallback ? parseBareNameCall(body) ?? parseFunctionNameCall(body) : nil
+    }
+}
+
+private extension ToolCallParser {
+    static func parseJSONBodyCall(_ body: String) -> ToolCall? {
+        guard let raw = decodeJSON(RawBodyCall.self, from: body) else { return nil }
+        if let dict = raw.arguments { return ToolCall(id: callID(), name: raw.name, argumentsJSON: encodeJSON(dict)) }
+        let flat = ["filePath": raw.filePath, "command": raw.command].compactMapValues { $0 }
+        return makeCall(name: raw.name, arguments: flat)
+    }
+
+    static func parseLooseJSONPairs(_ body: String) -> [String: String] {
+        let normalized = body.replacingOccurrences(of: #"<|"|>"#, with: "\"")
+        guard let start = normalized.firstIndex(of: "{") else { return [:] }
+        let end = normalized[start...].firstIndex(of: "}") ?? normalized.endIndex
+        let quotes = CharacterSet(charactersIn: "\"'")
+        return normalized[start ..< end].dropFirst().split(separator: ",").reduce(into: [:]) { pairs, pair in
+            let parts = pair.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { return }
+            let key = parts[0].trimmed.trimmingCharacters(in: quotes)
+            if !key.isEmpty { pairs[key] = parts[1].trimmed.trimmingCharacters(in: quotes) }
+        }
+    }
+
+    static func parseGemmaSpecialTokenCalls(from text: String) -> [ToolCall] {
+        extractTagBodies(in: text, open: "<|tool_call>", close: "<tool_call|>").compactMap { body in
+            let callBody = body.trimmed.dropFirst(5)
+            guard body.trimmed.hasPrefix("call:"), let braceOpen = callBody.firstIndex(of: "{") else { return nil }
+            let name = callBody[..<braceOpen].trimmed
+            guard !name.isEmpty else { return nil }
+            return makeCall(name: name, arguments: parseLooseJSONPairs(String(callBody[braceOpen...])))
+        }
+    }
+}
+
+private extension ToolCallParser {
+    static func parseAtemCalls(from text: String) -> [ToolCall] {
+        var calls: [ToolCall] = []
+        var searchText = text[...]
+        while let start = searchText.range(of: "<atem:invoke") {
+            let remainder = searchText[start.upperBound...]
+            guard
+                let open = remainder.range(of: "name=\""),
+                let quoteEnd = remainder.range(of: "\"", range: open.upperBound ..< remainder.endIndex) else { break }
+            let name = String(remainder[open.upperBound ..< quoteEnd.lowerBound])
+            guard !name.isEmpty else {
+                searchText = remainder[quoteEnd.upperBound...]
+                continue
+            }
+            let (arguments, rest) = parseAtemParameters(in: remainder[quoteEnd.upperBound...])
+            let invokeClose = rest.range(of: "</atem:invoke>")
+            searchText = invokeClose.map { rest[$0.upperBound...] } ?? rest
             calls.append(makeCall(name: name, arguments: arguments))
         }
         return calls
     }
 
-    /// Extracts `key:"value"` (or `key:value`) pairs from a brace-delimited
-    /// body that may not be strict JSON. gemma wraps string values in `<|"|>`
-    /// escape tokens — those are normalized to plain quotes first.
-    private static func parseLooseJSONPairs(_ body: String) -> [String: String] {
-        let normalized = body.replacingOccurrences(of: #"<|"|>"#, with: "\"")
-        guard let innerStart = normalized.firstIndex(of: "{") else { return [:] }
-        var inner = normalized[innerStart...]
-        if let close = inner.firstIndex(of: "}") {
-            inner = normalized[innerStart ..< close]
+    static func parseAtemParameters(in initial: Substring) -> (arguments: [String: String], remainder: Substring) {
+        var arguments: [String: String] = [:]
+        var rest = initial
+        while
+            let paramOpen = rest.range(of: "<atem:parameter"),
+            let nameOpen = rest.range(of: "name=\"", range: paramOpen.upperBound ..< rest.endIndex),
+            let nameClose = rest.range(of: "\"", range: nameOpen.upperBound ..< rest.endIndex),
+            let tagClose = rest.range(of: ">", range: nameClose.upperBound ..< rest.endIndex)
+        {
+            let key = String(rest[nameOpen.upperBound ..< nameClose.lowerBound])
+            let tail = rest[tagClose.upperBound...]
+            let close = tail.range(of: "</atem:parameter>")
+            var value = (close.map { String(tail[..<$0.lowerBound]) } ?? String(tail)).trimmed
+            if let i = value.lastIndex(of: "<"), !value[i...].contains(">") { value = String(value[..<i]).trimmed }
+            if !key.isEmpty, !value.isEmpty { arguments[key] = value }
+            rest = close.map { rest[$0.upperBound...] } ?? rest[rest.endIndex...]
         }
-        var pairs: [String: String] = [:]
-        for pair in inner.dropFirst().split(separator: ",") {
-            let cleaned = pair.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let colon = cleaned.firstIndex(of: ":") else { continue }
-            let key = cleaned[..<colon]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            let value = cleaned[cleaned.index(after: colon)...]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-            if !key.isEmpty {
-                pairs[key] = value
-            }
-        }
-        return pairs
+        return (arguments, rest)
     }
+}
 
-    private static func makeCall(name: String, arguments: [String: String]) -> ToolCall {
-        let args = (try? String(data: JSONEncoder().encode(arguments), encoding: .utf8)) ?? "{}"
-        return ToolCall(
-            id: "call_\(UUID().uuidString.prefix(8))",
-            name: name,
-            argumentsJSON: args
-        )
-    }
-
-    private static func parseJSONBodyCall(_ body: String) -> ToolCall? {
-        guard let data = body.data(using: .utf8) else { return nil }
-        struct RawCall: Decodable {
-            let name: String
-            let arguments: [String: JSONValue]?
-            let filePath: String?
-            let command: String?
-        }
-        guard let raw = try? JSONDecoder().decode(RawCall.self, from: data) else { return nil }
-        if let dict = raw.arguments {
-            let args = (try? String(data: JSONEncoder().encode(dict), encoding: .utf8)) ?? "{}"
-            return ToolCall(
-                id: "call_\(UUID().uuidString.prefix(8))",
-                name: raw.name,
-                argumentsJSON: args
-            )
-        }
-        var flat: [String: String] = [:]
-        if let fp = raw.filePath {
-            flat["filePath"] = fp
-        }
-        if let cmd = raw.command {
-            flat["command"] = cmd
-        }
-        return makeCall(name: raw.name, arguments: flat)
-    }
-
-    /// Parses `name<arg_key>k</arg_key><arg_value>v</arg_value>` bodies — the
-    /// format several local models emit natively.
-    private static func parseBareNameCall(_ body: String) -> ToolCall? {
+private extension ToolCallParser {
+    static func parseBareNameCall(_ body: String) -> ToolCall? {
         guard let firstArg = body.range(of: "<arg_key>") else { return nil }
-        let name = body[..<firstArg.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = body[..<firstArg.lowerBound].trimmed
         guard !name.isEmpty, !name.contains("<") else { return nil }
-
         var arguments: [String: String] = [:]
         var rest = body[firstArg.lowerBound...]
         while
@@ -240,224 +233,60 @@ public enum ToolCallParser {
             let valueOpen = rest.range(of: "<arg_value>", range: keyClose.upperBound ..< rest.endIndex),
             let valueClose = rest.range(of: "</arg_value>", range: valueOpen.upperBound ..< rest.endIndex)
         {
-            let key = rest[keyOpen.upperBound ..< keyClose.lowerBound]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = String(rest[valueOpen.upperBound ..< valueClose.lowerBound])
-            if !key.isEmpty {
-                arguments[key] = value
-            }
+            let key = rest[keyOpen.upperBound ..< keyClose.lowerBound].trimmed
+            if !key.isEmpty { arguments[key] = String(rest[valueOpen.upperBound ..< valueClose.lowerBound]) }
             rest = rest[valueClose.upperBound...]
         }
         guard !arguments.isEmpty else { return nil }
         return makeCall(name: name, arguments: arguments)
     }
 
-    /// Parses `<function=name><parameter=key>value</parameter>` bodies — the
-    /// Qwen local-route format (frequently without the closing `</tool_call>`).
-    private static func parseFunctionNameCall(_ body: String) -> ToolCall? {
+    static func parseFunctionNameCall(_ body: String) -> ToolCall? {
         guard
-            let fnOpen = body.range(of: "<function="),
-            let fnClose = body.range(of: ">", range: fnOpen.upperBound ..< body.endIndex) else { return nil }
-        let name = String(body[fnOpen.upperBound ..< fnClose.lowerBound])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+            let open = body.range(of: "<function="),
+            let close = body.range(of: ">", range: open.upperBound ..< body.endIndex) else { return nil }
+        let name = body[open.upperBound ..< close.lowerBound].trimmed
         guard !name.isEmpty, !name.contains("<") else { return nil }
-
         var arguments: [String: String] = [:]
-        var rest = body[fnClose.upperBound...]
+        var rest = body[close.upperBound...]
         while
             let paramOpen = rest.range(of: "<parameter="),
-            let paramTagClose = rest.range(of: ">", range: paramOpen.upperBound ..< rest.endIndex),
-            let paramClose = rest.range(of: "</parameter>", range: paramTagClose.upperBound ..< rest.endIndex)
+            let tagClose = rest.range(of: ">", range: paramOpen.upperBound ..< rest.endIndex),
+            let paramClose = rest.range(of: "</parameter>", range: tagClose.upperBound ..< rest.endIndex)
         {
-            let key = rest[paramOpen.upperBound ..< paramTagClose.lowerBound]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = rest[paramTagClose.upperBound ..< paramClose.lowerBound]
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !key.isEmpty {
-                arguments[key] = value
-            }
+            let key = rest[paramOpen.upperBound ..< tagClose.lowerBound].trimmed
+            let value = rest[tagClose.upperBound ..< paramClose.lowerBound].trimmed
+            if !key.isEmpty { arguments[key] = value }
             rest = rest[paramClose.upperBound...]
         }
         guard !arguments.isEmpty else { return nil }
         return makeCall(name: name, arguments: arguments)
     }
 
-    public static func stripToolCalls(from text: String) -> String {
-        var result = text
-        let patterns = [
-            ("<tool_calls>", "</tool_calls>"),
-            ("<tool_call>", "</tool_call>"),
-            ("<|function_call|>", "<|/function_call|>"),
-            ("<arg_key>", "</arg_key>"),
-            ("<arg_value>", "</arg_value>")
-        ]
-        for (open, close) in patterns {
-            while
-                let start = result.range(of: open),
-                let end = result.range(of: close)
-            {
-                result.removeSubrange(start.lowerBound ..< end.upperBound)
-            }
-        }
-        // Aggressive: strip any <tool>...</tool> blocks regardless of content
-        while let start = result.range(of: "<tool>") {
-            if let end = result.range(of: "</tool>", range: start.upperBound ..< result.endIndex) {
-                result.removeSubrange(start.lowerBound ..< end.upperBound)
-            } else {
-                // No closing tag - strip from <tool> to end
-                result.removeSubrange(start.lowerBound ..< result.endIndex)
-                break
-            }
-        }
-        // Unclosed <tool_call> at end of stream: the call was parsed, so strip
-        // from the marker to end.
-        while let start = result.range(of: "<tool_call>") {
-            if let end = result.range(of: "</tool_call>", range: start.upperBound ..< result.endIndex) {
-                result.removeSubrange(start.lowerBound ..< end.upperBound)
-            } else {
-                result.removeSubrange(start.lowerBound ..< result.endIndex)
-                break
-            }
-        }
-        // gemma special-token calls and Muse-Glimmer atem calls
-        for (open, close) in [("<|tool_call>", "<tool_call|>"), ("<atem:function_calls>", "</atem:function_calls>")] {
-            while let start = result.range(of: open) {
-                if let end = result.range(of: close, range: start.upperBound ..< result.endIndex) {
-                    result.removeSubrange(start.lowerBound ..< end.upperBound)
-                } else {
-                    result.removeSubrange(start.lowerBound ..< result.endIndex)
-                    break
-                }
-            }
-        }
-        if let start = result.range(of: "<atem:invoke") {
-            if let end = result.range(of: "</atem:invoke>", range: start.upperBound ..< result.endIndex) {
-                result.removeSubrange(start.lowerBound ..< end.upperBound)
-            } else {
-                result.removeSubrange(start.lowerBound ..< result.endIndex)
-            }
-        }
-        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func makeCall(name: String, arguments: [String: String]) -> ToolCall {
+        ToolCall(id: callID(), name: name, argumentsJSON: encodeJSON(arguments))
     }
 
-    public static func containsToolMarkup(_ text: String) -> Bool {
-        let markers = [
-            "<tool_calls>",
-            "</tool_calls>",
-            "<tool_call>",
-            "</tool_call>",
-            "<|function_call|>",
-            "<|/function_call|>",
-            "<tool>",
-            "</tool>",
-            "<arg_key>",
-            "</arg_key>",
-            "<arg_value>",
-            "</arg_value>"
-        ]
-        return markers.contains(where: { text.contains($0) })
-    }
+    static func callID() -> String { "call_\(UUID().uuidString.prefix(8))" }
 
-    private static func extractToolCallsArray(from text: String) -> [ToolCall] {
+    static func extractToolCallsArray(from text: String) -> [ToolCall] {
         guard
             let start = text.range(of: "<tool_calls>"),
             let end = text.range(of: "</tool_calls>", range: start.upperBound ..< text.endIndex) else { return [] }
-
-        let payload = String(text[start.upperBound ..< end.lowerBound])
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = payload.data(using: .utf8) else { return [] }
-
-        struct RawArrayCall: Decodable {
-            let arguments: ToolCallArguments
-            let id: String?
-            let name: String
-        }
-
-        enum ToolCallArguments: Decodable {
-            case string(String)
-            case object([String: JSONValue])
-
-            init(from decoder: Decoder) throws {
-                let container = try decoder.singleValueContainer()
-                if let stringValue = try? container.decode(String.self) {
-                    self = .string(stringValue)
-                } else {
-                    self = try .object(container.decode([String: JSONValue].self))
-                }
-            }
-
-            var jsonString: String {
-                switch self {
-                case let .string(value):
-                    value
-                case let .object(value):
-                    (try? String(data: JSONEncoder().encode(value), encoding: .utf8)) ?? "{}"
-                }
-            }
-        }
-
-        guard let rawCalls = try? JSONDecoder().decode([RawArrayCall].self, from: data) else { return [] }
-
-        return rawCalls.map { raw in
-            ToolCall(
-                id: raw.id ?? "call_\(UUID().uuidString.prefix(8))",
-                name: raw.name,
-                argumentsJSON: raw.arguments.jsonString
-            )
-        }
+        let payload = text[start.upperBound ..< end.lowerBound].trimmed
+        guard let rawCalls = decodeJSON([RawArrayCall].self, from: payload) else { return [] }
+        return rawCalls.map { ToolCall(id: $0.id ?? callID(), name: $0.name, argumentsJSON: $0.arguments.jsonString) }
     }
 
-    public static func buildToolPrompt(tools: [ToolDefinition]) -> String {
-        guard !tools.isEmpty else { return "" }
-
-        var prompt = "\n## Tools\n"
-        for tool in tools {
-            prompt += "- \(tool.name): \(tool.description)\n"
-        }
-        prompt += """
-        \nTo call a tool, respond with ONLY this line and nothing else:
-        <tool>{"name":"tool_name","arguments":{...}}</tool>
-        Example: <tool>{"name":"read","arguments":{"filePath":"/x"}}</tool>
-        After your tool call, a result will be provided. Then you can continue.
-        """
-        return prompt
-    }
-
-    // MARK: - Structured parsing
-
-    public struct ParsedToolCall: Sendable {
-        public let toolName: String
-        public let arguments: [String: String]
-    }
-
-    public static func parse(_ input: String) -> ParsedToolCall? {
-        // Try JSON first
-        if
-            let data = input.data(using: .utf8),
-            let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data)
-        {
-            return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
-        }
-        // Fallback to XML parsing
-        return parseXML(input)
-    }
-
-    private static func parseXML(_ input: String) -> ParsedToolCall? {
+    static func parseXML(_ input: String) -> ParsedToolCall? {
         let patterns = [
-            ("<tool>", "</tool>"),
-            ("<tool_call>", "</tool_call>"),
-            ("<|function_call|>", "<|/function_call|>")
+            ("<tool>", "</tool>"), ("<tool_call>", "</tool_call>"), ("<|function_call|>", "<|/function_call|>")
         ]
         for (open, close) in patterns {
             guard
                 let start = input.range(of: open),
                 let end = input.range(of: close, range: start.upperBound ..< input.endIndex) else { continue }
-            let jsonStr = String(input[start.upperBound ..< end.lowerBound])
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            if
-                let data = jsonStr.data(using: .utf8),
-                let json = try? JSONDecoder().decode(ToolCallJSON.self, from: data)
-            {
+            if let json = decodeJSON(ToolCallJSON.self, from: input[start.upperBound ..< end.lowerBound].trimmed) {
                 return ParsedToolCall(toolName: json.tool, arguments: json.arguments)
             }
         }
