@@ -11,8 +11,6 @@ excluded:
 
 disabled_rules:
   - trailing_whitespace
-  - cyclomatic_complexity
-  - function_body_length
   - identifier_name
   - opening_brace
 
@@ -22,10 +20,46 @@ opt_in_rules:
   - first_where
   - flatmap_over_map_reduce
   - force_cast
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - untyped_error_in_catch
+  - fatal_error_message
   - redundant_nil_coalescing
   - sorted_first_last
   - toggle_bool
   - unneeded_parentheses_in_closure_argument
+  - discouraged_optional_boolean
+  - closure_body_length
+
+force_unwrapping: error
+
+cyclomatic_complexity:
+  warning: 10
+  error: 15
+
+nesting:
+  type_level: 2
+  function_level: 3
+
+file_length:
+  warning: 350
+  error: 500
+
+type_body_length:
+  warning: 200
+  error: 300
+
+function_body_length:
+  warning: 60
+  error: 100
+
+function_parameter_count:
+  warning: 5
+  error: 6
+
+closure_body_length:
+  warning: 30
+  error: 60
 
 line_length:
   warning: 120
@@ -33,12 +67,11 @@ line_length:
   ignores_comments: true
   ignores_interpolated_strings: true
 
-type_body_length:
-  warning: 600
-  error: 600
-
-file_length:
-  warning: 900
-  error: 1200
+custom_rules:
+  swiftlint_disable_reason:
+    name: "SwiftLint Disable Justification"
+    regex: 'swiftlint:disable\b(?!.* -- )'
+    message: "Any swiftlint:disable directive must include a ' -- <reason>' justification comment"
+    severity: error
 
 reporter: "xcode"

@@ -63,21 +63,4 @@ public enum SubAgentLoader {
 
         return agents
     }
-
-    public static func buildDelegationPrompt(agents: [SubAgentDefinition]) -> String {
-        guard !agents.isEmpty else { return "" }
-
-        var prompt = "You have access to sub-agents. You can delegate tasks to them:\n\n"
-        for agent in agents {
-            prompt += "## \(agent.name)\n"
-            prompt += "\(agent.description)\n"
-            prompt += "System prompt: \(agent.systemPrompt)\n"
-            let toolsStr = agent.tools.joined(separator: ", ")
-            prompt += "Available tools: \(toolsStr)\n\n"
-        }
-        prompt += "To delegate, simply describe the task the sub-agent should perform. "
-        prompt += "The sub-agent will work autonomously and return results.\n"
-
-        return prompt
-    }
 }

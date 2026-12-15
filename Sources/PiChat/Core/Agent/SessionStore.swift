@@ -5,14 +5,6 @@ public enum SessionStore {
     /// All access is serialized on stateLock.
     private nonisolated(unsafe) static var _directoryOverride: URL?
 
-    /// Ambient session-directory override. Tests should prefer
-    /// `withDirectoryOverride(_:body:)`, which pins the directory atomically
-    /// across a whole I/O section so parallel test suites cannot interleave.
-    public static var directoryOverride: URL? {
-        get { stateLock.withLock { _directoryOverride } }
-        set { stateLock.withLock { _directoryOverride = newValue } }
-    }
-
     /// Runs `body` with `directoryOverride` pinned to `dir`, serializing all
     /// SessionStore I/O and override changes for the duration. Restores the
     /// previous override afterwards.
@@ -130,10 +122,6 @@ public struct SessionManifest: Identifiable, Sendable {
     public let id: UUID
     public let fileURL: URL
     public let modifiedAt: Date
-
-    public func load() -> SessionData? {
-        SessionStore.load(id)
-    }
 }
 
 public struct SessionData: Codable, Sendable {

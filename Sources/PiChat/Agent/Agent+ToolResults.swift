@@ -32,7 +32,6 @@ extension Agent {
         }
         contentText = await artifactRedactor.redact(
             contentText,
-            toolCallID: call.id,
             toolName: call.name,
             cache: artifactCache
         )

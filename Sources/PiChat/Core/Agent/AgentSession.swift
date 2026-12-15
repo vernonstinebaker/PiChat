@@ -36,12 +36,6 @@ public final class AgentSession {
         updatedAt = Date()
     }
 
-    public func appendAssistantMessage(_ content: String) {
-        messages.append(ChatMessage(role: "assistant", content: content))
-        trimMessagesIfNeeded()
-        updatedAt = Date()
-    }
-
     private func trimMessagesIfNeeded() {
         guard messages.count > maxMessages else { return }
         let preserveCount = min(10, maxMessages / 2)

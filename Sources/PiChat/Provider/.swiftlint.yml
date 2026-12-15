@@ -1,0 +1,23 @@
+# Temporary Phase 1 structural ratchet — remove once Wave 3 simplifies Provider/
+disabled_rules:
+  - discouraged_optional_boolean
+
+cyclomatic_complexity:
+  warning: 26
+  error: 30
+
+file_length:
+  warning: 520
+  error: 600
+
+type_body_length:
+  warning: 380
+  error: 420
+
+function_body_length:
+  warning: 140
+  error: 160
+
+closure_body_length:
+  warning: 140
+  error: 160

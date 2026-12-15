@@ -6,14 +6,12 @@ public let TOOL_OUTPUT_ARTIFACT_THRESHOLD = 64000
 
 /// Describes a tool output that has been redacted to an artifact.
 public struct ToolOutputArtifact: Sendable {
-    public let toolCallID: String
     public let toolName: String
     public let byteSize: Int
     public let lineCount: Int
     public let contentHash: String
 
-    public init(toolCallID: String, toolName: String, byteSize: Int, lineCount: Int, contentHash: String) {
-        self.toolCallID = toolCallID
+    public init(toolName: String, byteSize: Int, lineCount: Int, contentHash: String) {
         self.toolName = toolName
         self.byteSize = byteSize
         self.lineCount = lineCount
@@ -40,7 +38,6 @@ public struct ToolOutputArtifactRedactor: Sendable {
     /// stores the full text in `cache`. Otherwise returns the original text.
     public func redact(
         _ text: String,
-        toolCallID: String,
         toolName: String,
         cache: ToolOutputCache
     ) async -> String {
@@ -50,7 +47,6 @@ public struct ToolOutputArtifactRedactor: Sendable {
         let lines = text.components(separatedBy: "\n").count
         let hash = stableHash(text)
         let artifact = ToolOutputArtifact(
-            toolCallID: toolCallID,
             toolName: toolName,
             byteSize: bytes,
             lineCount: lines,

@@ -4,7 +4,6 @@ import Foundation
 
 public enum WorkspaceContextError: Error {
     case directoryNotFound(URL)
-    case accessDenied(URL)
 }
 
 // MARK: - Workspace Context Builder

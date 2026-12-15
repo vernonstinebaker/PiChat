@@ -3,20 +3,10 @@ import Foundation
 public struct ToolOutput: Sendable, Equatable {
     public var content: String
     public var isError: Bool
-    public var details: JSONValue?
 
-    public init(content: String, isError: Bool = false, details: JSONValue? = nil) {
+    public init(content: String, isError: Bool = false) {
         self.content = content
         self.isError = isError
-        self.details = details
-    }
-}
-
-public struct ToolUpdate: Sendable {
-    public var content: String
-
-    public init(content: String) {
-        self.content = content
     }
 }
 

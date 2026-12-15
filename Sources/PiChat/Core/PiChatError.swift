@@ -36,11 +36,6 @@ public enum PiChatError: LocalizedError, Sendable {
         }
     }
 
-    /// Wrap a generic error with tool context.
-    public static func wrapToolError(_ error: Error, toolName: String) -> PiChatError {
-        .tool(name: toolName, message: error.localizedDescription)
-    }
-
     /// Wrap a generic error with provider context.
     public static func wrapProviderError(_ error: Error, providerName: String) -> PiChatError {
         wrapProviderError(error, providerName: providerName, baseURL: nil)

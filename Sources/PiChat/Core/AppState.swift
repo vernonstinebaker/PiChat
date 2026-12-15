@@ -318,10 +318,6 @@ public final class AppState {
         saveSettings()
     }
 
-    public func currentProviderProfile() -> ProviderProfile? {
-        providerService.currentProviderProfile()
-    }
-
     public func resolvedProviderProfile(for session: AgentSession?) -> ProviderProfile? {
         providerService.resolvedProviderProfile(for: session)
     }
@@ -405,11 +401,6 @@ public extension AppState {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         session.title = trimmed
-        saveSession(session)
-    }
-
-    func saveCurrentSession() {
-        guard let session = sessionService.selectedSession else { return }
         saveSession(session)
     }
 

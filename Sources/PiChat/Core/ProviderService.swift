@@ -174,8 +174,4 @@ public final class ProviderService {
             lastUsedProviderProfileID = selectedProviderProfileID
         }
     }
-
-    public func defaultProviderProfile(baseURL: String) -> ProviderProfile {
-        ProviderProfile.defaultLocal(baseURL: baseURL)
-    }
 }

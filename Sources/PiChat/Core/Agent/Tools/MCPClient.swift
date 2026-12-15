@@ -222,10 +222,9 @@ public actor MCPClient {
         } else {
             false
         }
-        let details = obj["details"]
 
         guard case let .array(content) = obj["content"] else {
-            return ToolOutput(content: jsonString(value), isError: isError, details: details)
+            return ToolOutput(content: jsonString(value), isError: isError)
         }
 
         let text = content.compactMap { item -> String? in
@@ -236,7 +235,7 @@ public actor MCPClient {
         }.joined(separator: "\n")
 
         let output = text.isEmpty ? jsonString(value) : text
-        return ToolOutput(content: output, isError: isError, details: details)
+        return ToolOutput(content: output, isError: isError)
     }
 
     private func jsonString(_ value: JSONValue) -> String {

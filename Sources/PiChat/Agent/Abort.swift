@@ -18,9 +18,7 @@ public final class AbortSignal: Sendable {
     private let continuation: AsyncStream<Void>.Continuation
 
     public init() {
-        var cont: AsyncStream<Void>.Continuation?
-        stream = AsyncStream { cont = $0 }
-        continuation = cont!
+        (stream, continuation) = AsyncStream.makeStream(of: Void.self)
     }
 
     deinit {

@@ -3,19 +3,16 @@ import Foundation
 public struct SSEEvent: Sendable, Equatable {
     public var event: String?
     public var data: String
-    public var id: String?
 
-    public init(event: String? = nil, data: String, id: String? = nil) {
+    public init(event: String? = nil, data: String) {
         self.event = event
         self.data = data
-        self.id = id
     }
 }
 
 public struct SSEFramer: Sendable {
     private var event: String?
     private var data = ""
-    private var id: String?
 
     public init() {}
 
@@ -36,9 +33,6 @@ public struct SSEFramer: Sendable {
         } else if line.hasPrefix("event:") {
             event = line.hasPrefix("event: ") ? String(line.dropFirst(7)) : String(line.dropFirst(6))
                 .trimmingCharacters(in: .whitespaces)
-        } else if line.hasPrefix("id:") {
-            id = line.hasPrefix("id: ") ? String(line.dropFirst(4)) : String(line.dropFirst(3))
-                .trimmingCharacters(in: .whitespaces)
         }
         return nil
     }
@@ -49,10 +43,9 @@ public struct SSEFramer: Sendable {
 
     private mutating func flush() -> SSEEvent? {
         guard !data.isEmpty || event != nil else { return nil }
-        let ev = SSEEvent(event: event, data: data, id: id)
+        let ev = SSEEvent(event: event, data: data)
         event = nil
         data = ""
-        id = nil
         return ev
     }
 }

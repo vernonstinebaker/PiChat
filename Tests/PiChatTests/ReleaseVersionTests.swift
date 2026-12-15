@@ -18,7 +18,7 @@ struct ReleaseVersionTests {
 
     @Test func `project injects git tag and commit into the built app`() throws {
         let yaml = try String(
-            contentsOf: repoRoot.appendingPathComponent("project.yml"),
+            contentsOf: repoRoot.appendingPathComponent("PiChat.xcodeproj/project.xcproj"),
             encoding: .utf8
         )
         #expect(yaml.contains("Inject Git Version"))

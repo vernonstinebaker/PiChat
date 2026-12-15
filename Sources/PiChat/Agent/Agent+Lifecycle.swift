@@ -1,10 +1,6 @@
 import Foundation
 
 public extension Agent {
-    var isIdle: Bool {
-        !isRunning
-    }
-
     nonisolated func run(
         input: String,
         abort: AbortSignal? = nil

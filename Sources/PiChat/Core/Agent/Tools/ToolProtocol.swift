@@ -31,25 +31,11 @@ public struct ToolRegistry: Sendable {
         Array(tools.values)
     }
 
-    public func execute(toolCall: ToolCall) async throws -> String {
-        try await executeOutput(toolCall: toolCall).content
-    }
-
     public func executeOutput(toolCall: ToolCall) async throws -> ToolOutput {
         guard let tool = tools[toolCall.name] else {
             throw ToolError.unknownTool(toolCall.name)
         }
         return try await tool.executeOutput(toolCall)
-    }
-
-    public mutating func register(_ tool: any Tool) {
-        tools[tool.definition.name] = tool
-    }
-
-    public mutating func register(_ tools: [any Tool]) {
-        for tool in tools {
-            register(tool)
-        }
     }
 
     public static func defaultTools() -> ToolRegistry {

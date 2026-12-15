@@ -423,19 +423,6 @@ public enum ToolCallParser {
         return prompt
     }
 
-    public static func containsToolDescription(text: String, tools: [ToolDefinition]) -> Bool {
-        let hasToolCallMarkup = containsToolMarkup(text)
-        if hasToolCallMarkup {
-            return false
-        }
-
-        let lower = text.lowercased()
-        for tool in tools where lower.contains(tool.name.lowercased()) {
-            return true
-        }
-        return false
-    }
-
     // MARK: - Structured parsing
 
     public struct ParsedToolCall: Sendable {

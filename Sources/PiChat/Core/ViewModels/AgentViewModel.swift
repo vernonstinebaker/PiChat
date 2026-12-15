@@ -29,10 +29,6 @@ public final class AgentViewModel {
         agent.provider.name
     }
 
-    public var isThinkingModel: Bool {
-        ModelFormatConfig.detect(for: modelID).supportsReasoningContent
-    }
-
     public var contextWindow: Int {
         resolveContextWindow?(modelID) ?? 32768
     }

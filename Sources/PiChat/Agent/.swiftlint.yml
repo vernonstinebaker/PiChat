@@ -1,0 +1,20 @@
+# Temporary Phase 1 structural ratchet — remove once Wave 4 simplifies Agent/
+cyclomatic_complexity:
+  warning: 75
+  error: 80
+
+file_length:
+  warning: 700
+  error: 800
+
+type_body_length:
+  warning: 600
+  error: 650
+
+function_body_length:
+  warning: 550
+  error: 600
+
+closure_body_length:
+  warning: 135
+  error: 150
