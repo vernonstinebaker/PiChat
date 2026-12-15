@@ -23,10 +23,10 @@ public enum ContextCommand: Sendable, Equatable {
         guard case let .string(action) = actionValue else {
             return .invalid("\"action\" must be a string")
         }
-        switch action {
-        case "status":
+        if action == "status" {
             return .status
-        case "prune":
+        }
+        if action == "prune" {
             guard let keepRecentValue = object["keepRecent"] else {
                 return .prune(keepRecent: defaultKeepRecent)
             }
@@ -34,9 +34,8 @@ public enum ContextCommand: Sendable, Equatable {
                 return .invalid("\"keepRecent\" must be an integer")
             }
             return .prune(keepRecent: min(keepRecentRange.upperBound, max(keepRecentRange.lowerBound, raw)))
-        default:
-            return .invalid("unknown action \"\(action)\"")
         }
+        return .invalid("unknown action \"\(action)\"")
     }
 }
 
@@ -216,5 +215,98 @@ extension Agent {
         return meter.rendered()
             + "\nContext: \(messages.count) messages · compaction threshold "
             + "\(ContextMeter.compactNumber(threshold)) tokens"
+    }
+
+    /// Per-turn compaction check. Runs between turns (never mid-stream):
+    /// when the estimated prompt plus the maxTokens reserve crosses
+    /// `triggerFraction × contextWindow`, the oldest messages are folded into
+    /// a summary so the next request fits instead of 400ing.
+    func compactContextIfNeeded(
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation? = nil
+    ) async {
+        guard config.compactionEnabled else { return }
+        await performCompaction(force: false, continuation: continuation)
+    }
+
+    /// User-initiated compaction (`/compress`): folds older messages into a
+    /// summary regardless of the threshold and regardless of the
+    /// auto-compaction setting. Returns false when there was nothing to
+    /// compact.
+    @discardableResult
+    public func compactNow() async -> Bool {
+        await performCompaction(force: true, continuation: nil)
+    }
+
+    @discardableResult
+    private func performCompaction(
+        force: Bool,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    ) async -> Bool {
+        let compactor = SessionCompactor(
+            contextWindow: effectiveContextWindow,
+            triggerFraction: config.compactionTriggerFraction,
+            fallbackThreshold: config.compactionTokenThreshold,
+            reserveTokens: config.maxTokens ?? 0,
+            requestOverheadTokens: compactionOverheadTokens(),
+            calibrationFactor: tokenCalibration
+        )
+        let summarizer = SessionSummarizer(provider: provider)
+        let compacted: [Message]? = if force {
+            await compactor.compactAlways(messages, summarize: { slice in
+                await summarizer.summarize(slice)
+            })
+        } else {
+            await compactor.compactIfNeeded(messages, summarize: { slice in
+                await summarizer.summarize(slice)
+            })
+        }
+        guard let compacted else { return false }
+        // swiftformat:disable:next redundantSelf
+        agentLog.info("Compacted session from \(self.messages.count) to \(compacted.count) messages")
+        messages = compacted
+        if let continuation {
+            continuation.yield(.messagesReplaced(compacted))
+        }
+        return true
+    }
+
+    /// Pre-flight guarantee that the request fits: after compaction, when the
+    /// calibrated estimate still exceeds the window (minus the output
+    /// reserve and headroom), degrade the model-facing context. Compaction
+    /// folds history but preserves the recent tail verbatim; only eliding or
+    /// truncating can bound a tail that is itself oversized.
+    func clampContextIfNeeded(
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation?
+    ) async {
+        guard let window = effectiveContextWindow, window > 0 else { return }
+        let headroom = max(256, window / 20)
+        let budget = window - (config.maxTokens ?? 0) - headroom
+        guard budget > 0 else { return }
+        let rawBudget = Int((Double(budget) / tokenCalibration).rounded(.down))
+        let rawTokens = predictedRequestTokens(messages, toolCount: lastRequestSchemaCount)
+        guard rawTokens > rawBudget else { return }
+        let clamped = ContextClamp.clamped(messages, toBudget: rawBudget)
+        guard clamped != messages else { return }
+        agentLog.info(
+            "Clamped request context from \(rawTokens) to ≤\(rawBudget) estimated tokens"
+        )
+        messages = clamped
+        if let continuation {
+            continuation.yield(.messagesReplaced(clamped))
+        }
+    }
+
+    /// Adopts a server-reported context limit, shrinks the request context as
+    /// far as it will go, and lets the caller retry once. Called after the
+    /// server has already rejected the oversized request.
+    func recoverFromContextOverflow(
+        limit: Int,
+        continuation: AsyncThrowingStream<AgentEvent, Error>.Continuation
+    ) async {
+        agentLog.info("Server reported a \(limit)-token context limit; adopting and retrying")
+        learnedContextWindow = limit
+        continuation.yield(.contextWindowLearned(limit))
+        await performCompaction(force: true, continuation: continuation)
+        await clampContextIfNeeded(continuation: continuation)
     }
 }

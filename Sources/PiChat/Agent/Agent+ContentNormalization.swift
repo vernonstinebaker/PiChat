@@ -12,34 +12,11 @@ extension Agent {
                 continue
             }
 
-            let parsed = ToolCallParser.extract(from: text.text)
-            let containsToolMarkup = ToolCallParser.containsToolMarkup(text.text)
-            let stripped = ToolCallParser.stripToolCalls(from: text.text)
-            let sanitized = containsToolMarkup && ToolCallParser.containsToolMarkup(stripped)
-                ? stripOrphanToolMarkup(from: stripped)
-                : stripped
-
-            if parsed.isEmpty {
-                if containsToolMarkup {
-                    didSanitizeMarkup = true
-                    if !sanitized.isEmpty {
-                        normalizedContent.append(.text(TextContent(text: sanitized, textSignature: text.textSignature)))
-                    }
-                    continue
-                }
-                normalizedContent.append(block)
-                continue
-            }
-
-            extractedToolCalls.append(contentsOf: parsed.map {
-                ToolCallBlock(id: $0.id, name: $0.name, arguments: parseArgumentsJSON($0.argumentsJSON))
-            })
-
-            if !sanitized.isEmpty {
-                if sanitized != text.text {
-                    didSanitizeMarkup = true
-                }
-                normalizedContent.append(.text(TextContent(text: sanitized, textSignature: text.textSignature)))
+            let normalized = normalizeTextBlock(text)
+            didSanitizeMarkup = didSanitizeMarkup || normalized.didSanitizeMarkup
+            extractedToolCalls.append(contentsOf: normalized.toolCalls)
+            if let replacement = normalized.text {
+                normalizedContent.append(.text(replacement))
             }
         }
 
@@ -56,6 +33,44 @@ extension Agent {
             content = normalizedContent
         }
     }
+}
+
+private struct NormalizedTextBlock {
+    var text: TextContent?
+    var toolCalls: [ToolCallBlock]
+    var didSanitizeMarkup: Bool
+}
+
+private func normalizeTextBlock(_ text: TextContent) -> NormalizedTextBlock {
+    let parsed = ToolCallParser.extract(from: text.text)
+    let containsToolMarkup = ToolCallParser.containsToolMarkup(text.text)
+    let stripped = ToolCallParser.stripToolCalls(from: text.text)
+    let sanitized = containsToolMarkup && ToolCallParser.containsToolMarkup(stripped)
+        ? stripOrphanToolMarkup(from: stripped)
+        : stripped
+
+    if parsed.isEmpty {
+        guard containsToolMarkup else {
+            return NormalizedTextBlock(text: text, toolCalls: [], didSanitizeMarkup: false)
+        }
+        let replacement = sanitized.isEmpty
+            ? nil
+            : TextContent(text: sanitized, textSignature: text.textSignature)
+        return NormalizedTextBlock(text: replacement, toolCalls: [], didSanitizeMarkup: true)
+    }
+
+    let toolCalls = parsed.map {
+        ToolCallBlock(id: $0.id, name: $0.name, arguments: parseArgumentsJSON($0.argumentsJSON))
+    }
+    guard !sanitized.isEmpty else {
+        return NormalizedTextBlock(text: nil, toolCalls: toolCalls, didSanitizeMarkup: false)
+    }
+    let replacement = TextContent(text: sanitized, textSignature: text.textSignature)
+    return NormalizedTextBlock(
+        text: replacement,
+        toolCalls: toolCalls,
+        didSanitizeMarkup: sanitized != text.text
+    )
 }
 
 func stripOrphanToolMarkup(from text: String) -> String {
@@ -175,67 +190,74 @@ func appendToolCallBlocks(_ calls: [StreamToolCall], to content: inout [MessageC
 }
 
 func normalizeAssistantContent(_ content: inout [MessageContent]) {
-    let existingThinking = content.compactMap { block -> String? in
+    let existingThinking = joinedThinking(in: content)
+    let text = joinedText(in: content)
+    if !existingThinking.isEmpty, text.isEmpty {
+        normalizeStructuredReasoning(&content, reasoning: existingThinking)
+        return
+    }
+    normalizeInlineReasoning(&content, text: text)
+}
+
+private func normalizeStructuredReasoning(_ content: inout [MessageContent], reasoning: String) {
+    let extracted = extractStructuredFallback(from: reasoning)
+    guard extracted.hasThinking, !extracted.mainContent.isEmpty else { return }
+    content = normalizedBlocks(extracted: extracted, trailing: nonTextThinkingBlocks(in: content))
+}
+
+private func normalizeInlineReasoning(_ content: inout [MessageContent], text: String) {
+    guard !content.contains(where: isThinkingBlock) else { return }
+    let extracted = ThinkingContentExtractor.extract(from: text)
+    guard extracted.hasThinking else { return }
+    content = normalizedBlocks(extracted: extracted, trailing: nonTextThinkingBlocks(in: content))
+}
+
+private func normalizedBlocks(
+    extracted: ThinkingContentExtractor.Result,
+    trailing: [MessageContent]
+) -> [MessageContent] {
+    var normalized: [MessageContent] = [.thinking(ThinkingContent(thinking: extracted.thinking))]
+    if !extracted.mainContent.isEmpty {
+        normalized.append(.text(TextContent(text: extracted.mainContent)))
+    }
+    normalized.append(contentsOf: trailing)
+    return normalized
+}
+
+private func joinedThinking(in content: [MessageContent]) -> String {
+    content.compactMap { block -> String? in
         if case let .thinking(value) = block {
             return value.thinking
         }
         return nil
     }.joined(separator: "")
-    let text = content.compactMap { block -> String? in
+}
+
+private func joinedText(in content: [MessageContent]) -> String {
+    content.compactMap { block -> String? in
         if case let .text(value) = block {
             return value.text
         }
         return nil
     }.joined(separator: "")
+}
 
-    if !existingThinking.isEmpty, text.isEmpty {
-        let extracted = extractStructuredFallback(from: existingThinking)
-        guard extracted.hasThinking, !extracted.mainContent.isEmpty else { return }
-
-        let trailingBlocks = content.filter { block in
-            switch block {
-            case .text, .thinking:
-                false
-            default:
-                true
-            }
-        }
-
-        content = [.thinking(ThinkingContent(thinking: extracted.thinking))]
-        content.append(.text(TextContent(text: extracted.mainContent)))
-        content.append(contentsOf: trailingBlocks)
-        return
+private func isThinkingBlock(_ block: MessageContent) -> Bool {
+    if case .thinking = block {
+        return true
     }
+    return false
+}
 
-    guard
-        !content.contains(where: {
-            if case .thinking = $0 {
-                return true
-            }
-            return false
-        }) else
-    {
-        return
-    }
-
-    let extracted = ThinkingContentExtractor.extract(from: text)
-    guard extracted.hasThinking else { return }
-
-    let trailingBlocks = content.filter { block in
+private func nonTextThinkingBlocks(in content: [MessageContent]) -> [MessageContent] {
+    content.filter { block in
         switch block {
         case .text, .thinking:
             false
-        default:
+        case .toolCall, .image:
             true
         }
     }
-
-    var normalized: [MessageContent] = [.thinking(ThinkingContent(thinking: extracted.thinking))]
-    if !extracted.mainContent.isEmpty {
-        normalized.append(.text(TextContent(text: extracted.mainContent)))
-    }
-    normalized.append(contentsOf: trailingBlocks)
-    content = normalized
 }
 
 func extractStructuredFallback(from reasoning: String) -> ThinkingContentExtractor.Result {

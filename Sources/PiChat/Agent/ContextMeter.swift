@@ -142,3 +142,80 @@ public struct ContextMeter: Sendable, Equatable {
         value < 10 ? "0\(value)" : "\(value)"
     }
 }
+
+extension Agent {
+    /// Estimated tokens of a full request: every message block plus the
+    /// injected system prompt, serialized tool schemas, and framing.
+    func predictedRequestTokens(_ messages: [Message], toolCount: Int) -> Int {
+        let messageTokens = messages.reduce(0) { $0 + $1.estimatedTokens }
+        return messageTokens + requestOverheadTokens(toolCount: toolCount)
+    }
+
+    /// Request as sent to the provider: prepared history plus, when enabled,
+    /// the model-facing meter as the final message. The meter never enters
+    /// `messages`.
+    func requestWithMeter(
+        turnIndex: Int,
+        elapsed: Duration,
+        promptTokens: Int,
+        cachedTokens: Int,
+        completionTokens: Int
+    ) -> ModelRequest {
+        let requestMessages = prepareRequestMessages()
+        let toolDefs = filteredToolDefinitions(for: requestMessages)
+        let meter = ContextMeter(
+            contextTokens: predictedRequestTokens(requestMessages, toolCount: toolDefs.count),
+            contextWindow: effectiveContextWindow,
+            compactionEnabled: config.compactionEnabled,
+            triggerFraction: config.compactionTriggerFraction,
+            promptTokens: promptTokens,
+            cachedTokens: cachedTokens,
+            completionTokens: completionTokens,
+            toolSchemaCount: toolDefs.count,
+            turnIndex: turnIndex,
+            elapsed: elapsed,
+            detail: config.meterDetail
+        )
+        let sentMessages = config.meterEnabled ? requestMessages + [meter.message()] : requestMessages
+        return ModelRequest(
+            messages: sentMessages,
+            toolDefs: toolDefs,
+            predictedTokens: predictedRequestTokens(sentMessages, toolCount: toolDefs.count)
+        )
+    }
+
+    /// Fixed per-request overhead not present in any message: the system
+    /// prompt (injected by `prepareRequestMessages` when no system message
+    /// exists), tool schemas, and role/framing tokens.
+    func requestOverheadTokens(toolCount: Int? = nil) -> Int {
+        let systemPromptTokens = messages.contains(where: { $0.role == .system })
+            ? 0
+            : estimateTokens(config.systemPrompt ?? "")
+        let schemas = toolCount ?? lastRequestSchemaCount
+        return systemPromptTokens + schemas * estimatedSchemaOverheadTokens + 32
+    }
+
+    /// Per-request overhead as the compactor must count it. Compaction decides
+    /// on `messages`, which never contain the meter, so the meter's share is
+    /// reserved here instead.
+    func compactionOverheadTokens() -> Int {
+        requestOverheadTokens() + (config.meterEnabled ? ContextMeter.reserveTokens : 0)
+    }
+
+    /// Estimated tokens of the next request against the current history and
+    /// the last request's schema count. The UI badge uses this so it agrees
+    /// with the compactor instead of counting visible text alone.
+    func estimatedRequestTokens() -> Int {
+        let messageTokens = messages.reduce(0) { $0 + $1.estimatedTokens }
+        return messageTokens + compactionOverheadTokens()
+    }
+
+    /// Nudges the estimator multiplier toward the provider's real tokenizer.
+    /// EMA-weighted so one odd response cannot swing it; clamped so a bad
+    /// report cannot paralyze (or unleash) compaction.
+    func updateTokenCalibration(measured: Int, predicted: Int) {
+        guard measured > 0, predicted > 0 else { return }
+        let observed = Double(measured) / Double(predicted)
+        tokenCalibration = min(3.0, max(0.5, 0.5 * tokenCalibration + 0.5 * observed))
+    }
+}

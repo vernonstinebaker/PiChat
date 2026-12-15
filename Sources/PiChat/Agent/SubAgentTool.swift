@@ -113,7 +113,9 @@ public struct SubAgentTool: Tool {
             case let .usageUpdate(usage):
                 promptTokens += usage.promptTokens
                 cachedTokens += usage.cachedTokens
-            default:
+            case .agentStart, .agentEnd, .turnStart, .turnEnd, .messageStart, .messageUpdate, .messageEnd,
+                 .toolExecutionStart, .toolProgress, .toolExecutionEnd, .error, .messagesReplaced,
+                 .loopObservation, .runEnd, .contextWindowLearned:
                 break
             }
         }

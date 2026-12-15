@@ -135,3 +135,180 @@ extension Agent {
         }
     }
 }
+
+extension Agent {
+    func applyTextDelta(
+        _ text: String,
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        turn.recordTextChunk()
+        appendTextDelta(text, to: &turn.assistantMessage.content)
+        emitAssistantUpdate(run: &run, turn: &turn)
+    }
+
+    func applyThinkingDelta(
+        _ thinking: String,
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        turn.applyThinkingDelta(thinking)
+        emitAssistantUpdate(run: &run, turn: &turn)
+    }
+
+    func applyToolCallDelta(_ delta: String, turn: inout TurnStreamState) {
+        guard var last = turn.streamToolCalls.popLast() else { return }
+        last.argumentsJSON += delta
+        turn.streamToolCalls.append(last)
+    }
+
+    func applyUsage(
+        _ usage: ChatUsage,
+        request: ModelRequest,
+        run: inout AgentRunState
+    ) {
+        let stamped = usage.stampingSchemaCount(request.toolDefs.count)
+        run.promptTokens += stamped.promptTokens
+        run.cachedTokens += stamped.cachedTokens
+        run.maxSchemas = max(run.maxSchemas, stamped.toolSchemaCount)
+        run.lastPromptTokens = stamped.promptTokens
+        run.lastCachedTokens = stamped.cachedTokens
+        run.lastCompletionTokens = stamped.completionTokens
+        updateTokenCalibration(
+            measured: usage.promptTokens,
+            predicted: request.predictedTokens
+        )
+        run.continuation.yield(.usageUpdate(stamped))
+    }
+
+    func applyServedModel(_ served: String, run: inout AgentRunState) {
+        let requestedModelID = provider.modelID
+        guard !isSameModelIdentity(served, requested: requestedModelID) else { return }
+        agentLog.warning(
+            "Server served model \(served) but \(requestedModelID) was requested; re-detecting format config"
+        )
+        run.format = ModelFormatConfig.detect(for: served)
+    }
+
+    func finalizeTurnMessage(
+        reason: FinishReason,
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        turn.streamDone = true
+        if reason == .toolCalls {
+            finalizeToolCallContent(run: &run, turn: &turn)
+        } else {
+            normalizeTextToolCalls(in: &turn.assistantMessage.content)
+            normalizeAssistantContent(&turn.assistantMessage.content)
+        }
+        guard !turn.assistantMessage.content.isEmpty else { return }
+        messages.append(turn.assistantMessage)
+        trimMessagesIfNeeded()
+        emitCompletedMessage(turn.assistantMessage, run: &run, turn: &turn)
+    }
+
+    func finalizeToolCallContent(
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        normalizeAssistantContent(&turn.assistantMessage.content)
+        if let activityMessage = activityOnlyMessage(from: turn.assistantMessage) {
+            messages.append(activityMessage)
+            trimMessagesIfNeeded()
+            emitCompletedMessage(activityMessage, run: &run, turn: &turn)
+            removeTextBlocks(from: &turn.assistantMessage.content)
+            turn.assistantMessage = Message(role: .assistant, content: turn.assistantMessage.content)
+            turn.assistantMessageID = turn.assistantMessage.id
+            turn.emittedAssistantStart = false
+        } else {
+            removeTextBlocks(from: &turn.assistantMessage.content)
+        }
+        appendToolCallBlocks(turn.streamToolCalls, to: &turn.assistantMessage.content)
+    }
+
+    func removeTextBlocks(from content: inout [MessageContent]) {
+        content.removeAll { block in
+            if case .text = block { return true }
+            return false
+        }
+    }
+
+    func emitCompletedMessage(
+        _ message: Message,
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        if turn.emittedAssistantStart {
+            run.continuation.yield(.messageEnd(message))
+        } else {
+            run.continuation.yield(.messageStart(message))
+            run.continuation.yield(.messageEnd(message))
+        }
+    }
+
+    func persistPartialIfNeeded(
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        guard turn.emittedAssistantStart, !turn.streamDone else { return }
+        normalizeTextToolCalls(in: &turn.assistantMessage.content)
+        normalizeAssistantContent(&turn.assistantMessage.content)
+        messages.append(turn.assistantMessage)
+        trimMessagesIfNeeded()
+        run.continuation.yield(.messageEnd(turn.assistantMessage))
+        turn.streamDone = true
+    }
+
+    func emitAssistantUpdate(
+        run: inout AgentRunState,
+        turn: inout TurnStreamState
+    ) {
+        guard !turn.assistantMessage.content.isEmpty else { return }
+        let now = ContinuousClock().now
+        if let last = turn.lastEmitTime, now - last < config.streamingBatchInterval {
+            return
+        }
+        turn.lastEmitTime = now
+        if turn.emittedAssistantStart {
+            run.continuation.yield(.messageUpdate(turn.assistantMessage))
+        } else {
+            turn.emittedAssistantStart = true
+            run.continuation.yield(.messageStart(turn.assistantMessage))
+        }
+    }
+
+    func handleTerminalStreamFailure(
+        _ error: Error,
+        run: inout AgentRunState
+    ) throws -> Bool {
+        let errorText = error.localizedDescription
+        if isVisionUnsupportedError(errorText) {
+            let modelID = provider.modelID
+            agentLog.info("Vision not supported for \(modelID); disabling and retrying")
+            visionDisabledModels.insert(modelID)
+            stripImagesFromHistory()
+            trimMessagesIfNeeded()
+            return true
+        }
+        run.finishRun(.error)
+        throw PiChatError.wrapProviderError(error, providerName: provider.name)
+    }
+
+    func handleNoToolCalls(run: inout AgentRunState) -> Bool {
+        let followUp = queue.popFollowUp()
+        if followUp.isEmpty {
+            run.finishRun(.completed)
+            return false
+        }
+        for msg in followUp {
+            messages.append(msg)
+        }
+        return true
+    }
+
+    func isStopRequested(_ abort: AbortSignal?) -> Bool {
+        if let abort, abort.isAborted { return true }
+        return Task.isCancelled
+    }
+}

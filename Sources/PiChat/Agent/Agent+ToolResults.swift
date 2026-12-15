@@ -68,3 +68,52 @@ struct ToolStructuredError: LocalizedError {
         message
     }
 }
+
+private let builtinEmissionOrder = [
+    "read",
+    "grep",
+    "write",
+    "edit",
+    "shell",
+    "context",
+    "mcp_list",
+    "delegate_to_agent"
+]
+
+func rankToolDefinitions(_ definitions: [ToolDefinition]) -> [ToolDefinition] {
+    definitions.sorted { lhs, rhs in
+        let lhsMCP = lhs.name.contains("__")
+        let rhsMCP = rhs.name.contains("__")
+        if lhsMCP != rhsMCP {
+            return !lhsMCP
+        }
+        if !lhsMCP {
+            let leftRank = builtinEmissionOrder.firstIndex(of: lhs.name) ?? Int.max
+            let rightRank = builtinEmissionOrder.firstIndex(of: rhs.name) ?? Int.max
+            if leftRank != rightRank {
+                return leftRank < rightRank
+            }
+        }
+        return lhs.name < rhs.name
+    }
+}
+
+func isValidToolCallIdentity(id: String, name: String) -> Bool {
+    !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+}
+
+func encodeToolCallArguments(_ args: [String: JSONValue]) -> String {
+    guard let data = try? JSONEncoder().encode(args) else { return "{}" }
+    return String(data: data, encoding: .utf8) ?? "{}"
+}
+
+func parseArgumentsJSON(_ json: String) -> [String: JSONValue] {
+    guard
+        let data = json.data(using: .utf8),
+        let dict = try? JSONDecoder().decode([String: JSONValue].self, from: data) else
+    {
+        return [:]
+    }
+    return dict
+}
