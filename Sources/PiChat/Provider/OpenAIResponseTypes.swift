@@ -1,21 +1,19 @@
 import Foundation
 
-// MARK: - Request Types
-
 struct OpenAIRequestBody: Encodable {
     let model: String
     let messages: [OpenAIMessage]
     let maxTokens: Int?
     let temperature: Double?
     let stream: Bool
-    let thinkingEnabled: Bool?
+    let includeReasoning: Bool
     let tools: [OpenAITool]?
     let toolChoice: String?
 
     enum CodingKeys: String, CodingKey {
         case model, messages, stream, temperature, tools
         case maxTokens = "max_tokens"
-        case thinkingEnabled = "include_reasoning"
+        case includeReasoning = "include_reasoning"
         case toolChoice = "tool_choice"
     }
 
@@ -35,13 +33,8 @@ struct OpenAIRequestBody: Encodable {
         temperature = options.temperature
         self.stream = stream
         let format = ModelFormatConfig.detect(for: model)
-        let shouldIncludeReasoning = format.requiresReasoningContent
+        includeReasoning = format.requiresReasoningContent
             || (options.thinkingEnabled && format.supportsReasoningContent)
-        thinkingEnabled = if shouldIncludeReasoning {
-            true
-        } else {
-            nil
-        }
         if !tools.isEmpty {
             self.tools = tools.map(OpenAITool.init)
             toolChoice = options.toolChoice?.rawValue ?? "auto"
@@ -49,6 +42,20 @@ struct OpenAIRequestBody: Encodable {
             self.tools = nil
             toolChoice = nil
         }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(model, forKey: .model)
+        try container.encode(messages, forKey: .messages)
+        try container.encodeIfPresent(maxTokens, forKey: .maxTokens)
+        try container.encodeIfPresent(temperature, forKey: .temperature)
+        try container.encode(stream, forKey: .stream)
+        if includeReasoning {
+            try container.encode(true, forKey: .includeReasoning)
+        }
+        try container.encodeIfPresent(tools, forKey: .tools)
+        try container.encodeIfPresent(toolChoice, forKey: .toolChoice)
     }
 }
 
@@ -67,70 +74,69 @@ struct OpenAIMessage: Encodable {
     init(message: Message, modelID: String = "", visionDisabledModels: Set<String> = []) {
         role = message.role.rawValue
         toolCallID = message.toolCallID
-
-        let toolCallBlocks = message.content.compactMap { block -> ToolCallBlock? in
-            if case let .toolCall(tc) = block, isValidToolCall(tc) {
-                return tc
-            }
-            return nil
-        }
-
-        let textParts = message.content.compactMap { block -> String? in
-            if case let .text(t) = block, t.textSignature != activityStreamOnlyTextSignature {
-                return t.text
-            }
-            return nil
-        }
-        let hasImage = message.content.contains(where: {
-            if case .image = $0 {
-                return true
-            }
-            return false
-        })
+        let blocks = message.content
+        let toolCallBlocks = Self.toolCallBlocks(in: blocks)
         let visionDisabled = !modelID.isEmpty && visionDisabledModels.contains(modelID)
-        let imageParts: [OpenAIContentPart] = if hasImage, visionDisabled {
-            []
-        } else {
-            message.content.compactMap { block -> OpenAIContentPart? in
-                if case let .image(img) = block {
-                    return .imageUrl(url: "data:\(img.mimeType);base64,\(img.data)")
-                }
-                return nil
+        let hasImage = blocks.contains { if case .image = $0 { true } else { false } }
+        content = Self.makeContent(
+            textParts: Self.textParts(in: blocks),
+            imageParts: Self.imageParts(in: blocks, visionDisabled: visionDisabled),
+            hasToolCalls: !toolCallBlocks.isEmpty,
+            hasOmittedImage: hasImage && visionDisabled
+        )
+        toolCalls = toolCallBlocks.isEmpty
+            ? nil
+            : toolCallBlocks.map {
+                OpenAIToolCallRef(id: $0.id, name: $0.name, arguments: encodeArguments($0.arguments))
             }
-        }
+    }
 
-        if imageParts.isEmpty, textParts.isEmpty, !toolCallBlocks.isEmpty {
-            content = .null
-        } else if imageParts.isEmpty {
+    private static let omittedImageNotice = "[Image attachment omitted: this model does not support image input]"
+
+    private static func toolCallBlocks(in content: [MessageContent]) -> [ToolCallBlock] {
+        content.compactMap { block in
+            guard case let .toolCall(tc) = block, isValidToolCall(tc) else { return nil }
+            return tc
+        }
+    }
+
+    private static func textParts(in content: [MessageContent]) -> [String] {
+        content.compactMap { block in
+            guard case let .text(t) = block, t.textSignature != activityStreamOnlyTextSignature else { return nil }
+            return t.text
+        }
+    }
+
+    private static func imageParts(in content: [MessageContent], visionDisabled: Bool) -> [OpenAIContentPart] {
+        guard !visionDisabled else { return [] }
+        return content.compactMap { block in
+            guard case let .image(img) = block else { return nil }
+            return .imageUrl(url: "data:\(img.mimeType);base64,\(img.data)")
+        }
+    }
+
+    private static func makeContent(
+        textParts: [String],
+        imageParts: [OpenAIContentPart],
+        hasToolCalls: Bool,
+        hasOmittedImage: Bool
+    ) -> OpenAIContent {
+        if imageParts.isEmpty, textParts.isEmpty, hasToolCalls {
+            return .null
+        }
+        if imageParts.isEmpty {
             var text = textParts.joined(separator: "\n\n")
-            if hasImage, visionDisabled {
-                if !text.isEmpty {
-                    text += "\n\n[Image attachment omitted: this model does not support image input]"
-                } else {
-                    text = "[Image attachment omitted: this model does not support image input]"
-                }
+            if hasOmittedImage {
+                text = text.isEmpty ? Self.omittedImageNotice : "\(text)\n\n\(Self.omittedImageNotice)"
             }
-            content = .text(text)
-        } else {
-            var parts: [OpenAIContentPart] = []
-            if !textParts.isEmpty {
-                parts.append(.text(textParts.joined(separator: "\n\n")))
-            }
-            parts.append(contentsOf: imageParts)
-            content = .parts(parts)
+            return .text(text)
         }
-
-        if !toolCallBlocks.isEmpty {
-            toolCalls = toolCallBlocks.map { tc in
-                OpenAIToolCallRef(
-                    id: tc.id,
-                    name: tc.name,
-                    arguments: encodeArguments(tc.arguments)
-                )
-            }
-        } else {
-            toolCalls = nil
+        var parts: [OpenAIContentPart] = []
+        if !textParts.isEmpty {
+            parts.append(.text(textParts.joined(separator: "\n\n")))
         }
+        parts.append(contentsOf: imageParts)
+        return .parts(parts)
     }
 }
 
@@ -140,10 +146,7 @@ private func sanitizeMessagesForOpenAI(_ messages: [Message]) -> [Message] {
 
     for message in messages {
         if message.role == .tool {
-            guard
-                let toolCallID = message.toolCallID,
-                validToolCallIDs.contains(toolCallID) else
-            {
+            guard let toolCallID = message.toolCallID, validToolCallIDs.contains(toolCallID) else {
                 continue
             }
             sanitized.append(message)
@@ -164,7 +167,6 @@ private func sanitizeMessagesForOpenAI(_ messages: [Message]) -> [Message] {
         if copy.role == .assistant, copy.content.isEmpty {
             continue
         }
-
         sanitized.append(copy)
     }
 
@@ -177,8 +179,7 @@ private func isValidToolCall(_ call: ToolCallBlock) -> Bool {
 }
 
 func encodeArguments(_ args: [String: JSONValue]) -> String {
-    let dict = args.compactMapValues { value -> JSONValue? in value }
-    guard let data = try? JSONEncoder().encode(dict) else { return "{}" }
+    guard let data = try? JSONEncoder().encode(args) else { return "{}" }
     return String(data: data, encoding: .utf8) ?? "{}"
 }
 
@@ -190,12 +191,9 @@ enum OpenAIContent: Encodable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
-        case .null:
-            try container.encodeNil()
-        case let .text(t):
-            try container.encode(t)
-        case let .parts(p):
-            try container.encode(p)
+        case .null: try container.encodeNil()
+        case let .text(t): try container.encode(t)
+        case let .parts(p): try container.encode(p)
         }
     }
 }
@@ -256,8 +254,6 @@ struct OpenAITool: Encodable {
     }
 }
 
-// MARK: - Streaming Response Types
-
 struct CompletionChunk: Decodable {
     let model: String?
     let choices: [ChunkChoice]?
@@ -269,8 +265,7 @@ struct ChunkChoice: Decodable {
     let finishReason: String?
 
     enum CodingKeys: String, CodingKey {
-        case delta
-        case finishReason = "finish_reason"
+        case delta, finishReason = "finish_reason"
     }
 }
 
@@ -280,9 +275,7 @@ struct ChunkDelta: Decodable {
     let toolCalls: [ToolCallDelta]?
 
     enum CodingKeys: String, CodingKey {
-        case content
-        case reasoning = "reasoning_content"
-        case toolCalls = "tool_calls"
+        case content, reasoning = "reasoning_content", toolCalls = "tool_calls"
     }
 }
 
@@ -297,8 +290,6 @@ struct ToolCallFunctionDelta: Decodable {
     let arguments: String?
 }
 
-// MARK: - Non-Streaming Response Types
-
 struct NonStreamingCompletionResponse: Decodable {
     let choices: [NonStreamingChoice]?
 }
@@ -309,10 +300,7 @@ struct NonStreamingChoice: Decodable {
 
 struct NonStreamingMessage: Decodable {
     let toolCalls: [NonStreamingToolCall]?
-
-    enum CodingKeys: String, CodingKey {
-        case toolCalls = "tool_calls"
-    }
+    enum CodingKeys: String, CodingKey { case toolCalls = "tool_calls" }
 }
 
 struct NonStreamingToolCall: Decodable {
@@ -325,8 +313,6 @@ struct NonStreamingFunction: Decodable {
     let arguments: String
 }
 
-// MARK: - Shared Response Types
-
 struct RawUsage: Decodable {
     let promptTokens: Int
     let completionTokens: Int?
@@ -334,10 +320,8 @@ struct RawUsage: Decodable {
     let cachedTokens: Int
 
     enum CodingKeys: String, CodingKey {
-        case promptTokens = "prompt_tokens"
-        case completionTokens = "completion_tokens"
-        case totalTokens = "total_tokens"
-        case promptTokensDetails = "prompt_tokens_details"
+        case promptTokens = "prompt_tokens", completionTokens = "completion_tokens"
+        case totalTokens = "total_tokens", promptTokensDetails = "prompt_tokens_details"
     }
 
     init(from decoder: Decoder) throws {
@@ -353,12 +337,8 @@ struct RawUsage: Decodable {
 private struct RawPromptTokensDetails: Decodable {
     let cachedTokens: Int?
 
-    enum CodingKeys: String, CodingKey {
-        case cachedTokens = "cached_tokens"
-    }
+    enum CodingKeys: String, CodingKey { case cachedTokens = "cached_tokens" }
 }
-
-// MARK: - Stream Error Types
 
 struct StreamErrorResponse: Decodable {
     let error: StreamError
