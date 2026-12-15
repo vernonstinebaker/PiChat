@@ -643,6 +643,70 @@ struct AgentViewModelTests {
         #expect(vm.wastedPromptTokens == 100)
         #expect(vm.lastRunOutcome?.toolSchemaCount == 6)
     }
+
+    @MainActor
+    @Test func `run phase transitions idle to streaming to idle`() async {
+        let provider = StreamingMockProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+
+        #expect(vm.runPhase == .idle)
+        #expect(!vm.isStreaming)
+
+        vm.send("hello?")
+        guard case .streaming = vm.runPhase else {
+            Issue.record("expected streaming phase after send, got \(vm.runPhase)")
+            return
+        }
+        #expect(vm.isStreaming)
+
+        let finished = await waitForCondition { !vm.isStreaming }
+        #expect(finished)
+        #expect(vm.runPhase == .idle)
+    }
+
+    @MainActor
+    @Test func `failed run phase clears on dismissError`() async {
+        let provider = ErrorMockProvider()
+        let agent = Agent(provider: provider, tools: ToolRegistry(tools: []))
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("Hi")
+        let failed = await waitForCondition { vm.lastError != nil }
+        #expect(failed)
+        guard case let .failed(message) = vm.runPhase else {
+            Issue.record("expected failed phase, got \(vm.runPhase)")
+            return
+        }
+        #expect(message == vm.lastError)
+        #expect(!vm.isStreaming)
+
+        vm.dismissError()
+        #expect(vm.runPhase == .idle)
+        #expect(vm.lastError == nil)
+    }
+
+    @MainActor
+    @Test func `compress command enters compacting phase`() async {
+        let provider = MockProvider(name: "test", modelID: "m")
+        let registry = ToolRegistry(tools: [])
+        let bigText = String(repeating: "word ", count: 160)
+        var seed: [Message] = []
+        for i in 0 ..< 6 {
+            seed.append(Message(role: .user, content: [.text(TextContent(text: "\(i) \(bigText)"))]))
+            seed.append(Message(role: .assistant, content: [.text(TextContent(text: "Reply \(i) \(bigText)"))]))
+        }
+        let agent = Agent(provider: provider, tools: registry, initialMessages: seed)
+        let vm = AgentViewModel(agent: agent)
+
+        vm.send("/compress")
+        #expect(vm.runPhase == .compacting)
+        #expect(vm.isStreaming)
+
+        let finished = await waitForCondition { !vm.isStreaming && !vm.messages.isEmpty }
+        #expect(finished)
+        #expect(vm.runPhase == .idle)
+    }
 }
 
 final class StreamingMockProvider: Provider {

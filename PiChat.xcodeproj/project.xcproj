@@ -63,8 +63,12 @@
           "path": "Core",
           "children": [
             { "path": "AgentMessage.swift", "target-membership": [ "PiChat/compile-sources" ] },
+            { "path": "AgentViewModel+Events.swift", "target-membership": [ "PiChat/compile-sources" ] },
+            { "path": "AgentViewModel+Run.swift", "target-membership": [ "PiChat/compile-sources" ] },
             { "path": "AppState.swift", "target-membership": [ "PiChat/compile-sources" ] },
+            { "path": "AppState+Configuration.swift", "target-membership": [ "PiChat/compile-sources" ] },
             { "path": "AppState+MCP.swift", "target-membership": [ "PiChat/compile-sources" ] },
+            { "path": "AppState+Sessions.swift", "target-membership": [ "PiChat/compile-sources" ] },
             { "path": "MCPService.swift", "target-membership": [ "PiChat/compile-sources" ] },
             { "path": "MCPService+UITestSupport.swift", "target-membership": [ "PiChat/compile-sources" ] },
             { "path": "MessageContent.swift", "target-membership": [ "PiChat/compile-sources" ] },

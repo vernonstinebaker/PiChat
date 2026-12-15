@@ -133,3 +133,104 @@ private struct OpenAIWireToolCall: Encodable {
         function = OpenAIWireFunction(name: tc.name, arguments: tc.argumentsJSON)
     }
 }
+
+extension Message {
+    init(from chatMessage: ChatMessage) {
+        let role = MessageRole(rawValue: chatMessage.role) ?? .assistant
+        var content: [MessageContent] = []
+        if let reasoning = chatMessage.reasoningContent, !reasoning.isEmpty {
+            content.append(.thinking(ThinkingContent(thinking: reasoning)))
+        }
+        if !chatMessage.content.isEmpty {
+            content.append(.text(TextContent(text: chatMessage.content)))
+        }
+        if let toolCalls = chatMessage.toolCalls {
+            content.append(contentsOf: toolCalls.map { .toolCall(ToolCallBlock(
+                id: $0.id,
+                name: $0.name,
+                arguments: $0.argumentsJSON.asJSONObject
+            )) }.filter(\.hasValidToolCall))
+        }
+        if let images = chatMessage.images {
+            content.append(contentsOf: images.map { .image(ImageContent(
+                data: $0.data.base64EncodedString(),
+                mimeType: $0.mimeType
+            )) })
+        }
+        if content.isEmpty {
+            content = [.text(TextContent(text: ""))]
+        }
+        self.init(
+            id: chatMessage.id,
+            role: role,
+            content: content,
+            toolCallID: chatMessage.toolCallId,
+            toolName: chatMessage.toolName
+        )
+    }
+}
+
+extension ChatMessage {
+    init(_ message: Message) {
+        var text = ""
+        var reasoning: String?
+        var toolCalls: [ToolCall] = []
+        var images: [ImageAttachment] = []
+
+        for block in message.content {
+            switch block {
+            case let .text(content):
+                text += content.text
+            case let .thinking(content):
+                reasoning = content.thinking
+            case let .toolCall(call):
+                guard call.isValidForPersistence else { continue }
+                let data = try? JSONEncoder().encode(call.arguments)
+                let argumentsJSON = data.flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                toolCalls.append(ToolCall(id: call.id, name: call.name, argumentsJSON: argumentsJSON))
+            case let .image(content):
+                let format = content.mimeType.replacingOccurrences(of: "image/", with: "")
+                if let data = Data(base64Encoded: content.data) {
+                    images.append(ImageAttachment(data: data, format: format))
+                }
+            }
+        }
+
+        self.init(
+            id: message.id,
+            role: message.role.rawValue,
+            content: text,
+            reasoningContent: reasoning,
+            toolCalls: toolCalls.isEmpty ? nil : toolCalls,
+            toolCallId: message.toolCallID,
+            toolName: message.toolName,
+            images: images.isEmpty ? nil : images
+        )
+    }
+}
+
+private extension MessageContent {
+    var hasValidToolCall: Bool {
+        guard case let .toolCall(call) = self else { return true }
+        return call.isValidForPersistence
+    }
+}
+
+private extension ToolCallBlock {
+    var isValidForPersistence: Bool {
+        !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+private extension String {
+    var asJSONObject: [String: JSONValue] {
+        guard
+            let data = data(using: .utf8),
+            let object = try? JSONDecoder().decode([String: JSONValue].self, from: data) else
+        {
+            return [:]
+        }
+        return object
+    }
+}

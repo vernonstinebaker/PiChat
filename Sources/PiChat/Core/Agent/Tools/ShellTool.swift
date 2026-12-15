@@ -45,6 +45,46 @@ private final class PipeCapture: @unchecked Sendable {
     }
 }
 
+private struct ProcessCapture {
+    private let stdoutPipe = Pipe()
+    private let stderrPipe = Pipe()
+    private let stdout = PipeCapture()
+    private let stderr = PipeCapture()
+
+    func attach(to process: Process) {
+        stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
+            stdout.append(handle.availableData)
+        }
+        stderrPipe.fileHandleForReading.readabilityHandler = { handle in
+            stderr.append(handle.availableData)
+        }
+        process.standardOutput = stdoutPipe
+        process.standardError = stderrPipe
+    }
+
+    func detach() {
+        stdoutPipe.fileHandleForReading.readabilityHandler = nil
+        stderrPipe.fileHandleForReading.readabilityHandler = nil
+    }
+
+    func collect() -> String {
+        stdout.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
+        stderr.append(stderrPipe.fileHandleForReading.readDataToEndOfFile())
+        return Self.format(stdout: stdout.stringValue, stderr: stderr.stringValue)
+    }
+
+    private static func format(stdout: String, stderr: String) -> String {
+        var result = stdout
+        if !stderr.isEmpty {
+            if !result.isEmpty {
+                result += "\n"
+            }
+            result += stderr
+        }
+        return result.isEmpty ? "(no output)" : result
+    }
+}
+
 public struct ShellTool: Tool {
     let workingDirectory: String?
 
@@ -80,70 +120,18 @@ public struct ShellTool: Tool {
         guard let command = args["command"] as? String else {
             return "Error: missing required argument 'command'"
         }
-
         let workdir = (args["workdir"] as? String) ?? workingDirectory
         let timeoutSeconds = intArg(args, "timeoutSeconds") ?? 120
-        let shellPath = Self.detectShell()
-
         let processBox = CancellableProcess()
 
         do {
             return try await withTaskCancellationHandler {
-                shellToolLog.debug("ShellTool executing: \(command)")
-                let process = Process()
-                process.executableURL = URL(fileURLWithPath: shellPath)
-                process.arguments = ["-c", command]
-                process.environment = Self.buildEnvironment(
-                    existing: ProcessInfo.processInfo.environment,
-                    additionalPathEntries: AppSettings.additionalPathEntries
+                try await runCommand(
+                    command: command,
+                    workdir: workdir,
+                    timeoutSeconds: timeoutSeconds,
+                    processBox: processBox
                 )
-
-                if let workdir {
-                    process.currentDirectoryURL = URL(fileURLWithPath: workdir)
-                }
-
-                let stdoutPipe = Pipe()
-                let stderrPipe = Pipe()
-                let stdoutCapture = PipeCapture()
-                let stderrCapture = PipeCapture()
-                stdoutPipe.fileHandleForReading.readabilityHandler = { handle in
-                    stdoutCapture.append(handle.availableData)
-                }
-                stderrPipe.fileHandleForReading.readabilityHandler = { handle in
-                    stderrCapture.append(handle.availableData)
-                }
-                process.standardOutput = stdoutPipe
-                process.standardError = stderrPipe
-                processBox.set(process)
-                defer {
-                    stdoutPipe.fileHandleForReading.readabilityHandler = nil
-                    stderrPipe.fileHandleForReading.readabilityHandler = nil
-                    processBox.clear()
-                }
-
-                try await waitForExit(process, timeoutSeconds: timeoutSeconds, processBox: processBox)
-                try Task.checkCancellation()
-
-                stdoutCapture.append(stdoutPipe.fileHandleForReading.readDataToEndOfFile())
-                stderrCapture.append(stderrPipe.fileHandleForReading.readDataToEndOfFile())
-                let stdout = stdoutCapture.stringValue
-                let stderr = stderrCapture.stringValue
-
-                var result = ""
-                if !stdout.isEmpty {
-                    result += stdout
-                }
-                if !stderr.isEmpty {
-                    if !result.isEmpty {
-                        result += "\n"
-                    }
-                    result += stderr
-                }
-                if result.isEmpty {
-                    result = "(no output)"
-                }
-
-                return result
             } onCancel: {
                 shellToolLog.warning("ShellTool cancellation handler fired for: \(command)")
                 processBox.terminate()
@@ -158,6 +146,35 @@ public struct ShellTool: Tool {
             shellToolLog.error("ShellTool error for '\(command)': \(error.localizedDescription)")
             return "Error executing command: \(error.localizedDescription)"
         }
+    }
+
+    private func runCommand(
+        command: String,
+        workdir: String?,
+        timeoutSeconds: Int,
+        processBox: CancellableProcess
+    ) async throws -> String {
+        shellToolLog.debug("ShellTool executing: \(command)")
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: Self.detectShell())
+        process.arguments = ["-c", command]
+        process.environment = Self.buildEnvironment(
+            existing: ProcessInfo.processInfo.environment,
+            additionalPathEntries: AppSettings.additionalPathEntries
+        )
+        if let workdir {
+            process.currentDirectoryURL = URL(fileURLWithPath: workdir)
+        }
+        let capture = ProcessCapture()
+        capture.attach(to: process)
+        processBox.set(process)
+        defer {
+            capture.detach()
+            processBox.clear()
+        }
+        try await waitForExit(process, timeoutSeconds: timeoutSeconds, processBox: processBox)
+        try Task.checkCancellation()
+        return capture.collect()
     }
 
     static func buildEnvironment(
