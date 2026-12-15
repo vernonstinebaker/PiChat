@@ -12,48 +12,9 @@ struct SessionListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Sessions")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button {
-                    appState.newSession()
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .buttonStyle(.plain)
-                .help("New Session")
-                Button {
-                    showImporter = true
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                }
-                .buttonStyle(.plain)
-                .help("Import Session")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            header
             Divider()
-
-            List(selection: Binding(
-                get: { appState.sessionService.selectedSession?.id },
-                set: { id in
-                    appState.sessionService.selectedSession = appState.sessionService.sessions.first { $0.id == id }
-                }
-            )) {
-                ForEach(appState.sessionService.sessions, id: \.id) { session in
-                    if editingSession?.id == session.id {
-                        inlineEditRow(session)
-                    } else {
-                        sessionRow(session)
-                    }
-                }
-                .onDelete { indices in
-                    appState.deleteSessions(at: indices)
-                }
-            }
-            .listStyle(.inset)
+            sessionList
         }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType.json]) { result in
             guard case let .success(url) = result else { return }
@@ -69,6 +30,52 @@ struct SessionListView: View {
             contentType: .json,
             defaultFilename: "session.pichat"
         ) { _ in }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("Sessions")
+                .font(.headline)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button {
+                appState.newSession()
+            } label: {
+                Image(systemName: "plus")
+            }
+            .buttonStyle(.plain)
+            .help("New Session")
+            Button {
+                showImporter = true
+            } label: {
+                Image(systemName: "square.and.arrow.down")
+            }
+            .buttonStyle(.plain)
+            .help("Import Session")
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var sessionList: some View {
+        List(selection: Binding(
+            get: { appState.sessionService.selectedSession?.id },
+            set: { id in
+                appState.sessionService.selectedSession = appState.sessionService.sessions.first { $0.id == id }
+            }
+        )) {
+            ForEach(appState.sessionService.sessions, id: \.id) { session in
+                if editingSession?.id == session.id {
+                    inlineEditRow(session)
+                } else {
+                    sessionRow(session)
+                }
+            }
+            .onDelete { indices in
+                appState.deleteSessions(at: indices)
+            }
+        }
+        .listStyle(.inset)
     }
 
     private func inlineEditRow(_ session: AgentSession) -> some View {
@@ -110,28 +117,33 @@ struct SessionListView: View {
         }
         .padding(.vertical, 4)
         .contextMenu {
-            Button {
-                editingSession = session
-                editingTitle = session.title
-            } label: {
-                Label("Rename", systemImage: "pencil")
+            sessionContextMenu(session)
+        }
+    }
+
+    @ViewBuilder
+    private func sessionContextMenu(_ session: AgentSession) -> some View {
+        Button {
+            editingSession = session
+            editingTitle = session.title
+        } label: {
+            Label("Rename", systemImage: "pencil")
+        }
+        Button {
+            Task {
+                exportURL = await appState.exportSession(session)
+                showExporter = true
             }
-            Button {
-                Task {
-                    exportURL = await appState.exportSession(session)
-                    showExporter = true
-                }
-            } label: {
-                Label("Export", systemImage: "square.and.arrow.up")
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
+        Divider()
+        Button(role: .destructive) {
+            if let index = appState.sessionService.sessions.firstIndex(where: { $0.id == session.id }) {
+                appState.deleteSession(at: index)
             }
-            Divider()
-            Button(role: .destructive) {
-                if let index = appState.sessionService.sessions.firstIndex(where: { $0.id == session.id }) {
-                    appState.deleteSession(at: index)
-                }
-            } label: {
-                Label("Delete", systemImage: "trash")
-            }
+        } label: {
+            Label("Delete", systemImage: "trash")
         }
     }
 

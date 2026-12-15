@@ -23,8 +23,8 @@ struct MessageBubble: View {
                 response += text.text
             case .toolCall:
                 break // tool calls are shown in Trace only, not in the chat bubble
-            default:
-                extras.append(block)
+            case let .image(image):
+                extras.append(.image(image))
             }
         }
 

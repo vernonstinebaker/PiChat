@@ -53,49 +53,9 @@ struct ProviderModelsView: View {
     private var content: some View {
         VStack(spacing: 0) {
             if hasLocal {
-                Picker("Source", selection: $showLocal) {
-                    Text("Local (\(localModels.count))").tag(true)
-                    Text("Remote (\(remoteModels.count))").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                sourcePicker
             }
-
-            if isLoading {
-                Spacer()
-                ProgressView("Loading models…").padding()
-                Spacer()
-            } else if let error = loadError {
-                ContentUnavailableView {
-                    Label("Failed to Load", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text(error)
-                } actions: {
-                    Button("Retry") { Task { await loadCatalog() } }
-                }
-            } else if showLocal, localModels.isEmpty {
-                ContentUnavailableView(
-                    "No Local Models",
-                    systemImage: "cpu",
-                    description: Text("Start MLX or lmstudio-server to serve local models.")
-                )
-            } else if !showLocal, remoteModels.isEmpty {
-                ContentUnavailableView(
-                    "No Remote Models",
-                    systemImage: "cloud.slash",
-                    description: Text("This provider did not return any remote models.")
-                )
-            } else {
-                List(showLocal ? filteredLocalModels : filteredRemoteModels, id: \.self) { modelID in
-                    ModelIDRow(
-                        modelID: modelID,
-                        isCurrent: currentModelID == modelID,
-                        onSelect: { setCurrentModel(modelID) }
-                    )
-                }
-                .listStyle(.plain)
-            }
+            contentBody
         }
         .task { await loadCatalog() }
         .accessibilityIdentifier("provider.models.view")
@@ -103,6 +63,76 @@ struct ProviderModelsView: View {
             await loadCatalog()
         }
         .searchable(text: $searchText, prompt: "Search models…")
+    }
+
+    private var sourcePicker: some View {
+        Picker("Source", selection: $showLocal) {
+            Text("Local (\(localModels.count))").tag(true)
+            Text("Remote (\(remoteModels.count))").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var contentBody: some View {
+        if isLoading {
+            loadingView
+        } else if let error = loadError {
+            errorView(error)
+        } else if showLocal, localModels.isEmpty {
+            emptyLocalView
+        } else if !showLocal, remoteModels.isEmpty {
+            emptyRemoteView
+        } else {
+            modelsList
+        }
+    }
+
+    private var loadingView: some View {
+        VStack {
+            Spacer()
+            ProgressView("Loading models…").padding()
+            Spacer()
+        }
+    }
+
+    private func errorView(_ error: String) -> some View {
+        ContentUnavailableView {
+            Label("Failed to Load", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text(error)
+        } actions: {
+            Button("Retry") { Task { await loadCatalog() } }
+        }
+    }
+
+    private var emptyLocalView: some View {
+        ContentUnavailableView(
+            "No Local Models",
+            systemImage: "cpu",
+            description: Text("Start MLX or lmstudio-server to serve local models.")
+        )
+    }
+
+    private var emptyRemoteView: some View {
+        ContentUnavailableView(
+            "No Remote Models",
+            systemImage: "cloud.slash",
+            description: Text("This provider did not return any remote models.")
+        )
+    }
+
+    private var modelsList: some View {
+        List(showLocal ? filteredLocalModels : filteredRemoteModels, id: \.self) { modelID in
+            ModelIDRow(
+                modelID: modelID,
+                isCurrent: currentModelID == modelID,
+                onSelect: { setCurrentModel(modelID) }
+            )
+        }
+        .listStyle(.plain)
     }
 
     private var currentModelID: String {
