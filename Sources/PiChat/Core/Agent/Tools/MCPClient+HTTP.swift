@@ -23,8 +23,8 @@ extension MCPClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         applyHTTPHeaders(headers, to: &request)
-        if let httpSessionID, !httpSessionID.isEmpty {
-            request.setValue(httpSessionID, forHTTPHeaderField: "mcp-session-id")
+        if let sessionID = currentHTTPSessionID(), !sessionID.isEmpty {
+            request.setValue(sessionID, forHTTPHeaderField: "mcp-session-id")
         }
         request.httpBody = data
 
@@ -33,7 +33,7 @@ extension MCPClient {
             throw MCPClientError.invalidResponse
         }
         if let sessionID = http.value(forHTTPHeaderField: "mcp-session-id"), !sessionID.isEmpty {
-            httpSessionID = sessionID
+            storeHTTPSessionID(sessionID)
         }
         guard (200 ... 299).contains(http.statusCode) else {
             throw MCPClientError.httpError(http.statusCode)
@@ -75,8 +75,8 @@ extension MCPClient {
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
         request.setValue(method, forHTTPHeaderField: "X-MCP-Notification")
         applyHTTPHeaders(headers, to: &request)
-        if let httpSessionID, !httpSessionID.isEmpty {
-            request.setValue(httpSessionID, forHTTPHeaderField: "mcp-session-id")
+        if let sessionID = currentHTTPSessionID(), !sessionID.isEmpty {
+            request.setValue(sessionID, forHTTPHeaderField: "mcp-session-id")
         }
         request.httpBody = data
         _ = try await session.data(for: request)
@@ -138,5 +138,16 @@ extension MCPClient {
             return nil
         }
         return try? JSONDecoder().decode(JSONRPCResponse.self, from: jsonData)
+    }
+
+    private func currentHTTPSessionID() -> String? {
+        guard case let .http(state) = transportState else { return nil }
+        return state.sessionID
+    }
+
+    private func storeHTTPSessionID(_ sessionID: String) {
+        guard case var .http(state) = transportState else { return }
+        state.sessionID = sessionID
+        transportState = .http(state)
     }
 }

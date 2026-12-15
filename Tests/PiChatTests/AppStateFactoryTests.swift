@@ -370,7 +370,11 @@ struct AppStateFactoryTests {
 
         let serverURL = try #require(URL(string: "http://127.0.0.1:9971"))
         test.state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Weather", transport: .httpSSE, enabled: true, url: serverURL.absoluteString)
+            MCPServer(
+                id: "s1",
+                name: "Weather",
+                transportConfig: .http(url: serverURL.absoluteString, headers: [:])
+            )
         ]
 
         enqueueFactoryFetchTools(
@@ -407,9 +411,8 @@ struct AppStateFactoryTests {
         let persisted = MCPServer(
             id: "ui-test-mcp-server",
             name: "UI Test MCP",
-            transport: .httpSSE,
-            enabled: true,
-            url: "http://127.0.0.1:9999/mcp"
+            transportConfig: .http(url: "http://127.0.0.1:9999/mcp", headers: [:]),
+            enabled: true
         )
         try defaults.set(JSONEncoder().encode([persisted]), forKey: "mcpServers")
         defaults.removeObject(forKey: "modelName")

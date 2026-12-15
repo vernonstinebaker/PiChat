@@ -1,85 +1,27 @@
 import Foundation
 
-final class StdioPipeCapture: @unchecked Sendable {
-    private let lock = NSLock()
-    private var data = Data()
-
-    func append(_ chunk: Data) {
-        guard !chunk.isEmpty else { return }
-        lock.lock()
-        data.append(chunk)
-        lock.unlock()
-    }
-
-    var stringValue: String {
-        lock.lock()
-        defer { lock.unlock() }
-        return String(data: data, encoding: .utf8) ?? ""
-    }
-}
-
-/// Thread-safe stdout buffer fed by the readabilityHandler (which runs on
-/// FileHandle's own queue) and drained by `readStdioLine` on the client actor.
-/// The actor must never call the blocking `availableData` — that would freeze
-/// its executor and make `terminate()` (the timeout escape hatch) impossible.
-final class StdioOutputBuffer: @unchecked Sendable {
-    private let lock = NSLock()
-    private var data = Data()
-    private var eof = false
-
-    func append(_ chunk: Data) {
-        lock.lock()
-        data.append(chunk)
-        lock.unlock()
-    }
-
-    func markEOF() {
-        lock.lock()
-        eof = true
-        lock.unlock()
-    }
-
-    var isAtEOF: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return eof
-    }
-
-    func extractFrame() -> Data? {
-        lock.lock()
-        defer { lock.unlock() }
-        var copy = data
-        guard let payload = MCPStdioCodec.extract(from: &copy) else { return nil }
-        data = copy
-        return payload
-    }
-
-    func reset() {
-        lock.lock()
-        data.removeAll()
-        eof = false
-        lock.unlock()
-    }
-}
-
 extension MCPClient {
     func restartStdioProcess(
         command: String,
         arguments: [String],
-        environment: [String: String]?
+        environment: [String: String]
     ) throws {
-        stdioOutput?.fileHandleForReading.readabilityHandler = nil
-        stdioError?.fileHandleForReading.readabilityHandler = nil
-        stdioProcess?.terminate()
-        stdioProcess = nil
-        stdioInput = nil
-        stdioOutput = nil
-        stdioError = nil
-        stdioErrorCapture = nil
-        stdioOutputBuffer.reset()
-        pendingStdioResponses.removeAll()
-        cachedStdioErrorText = ""
-        didDrainStdioError = false
+        guard case var .stdio(state) = transportState else {
+            throw MCPClientError.invalidResponse
+        }
+        state.output?.fileHandleForReading.readabilityHandler = nil
+        state.error?.fileHandleForReading.readabilityHandler = nil
+        state.process?.terminate()
+        state.process = nil
+        state.input = nil
+        state.output = nil
+        state.error = nil
+        state.errorCapture = nil
+        state.outputBuffer.reset()
+        state.pendingResponses.removeAll()
+        state.cachedErrorText = ""
+        state.didDrainError = false
+        transportState = .stdio(state)
         isInitialized = false
         idCounter = 0
         try startStdioProcess(command: command, arguments: arguments, environment: environment)
@@ -88,29 +30,16 @@ extension MCPClient {
     func startStdioProcess(
         command: String,
         arguments: [String],
-        environment: [String: String]?
+        environment: [String: String]
     ) throws {
-        let process = Process()
-        let commandParts = arguments.isEmpty ? Self.splitLegacyCommandLine(command) : [command]
-        guard let executable = commandParts.first, !executable.isEmpty else {
-            throw MCPClientError.processError("Missing MCP stdio command")
+        guard case let .stdio(state) = transportState else {
+            throw MCPClientError.invalidResponse
         }
-
-        let resolvedArguments = arguments.isEmpty ? Array(commandParts.dropFirst()) : arguments
-        let expandedCommand = NSString(string: executable).expandingTildeInPath
-        process.executableURL = URL(fileURLWithPath: expandedCommand)
-        process.arguments = resolvedArguments
-        var env = ProcessInfo.processInfo.environment
-        if let environment, !environment.isEmpty {
-            env.merge(environment) { _, new in new }
-        }
-        let additionalPathEntries = AppSettings.additionalPathEntries
-        if !additionalPathEntries.isEmpty {
-            let existingPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-            env["PATH"] = (additionalPathEntries + [existingPath]).joined(separator: ":")
-        }
-        process.environment = env
-
+        let process = try makeStdioProcess(
+            command: command,
+            arguments: arguments,
+            environment: environment
+        )
         let stdin = Pipe()
         let stdout = Pipe()
         let stderr = Pipe()
@@ -119,7 +48,7 @@ extension MCPClient {
             stderrCapture.append(handle.availableData)
         }
         // Stdout is drained on FileHandle's queue, never on the actor thread.
-        let outputBuffer = stdioOutputBuffer
+        let outputBuffer = state.outputBuffer
         stdout.fileHandleForReading.readabilityHandler = { handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
@@ -134,14 +63,45 @@ extension MCPClient {
         process.standardError = stderr
 
         try process.run()
-        stdioProcess = process
-        stdioInput = stdin
-        stdioOutput = stdout
-        stdioError = stderr
-        stdioErrorCapture = stderrCapture
-        stdioOutputBuffer.reset()
-        cachedStdioErrorText = ""
-        didDrainStdioError = false
+        var updated = state
+        updated.process = process
+        updated.input = stdin
+        updated.output = stdout
+        updated.error = stderr
+        updated.errorCapture = stderrCapture
+        updated.outputBuffer.reset()
+        updated.cachedErrorText = ""
+        updated.didDrainError = false
+        transportState = .stdio(updated)
+    }
+
+    private func makeStdioProcess(
+        command: String,
+        arguments: [String],
+        environment: [String: String]
+    ) throws -> Process {
+        let commandParts = arguments.isEmpty ? Self.splitLegacyCommandLine(command) : [command]
+        guard let executable = commandParts.first, !executable.isEmpty else {
+            throw MCPClientError.processError("Missing MCP stdio command")
+        }
+
+        let resolvedArguments = arguments.isEmpty ? Array(commandParts.dropFirst()) : arguments
+        let process = Process()
+        process.executableURL = URL(
+            fileURLWithPath: NSString(string: executable).expandingTildeInPath
+        )
+        process.arguments = resolvedArguments
+        var env = ProcessInfo.processInfo.environment
+        if !environment.isEmpty {
+            env.merge(environment) { _, new in new }
+        }
+        let additionalPathEntries = AppSettings.additionalPathEntries
+        if !additionalPathEntries.isEmpty {
+            let existingPath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+            env["PATH"] = (additionalPathEntries + [existingPath]).joined(separator: ":")
+        }
+        process.environment = env
+        return process
     }
 
     func sendStdioRPC(method: String, params: JSONValue, id: Int) async throws -> JSONValue {
@@ -164,8 +124,11 @@ extension MCPClient {
     }
 
     func writeStdioMessage(_ body: JSONValue) throws {
+        guard case let .stdio(state) = transportState else {
+            throw MCPClientError.invalidResponse
+        }
         do {
-            try stdioInput?.fileHandleForWriting.write(contentsOf: MCPStdioCodec.encode(body))
+            try state.input?.fileHandleForWriting.write(contentsOf: MCPStdioCodec.encode(body))
         } catch {
             throw makeStdioFailure(fallback: error)
         }
@@ -176,36 +139,35 @@ extension MCPClient {
     /// calls against one server interleave on the shared stdio pipe, so
     /// replies must be routed by request id, not arrival order.
     func readStdioResponse(expectedID: Int) async throws -> JSONValue {
-        guard stdioOutput != nil else {
+        guard case let .stdio(initial) = transportState, initial.output != nil else {
             throw MCPClientError.invalidResponse
         }
 
         while true {
-            if let stored = pendingStdioResponses.removeValue(forKey: expectedID) {
+            guard case let .stdio(state) = transportState else {
+                throw MCPClientError.invalidResponse
+            }
+            if let stored = takePendingResponse(expectedID) {
                 if let error = stored.error {
                     throw MCPClientError.rpcError(error.code, error.message)
                 }
                 return stored.result ?? .null
             }
 
-            if let payload = stdioOutputBuffer.extractFrame() {
-                if
-                    !payload.isEmpty,
-                    let decoded = try? JSONDecoder().decode(JSONRPCResponse.self, from: payload),
-                    let id = decoded.id
-                {
-                    pendingStdioResponses[id] = decoded
+            if let payload = state.outputBuffer.extractFrame() {
+                if let decoded = decodeResponseFrame(payload), let id = decoded.id {
+                    storePendingResponse(decoded, id: id)
                 }
                 continue
             }
 
-            if stdioOutputBuffer.isAtEOF {
+            if state.outputBuffer.isAtEOF {
                 throw makeStdioFailure()
             }
             if Task.isCancelled {
                 throw CancellationError()
             }
-            if let process = stdioProcess, !process.isRunning {
+            if let process = state.process, !process.isRunning {
                 // Give a just-exited process a moment to flush stderr first.
                 _ = drainStdioErrorText()
                 throw makeStdioFailure()
@@ -214,13 +176,36 @@ extension MCPClient {
         }
     }
 
+    private func takePendingResponse(_ id: Int) -> JSONRPCResponse? {
+        guard
+            case var .stdio(state) = transportState,
+            let response = state.pendingResponses.removeValue(forKey: id) else { return nil }
+        transportState = .stdio(state)
+        return response
+    }
+
+    private func storePendingResponse(_ response: JSONRPCResponse, id: Int) {
+        guard case var .stdio(state) = transportState else { return }
+        state.pendingResponses[id] = response
+        transportState = .stdio(state)
+    }
+
+    private func decodeResponseFrame(_ payload: Data) -> JSONRPCResponse? {
+        guard !payload.isEmpty else { return nil }
+        return try? JSONDecoder().decode(JSONRPCResponse.self, from: payload)
+    }
+
     func makeStdioFailure(fallback: Error? = nil) -> Error {
         let stderrText = drainStdioErrorText()
         if !stderrText.isEmpty {
             return MCPClientError.processError(stderrText)
         }
 
-        if let process = stdioProcess, !process.isRunning {
+        if
+            case let .stdio(state) = transportState,
+            let process = state.process,
+            !process.isRunning
+        {
             return MCPClientError.processError("MCP process exited with status \(process.terminationStatus)")
         }
 
@@ -228,32 +213,31 @@ extension MCPClient {
     }
 
     func drainStdioErrorText() -> String {
-        if didDrainStdioError {
-            return cachedStdioErrorText
+        guard case var .stdio(state) = transportState else { return "" }
+        if state.didDrainError {
+            return state.cachedErrorText
         }
 
-        didDrainStdioError = true
-
-        if let capture = stdioErrorCapture {
-            cachedStdioErrorText = capture.stringValue
+        state.didDrainError = true
+        if let capture = state.errorCapture {
+            state.cachedErrorText = capture.stringValue
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        guard
-            let process = stdioProcess,
+        if
+            let process = state.process,
             !process.isRunning,
-            let handle = stdioError?.fileHandleForReading else
+            let handle = state.error?.fileHandleForReading
         {
-            return cachedStdioErrorText
+            let data = handle.readDataToEndOfFile()
+            if !data.isEmpty {
+                state.errorCapture?.append(data)
+                state.cachedErrorText = state.errorCapture?.stringValue
+                    .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            }
         }
-
-        let data = handle.readDataToEndOfFile()
-        if !data.isEmpty {
-            stdioErrorCapture?.append(data)
-            cachedStdioErrorText = stdioErrorCapture?.stringValue
-                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
-        return cachedStdioErrorText
+        transportState = .stdio(state)
+        return state.cachedErrorText
     }
 
     static func splitLegacyCommandLine(_ input: String) -> [String] {
@@ -305,51 +289,5 @@ extension MCPClient {
         guard !current.isEmpty else { return }
         parts.append(current)
         current.removeAll(keepingCapacity: true)
-    }
-}
-
-enum MCPStdioCodec {
-    /// MCP stdio frames messages as newline-delimited JSON. (The read side
-    /// also tolerates LSP-style Content-Length framing from older servers.)
-    static func encode(_ body: JSONValue) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = .withoutEscapingSlashes
-        var payload = try encoder.encode(body)
-        payload.append(UInt8(ascii: "\n"))
-        return payload
-    }
-
-    static func extract(from buffer: inout Data) -> Data? {
-        if buffer.isEmpty {
-            return nil
-        }
-        if let framed = extractContentLength(from: &buffer) {
-            return framed
-        }
-        if buffer.first == UInt8(ascii: "{"), let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-            let line = buffer[..<newline]
-            buffer.removeSubrange(..<buffer.index(after: newline))
-            return Data(line)
-        }
-        return nil
-    }
-
-    private static func extractContentLength(from buffer: inout Data) -> Data? {
-        let headerMark = Data("Content-Length:".utf8)
-        guard buffer.starts(with: headerMark) else { return nil }
-        let separator = Data("\r\n\r\n".utf8)
-        guard let sep = buffer.range(of: separator) else { return nil }
-        let header = buffer[..<sep.lowerBound]
-        guard let headerText = String(data: header, encoding: .utf8) else { return nil }
-        let digits = headerText.drop { !$0.isNumber }.prefix { $0.isNumber }
-        guard let length = Int(digits), length >= 0 else { return nil }
-        let bodyStart = sep.upperBound
-        let bodyEnd = buffer.index(bodyStart, offsetBy: length, limitedBy: buffer.endIndex)
-        guard let bodyEnd, buffer.distance(from: bodyStart, to: bodyEnd) == length else {
-            return nil
-        }
-        let payload = Data(buffer[bodyStart ..< bodyEnd])
-        buffer.removeSubrange(..<bodyEnd)
-        return payload
     }
 }

@@ -185,22 +185,32 @@ struct MCPEditorSheet: View {
         self.server = server
         self.onSave = onSave
         _name = State(initialValue: server.name)
-        _transport = State(initialValue: server.transport)
         _enabled = State(initialValue: server.enabled)
-        _url = State(initialValue: server.url ?? "")
-        _headerEntries = State(
-            initialValue: server.headers.sorted { $0.key < $1.key }
-                .map { MCPFormEntry(key: $0.key, value: $0.value) }
-        )
-        _command = State(initialValue: server.command ?? "")
-        _argumentEntries = State(
-            initialValue: server.arguments.map { MCPFormEntry(key: "", value: $0) }
-        )
         _toolPrefix = State(initialValue: server.toolPrefix)
-        _envEntries = State(
-            initialValue: server.environment.sorted { $0.key < $1.key }
-                .map { MCPFormEntry(key: $0.key, value: $0.value) }
-        )
+        switch server.transportConfig {
+        case let .http(serverURL, serverHeaders):
+            _transport = State(initialValue: .httpSSE)
+            _url = State(initialValue: serverURL)
+            _headerEntries = State(
+                initialValue: serverHeaders.sorted { $0.key < $1.key }
+                    .map { MCPFormEntry(key: $0.key, value: $0.value) }
+            )
+            _command = State(initialValue: "")
+            _argumentEntries = State(initialValue: [])
+            _envEntries = State(initialValue: [])
+        case let .stdio(serverCommand, serverArguments, serverEnvironment):
+            _transport = State(initialValue: .stdio)
+            _url = State(initialValue: "")
+            _headerEntries = State(initialValue: [])
+            _command = State(initialValue: serverCommand)
+            _argumentEntries = State(
+                initialValue: serverArguments.map { MCPFormEntry(key: "", value: $0) }
+            )
+            _envEntries = State(
+                initialValue: serverEnvironment.sorted { $0.key < $1.key }
+                    .map { MCPFormEntry(key: $0.key, value: $0.value) }
+            )
+        }
         _testSucceeded = State(initialValue: !server.name.isEmpty)
     }
 
@@ -486,16 +496,21 @@ struct MCPEditorSheet: View {
         let argsList = argumentEntries
             .map { $0.value.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+        let config: MCPTransportConfig = switch transport {
+        case .stdio:
+            .stdio(
+                command: command.trimmingCharacters(in: .whitespacesAndNewlines),
+                arguments: argsList,
+                environment: envDict
+            )
+        case .httpSSE:
+            .http(url: url.trimmingCharacters(in: .whitespacesAndNewlines), headers: headersDict)
+        }
         return MCPServer(
             id: server.id,
             name: trimName,
-            transport: transport,
+            transportConfig: config,
             enabled: enabled,
-            url: transport == .httpSSE ? url.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
-            headers: headersDict,
-            command: transport == .stdio ? command.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
-            arguments: argsList,
-            environment: envDict,
             toolPrefix: resolvedPrefix
         )
     }

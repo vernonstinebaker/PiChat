@@ -23,9 +23,8 @@ struct AppStateAutoRefreshTests {
             MCPServer(
                 id: "s1",
                 name: "Never",
-                transport: .httpSSE,
-                enabled: true,
-                url: "http://127.0.0.1:1"
+                transportConfig: .http(url: "http://127.0.0.1:1", headers: [:]),
+                enabled: true
             )
         ]
 

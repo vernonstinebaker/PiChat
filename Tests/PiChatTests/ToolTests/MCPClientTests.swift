@@ -560,6 +560,12 @@ struct MCPToolInfoParseTests {
             #expect(MockURLProtocol.requests.count == 3)
             #expect(MockURLProtocol.requests[0].value(forHTTPHeaderField: "mcp-session-id") == nil)
             #expect(MockURLProtocol.requests[2].value(forHTTPHeaderField: "mcp-session-id") == "session-123")
+            let state = await client.transportState
+            if case let .http(http) = state {
+                #expect(http.sessionID == "session-123")
+            } else {
+                #expect(Bool(false), "Expected HTTP transport state")
+            }
         }
 
         @Test func `fetch tools parses SSE payload without trailing blank line`() async throws {
@@ -715,8 +721,14 @@ struct MCPToolInfoParseTests {
             let client = MCPClient(command: scriptURL.path)
             _ = try await client.fetchTools()
             #expect(await client.isProcessTerminated == false)
+            let state = await client.transportState
+            if case let .stdio(stdio) = state {
+                #expect(stdio.process != nil)
+            } else {
+                #expect(Bool(false), "Expected stdio transport state")
+            }
 
-            await client.stdioProcess?.terminate()
+            await client.terminate()
             try? await Task.sleep(nanoseconds: 100_000_000)
             #expect(await client.isProcessTerminated == true)
         }

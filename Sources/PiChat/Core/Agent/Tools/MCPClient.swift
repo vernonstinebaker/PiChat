@@ -31,48 +31,63 @@ public struct MCPToolInfo: Sendable, Equatable {
     }
 }
 
+// MARK: - Transport State
+
+struct HTTPTransportState {
+    let url: URL
+    let headers: [String: String]
+    var sessionID: String?
+}
+
+struct StdioTransportState {
+    let command: String
+    let arguments: [String]
+    let environment: [String: String]
+    var process: Process?
+    var input: Pipe?
+    var output: Pipe?
+    var error: Pipe?
+    var errorCapture: StdioPipeCapture?
+    var outputBuffer = StdioOutputBuffer()
+    var pendingResponses: [Int: JSONRPCResponse] = [:]
+    var cachedErrorText = ""
+    var didDrainError = false
+}
+
+enum TransportState {
+    case http(HTTPTransportState)
+    case stdio(StdioTransportState)
+}
+
 // MARK: - MCPClient
 
 /// Lightweight MCP client using Streamable HTTP transport (JSON-RPC over POST).
 public actor MCPClient {
-    enum Transport {
-        case http(URL, headers: [String: String])
-        case stdio(command: String, arguments: [String], environment: [String: String]?)
-    }
-
-    let transport: Transport
     let session: URLSession
     let httpRequestTimeout: TimeInterval = 15
     var idCounter = 0
     var isInitialized = false
     private var cachedTools: [MCPToolInfo] = []
-    var httpSessionID: String?
-
-    var stdioProcess: Process?
-    var stdioInput: Pipe?
-    var stdioOutput: Pipe?
-    var stdioError: Pipe?
-    var stdioErrorCapture: StdioPipeCapture?
-    var stdioOutputBuffer = StdioOutputBuffer()
-    /// Responses decoded off the wire but not yet claimed by their request.
-    /// Concurrent calls against one server interleave on the shared stdio
-    /// pipe, so replies must be routed by request id, not arrival order.
-    var pendingStdioResponses: [Int: JSONRPCResponse] = [:]
-    var cachedStdioErrorText = ""
-    var didDrainStdioError = false
+    var transportState: TransportState
     var maxReconnectAttempts = 3
     var reconnectDelay: TimeInterval = 1.0
 
     public var isProcessTerminated: Bool {
-        guard let process = stdioProcess else { return true }
-        return !process.isRunning
+        switch transportState {
+        case .http:
+            return true
+        case let .stdio(state):
+            guard let process = state.process else { return true }
+            return !process.isRunning
+        }
     }
 
     /// Stops the stdio child process. Used to unblock a hung connection so a
     /// timed-out refresh can move on instead of leaking the process.
     public func terminate() {
-        stdioError?.fileHandleForReading.readabilityHandler = nil
-        stdioProcess?.terminate()
+        guard case let .stdio(state) = transportState else { return }
+        state.error?.fileHandleForReading.readabilityHandler = nil
+        state.process?.terminate()
     }
 
     public func setReconnectDelay(_ delay: TimeInterval) {
@@ -80,7 +95,9 @@ public actor MCPClient {
     }
 
     public init(url: URL, headers: [String: String] = [:], session: URLSession = .shared) {
-        transport = .http(url, headers: headers)
+        transportState = .http(
+            HTTPTransportState(url: url, headers: headers, sessionID: nil)
+        )
         self.session = session
     }
 
@@ -90,17 +107,21 @@ public actor MCPClient {
         environment: [String: String] = [:],
         session: URLSession = .shared
     ) {
-        transport = .stdio(
-            command: command,
-            arguments: arguments,
-            environment: environment.isEmpty ? nil : environment
+        transportState = .stdio(
+            StdioTransportState(
+                command: command,
+                arguments: arguments,
+                environment: environment
+            )
         )
         self.session = session
     }
 
     deinit {
-        stdioError?.fileHandleForReading.readabilityHandler = nil
-        stdioProcess?.terminate()
+        if case let .stdio(state) = transportState {
+            state.error?.fileHandleForReading.readabilityHandler = nil
+            state.process?.terminate()
+        }
     }
 
     /// Initializes the MCP connection and returns the server's tool list.
@@ -136,11 +157,11 @@ public actor MCPClient {
         ])
         _ = try await rpc(method: "initialize", params: initParams)
 
-        switch transport {
-        case let .http(url, headers):
+        switch transportState {
+        case let .http(state):
             try await httpNotification(
-                url: url,
-                headers: headers,
+                url: state.url,
+                headers: state.headers,
                 method: "notifications/initialized"
             )
         case .stdio:
@@ -179,37 +200,55 @@ public actor MCPClient {
     }
 
     private func rpc(method: String, params: JSONValue) async throws -> JSONValue {
-        switch transport {
-        case let .http(url, headers):
+        switch transportState {
+        case let .http(state):
             let id = nextID()
-            return try await httpRPC(url: url, headers: headers, method: method, params: params, id: id)
-        case let .stdio(command, arguments, environment):
-            var lastError: Error?
-            for attempt in 0 ..< maxReconnectAttempts {
-                if stdioProcess == nil || isProcessTerminated {
-                    if attempt > 0 {
-                        try await Task.sleep(nanoseconds: UInt64(reconnectDelay * 1_000_000_000))
-                    }
-                    try restartStdioProcess(command: command, arguments: arguments, environment: environment)
-                    if method != "initialize" {
-                        try await initializeProcess()
-                    }
+            return try await httpRPC(
+                url: state.url,
+                headers: state.headers,
+                method: method,
+                params: params,
+                id: id
+            )
+        case let .stdio(state):
+            return try await stdioRPC(state, method: method, params: params)
+        }
+    }
+
+    private func stdioRPC(
+        _ initialState: StdioTransportState,
+        method: String,
+        params: JSONValue
+    ) async throws -> JSONValue {
+        var lastError: Error?
+        for attempt in 0 ..< maxReconnectAttempts {
+            if isProcessTerminated {
+                if attempt > 0 {
+                    try await Task.sleep(nanoseconds: UInt64(reconnectDelay * 1_000_000_000))
                 }
-                // Assign the id after any restart: restartStdioProcess resets
-                // the counter, and reusing a live id on one process would
-                // cross-wire strictly routed responses.
-                let id = nextID()
-                do {
-                    return try await sendStdioRPC(method: method, params: params, id: id)
-                } catch {
-                    lastError = error
-                    if !isProcessTerminated {
-                        throw error
-                    }
+                try restartStdioProcess(
+                    command: initialState.command,
+                    arguments: initialState.arguments,
+                    environment: initialState.environment
+                )
+                if method != "initialize" {
+                    try await initializeProcess()
                 }
             }
-            throw lastError ?? MCPClientError.invalidResponse
+            // Assign the id after any restart: restartStdioProcess resets
+            // the counter, and reusing a live id on one process would
+            // cross-wire strictly routed responses.
+            let id = nextID()
+            do {
+                return try await sendStdioRPC(method: method, params: params, id: id)
+            } catch {
+                lastError = error
+                if !isProcessTerminated {
+                    throw error
+                }
+            }
         }
+        throw lastError ?? MCPClientError.invalidResponse
     }
 
     private func toolOutput(from value: JSONValue) -> ToolOutput {

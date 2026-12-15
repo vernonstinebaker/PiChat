@@ -142,7 +142,7 @@ private func makeSession() -> URLSession {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
+            MCPServer(id: "s1", name: "Test", transportConfig: .http(url: "http://127.0.0.1:9999", headers: [:]), enabled: true)
         ]
         let session = makeSession()
         let url = try #require(URL(string: "http://127.0.0.1:9999"))
@@ -175,7 +175,12 @@ private func makeSession() -> URLSession {
         ])
 
         let server = try JSONDecoder().decode(MCPServer.self, from: data)
-        #expect(server.transport == .httpSSE)
+        #expect(
+            server.transportConfig == .http(
+                url: "https://example.com/mcp",
+                headers: [:]
+            )
+        )
     }
 
     @Test func `mcp key value normalization rejects duplicate keys`() {
@@ -203,7 +208,7 @@ private func makeSession() -> URLSession {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Bad", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
+            MCPServer(id: "s1", name: "Bad", transportConfig: .http(url: "http://127.0.0.1:9999", headers: [:]), enabled: true)
         ]
         let session = makeSession()
         ValidationURLProtocol.reset() // nothing enqueued → error
@@ -219,9 +224,12 @@ private func makeSession() -> URLSession {
         let server = MCPServer(
             id: "s1",
             name: "stdio-server",
-            transport: .stdio,
-            enabled: true,
-            command: "/definitely/not/a/real/mcp-server"
+            transportConfig: .stdio(
+                command: "/definitely/not/a/real/mcp-server",
+                arguments: [],
+                environment: [:]
+            ),
+            enabled: true
         )
         await #expect(throws: (any Error).self) {
             _ = try await state.mcpService.validateMCPServer(server, session: makeSession())
@@ -235,7 +243,7 @@ private func makeSession() -> URLSession {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Test", transport: .httpSSE, enabled: true, url: "http://127.0.0.1:9999")
+            MCPServer(id: "s1", name: "Test", transportConfig: .http(url: "http://127.0.0.1:9999", headers: [:]), enabled: true)
         ]
         let session = makeSession()
         let url = try #require(URL(string: "http://127.0.0.1:9999"))
@@ -264,7 +272,12 @@ private func makeSession() -> URLSession {
         let (test, state) = makeState()
         defer { test.cleanup() }
         state.mcpService.mcpServers = [
-            MCPServer(id: "s1", name: "Disabled", transport: .httpSSE, enabled: false, url: "http://127.0.0.1:9999")
+            MCPServer(
+                id: "s1",
+                name: "Disabled",
+                transportConfig: .http(url: "http://127.0.0.1:9999", headers: [:]),
+                enabled: false
+            )
         ]
         let session = makeSession()
         await state.mcpService.refreshMCPTools(session: session)
@@ -279,9 +292,12 @@ private func makeSession() -> URLSession {
             MCPServer(
                 id: "s1",
                 name: "stdio-server",
-                transport: .stdio,
-                enabled: true,
-                command: "/definitely/not/a/real/mcp-server"
+                transportConfig: .stdio(
+                    command: "/definitely/not/a/real/mcp-server",
+                    arguments: [],
+                    environment: [:]
+                ),
+                enabled: true
             )
         ]
         await state.mcpService.refreshMCPTools(session: makeSession())

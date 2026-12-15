@@ -168,16 +168,20 @@ private struct LLMServerPlusMCPServer: Decodable {
     let toolPrefix: String
 
     var asPiChatServer: MCPServer {
-        MCPServer(
+        let config: MCPTransportConfig = if transport == "stdio" {
+            .stdio(
+                command: command ?? "",
+                arguments: arguments,
+                environment: environment
+            )
+        } else {
+            .http(url: url ?? "", headers: headers)
+        }
+        return MCPServer(
             id: id,
             name: name,
-            transport: transport == "stdio" ? .stdio : .httpSSE,
+            transportConfig: config,
             enabled: enabled,
-            url: url,
-            headers: headers,
-            command: command,
-            arguments: arguments,
-            environment: environment,
             toolPrefix: toolPrefix
         )
     }

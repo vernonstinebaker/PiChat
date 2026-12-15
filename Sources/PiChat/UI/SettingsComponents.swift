@@ -153,6 +153,24 @@ struct MCPServerRow: View {
         }
     }
 
+    private var transportSymbol: String {
+        switch server.transportConfig {
+        case .http:
+            "network"
+        case .stdio:
+            "terminal"
+        }
+    }
+
+    private var transportBadge: String {
+        switch server.transportConfig {
+        case .http:
+            "HTTP"
+        case .stdio:
+            "STDIO"
+        }
+    }
+
     private var rowIdentifier: String {
         "mcp.server.row.\(server.name)"
     }
@@ -178,7 +196,7 @@ struct MCPServerRow: View {
             HStack(spacing: 12) {
                 HStack(spacing: 12) {
                     ZStack(alignment: .topTrailing) {
-                        Image(systemName: server.transport == .httpSSE ? "network" : "terminal")
+                        Image(systemName: transportSymbol)
                             .font(.headline)
                             .foregroundStyle(server.enabled ? Color.accentColor : .secondary)
                             .frame(width: 36, height: 36)
@@ -202,7 +220,7 @@ struct MCPServerRow: View {
                         HStack(spacing: 8) {
                             Text(server.name)
                                 .font(.headline)
-                            SettingsBadge(text: server.transport == .httpSSE ? "HTTP" : "STDIO")
+                            SettingsBadge(text: transportBadge)
                             if !server.enabled {
                                 SettingsBadge(text: "Disabled")
                             }

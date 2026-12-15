@@ -1,6 +1,52 @@
 import Foundation
 
-public struct MCPServer: Identifiable, Codable, Sendable {
+public enum MCPTransportConfig: Codable, Sendable, Equatable {
+    case http(url: String, headers: [String: String])
+    case stdio(command: String, arguments: [String], environment: [String: String])
+
+    private enum CodingKeys: String, CodingKey {
+        case transport, url, headers, command, arguments, environment
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawTransport = try container.decodeIfPresent(String.self, forKey: .transport) ?? "httpSSE"
+        switch rawTransport {
+        case "httpSSE", "streamable_http", "streamableHTTP", "http":
+            let url = try container.decodeIfPresent(String.self, forKey: .url) ?? ""
+            let headers = try container.decodeIfPresent([String: String].self, forKey: .headers) ?? [:]
+            self = .http(url: url, headers: headers)
+        case "stdio":
+            let command = try container.decodeIfPresent(String.self, forKey: .command) ?? ""
+            let arguments = try container.decodeIfPresent([String].self, forKey: .arguments) ?? []
+            let environment = try container.decodeIfPresent([String: String].self, forKey: .environment) ?? [:]
+            self = .stdio(command: command, arguments: arguments, environment: environment)
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .transport,
+                in: container,
+                debugDescription: "Unsupported MCP transport: \(rawTransport)"
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case let .http(url, headers):
+            try container.encode("httpSSE", forKey: .transport)
+            try container.encode(url, forKey: .url)
+            try container.encode(headers, forKey: .headers)
+        case let .stdio(command, arguments, environment):
+            try container.encode("stdio", forKey: .transport)
+            try container.encode(command, forKey: .command)
+            try container.encode(arguments, forKey: .arguments)
+            try container.encode(environment, forKey: .environment)
+        }
+    }
+}
+
+public struct MCPServer: Identifiable, Codable, Sendable, Equatable {
     public enum Transport: String, Codable, CaseIterable, Sendable {
         case httpSSE
         case stdio
@@ -29,22 +75,28 @@ public struct MCPServer: Identifiable, Codable, Sendable {
 
     public var id: String
     public var name: String
-    public var transport: Transport
+    public var transportConfig: MCPTransportConfig
     public var enabled: Bool
-    // HTTP transport
-    public var url: String?
-    public var headers: [String: String]
-    // stdio transport
-    public var command: String?
-    public var arguments: [String]
-    public var environment: [String: String]
-    /// common
     public var toolPrefix: String
 
     public init(
         id: String = UUID().uuidString,
         name: String = "",
-        transport: Transport = .stdio,
+        transportConfig: MCPTransportConfig = .stdio(command: "", arguments: [], environment: [:]),
+        enabled: Bool = true,
+        toolPrefix: String = ""
+    ) {
+        self.id = id
+        self.name = name
+        self.transportConfig = transportConfig
+        self.enabled = enabled
+        self.toolPrefix = toolPrefix
+    }
+
+    public init(
+        id: String = UUID().uuidString,
+        name: String = "",
+        transport: Transport,
         enabled: Bool = true,
         url: String? = nil,
         headers: [String: String] = [:],
@@ -53,44 +105,44 @@ public struct MCPServer: Identifiable, Codable, Sendable {
         environment: [String: String] = [:],
         toolPrefix: String = ""
     ) {
-        self.id = id
-        self.name = name
-        self.transport = transport
-        self.enabled = enabled
-        self.url = url
-        self.headers = headers
-        self.command = command
-        self.arguments = arguments
-        self.environment = environment
-        self.toolPrefix = toolPrefix
+        let config: MCPTransportConfig = switch transport {
+        case .httpSSE: .http(url: url ?? "", headers: headers)
+        case .stdio: .stdio(command: command ?? "", arguments: arguments, environment: environment)
+        }
+        self.init(
+            id: id,
+            name: name,
+            transportConfig: config,
+            enabled: enabled,
+            toolPrefix: toolPrefix
+        )
     }
 
-    // MARK: - Backward-compatible decoder
-
     private enum CodingKeys: String, CodingKey {
-        case id, name, transport, enabled
-        case url, headers
-        case command, arguments, environment
-        case toolPrefix
+        case id, name, enabled, toolPrefix, transportConfig
     }
 
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decode(String.self, forKey: .id)
-        name = try c.decode(String.self, forKey: .name)
-        // Legacy data may not have transport; default to httpSSE when url is present
-        transport = try c.decodeIfPresent(Transport.self, forKey: .transport) ?? .httpSSE
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        // url was previously a non-optional String; decodeIfPresent handles both
-        url = try c.decodeIfPresent(String.self, forKey: .url)
-        headers = try c.decodeIfPresent([String: String].self, forKey: .headers) ?? [:]
-        command = try c.decodeIfPresent(String.self, forKey: .command)
-        arguments = try c.decodeIfPresent([String].self, forKey: .arguments) ?? []
-        environment = try c.decodeIfPresent([String: String].self, forKey: .environment) ?? [:]
-        toolPrefix = try c.decodeIfPresent(String.self, forKey: .toolPrefix) ?? ""
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        name = try container.decode(String.self, forKey: .name)
+        enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        toolPrefix = try container.decodeIfPresent(String.self, forKey: .toolPrefix) ?? ""
+        if container.contains(.transportConfig) {
+            transportConfig = try container.decode(MCPTransportConfig.self, forKey: .transportConfig)
+        } else {
+            transportConfig = try MCPTransportConfig(from: decoder)
+        }
     }
 
-    // MARK: - Helpers
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(enabled, forKey: .enabled)
+        try container.encode(toolPrefix, forKey: .toolPrefix)
+        try transportConfig.encode(to: encoder)
+    }
 
     public static func sanitizedToolPrefix(_ name: String) -> String {
         let filtered = name.lowercased()
@@ -101,19 +153,18 @@ public struct MCPServer: Identifiable, Codable, Sendable {
     }
 
     public var detailText: String {
-        switch transport {
-        case .stdio:
-            let cmd = command ?? ""
+        switch transportConfig {
+        case let .http(url, _):
+            return url
+        case let .stdio(command, arguments, _):
             let args = arguments.joined(separator: " ")
-            if cmd.isEmpty {
+            if command.isEmpty {
                 return args
             }
             if args.isEmpty {
-                return cmd
+                return command
             }
-            return "\(cmd) \(args)"
-        case .httpSSE:
-            return url ?? ""
+            return "\(command) \(args)"
         }
     }
 }
