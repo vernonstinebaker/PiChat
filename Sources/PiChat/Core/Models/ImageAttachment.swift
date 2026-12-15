@@ -9,14 +9,16 @@ public struct ImageAttachment: Sendable, Equatable, Codable, Hashable {
         self.format = format.lowercased()
     }
 
+    private static let mimeTypes: [String: String] = [
+        "png": "image/png",
+        "jpg": "image/jpeg",
+        "jpeg": "image/jpeg",
+        "gif": "image/gif",
+        "webp": "image/webp"
+    ]
+
     public var mimeType: String {
-        switch format {
-        case "png": "image/png"
-        case "jpg", "jpeg": "image/jpeg"
-        case "gif": "image/gif"
-        case "webp": "image/webp"
-        default: "image/\(format)"
-        }
+        Self.mimeTypes[format] ?? "image/\(format)"
     }
 
     public var dataURL: String {

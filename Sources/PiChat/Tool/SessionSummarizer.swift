@@ -33,7 +33,15 @@ public struct SessionSummarizer: Sendable {
                     summary += text
                 case .error:
                     return nil
-                default:
+                case .start,
+                     .thinkingDelta,
+                     .thinkingEnd,
+                     .toolCallStart,
+                     .toolCallDelta,
+                     .toolCallEnd,
+                     .usage,
+                     .done,
+                     .servedModel:
                     break
                 }
             }
