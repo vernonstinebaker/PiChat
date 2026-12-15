@@ -335,6 +335,10 @@
       "kind": "group",
       "path": "Sources/PiChat/UI",
       "children": [
+        { "path": "AgentChatComposer.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
+        { "path": "AgentChatComposerFooter.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
+        { "path": "AgentChatHeader.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
+        { "path": "AgentChatTranscript.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
         { "path": "AgentChatView.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
         { "path": "AgentTimelineViews.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
         { "path": "AgentTimelineEntryRow.swift", "target-membership": [ "PiChatApp/compile-sources" ] },
